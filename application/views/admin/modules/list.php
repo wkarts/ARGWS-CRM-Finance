@@ -8,6 +8,14 @@
                     <div class="panel-body">
                         <h4 class="no-margin">Recursos</h4>
                         <p class="text-muted mtop10">Gerencie os recursos opcionais. Emitentes é obrigatório e permanece ativo. Desativar um recurso não exclui tabelas nem dados salvos.</p>
+                        <?= form_open_multipart(admin_url('modules/upload')); ?>
+                            <input type="hidden" name="resource_install_token" value="<?= html_escape($resource_install_token); ?>">
+                            <div class="form-group">
+                                <label for="resource-module-zip">Instalar módulo compatível com Perfex CRM</label>
+                                <input type="file" id="resource-module-zip" name="module" accept=".zip" required>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Instalar módulo</button>
+                        <?= form_close(); ?>
                         <hr />
                         <?php if (!empty($ideal_maintenance)) { ?>
                         <div class="alert alert-warning">
@@ -88,6 +96,9 @@
                                                     <?= form_close(); ?>
                                                 <?php } else { ?>
                                                     <?= form_open(admin_url('modules/activate/' . rawurlencode($systemName)), ['class' => 'tw-inline-block']); ?>
+                                                        <?php if (!empty($resource['manual'])) { ?>
+                                                        <input type="hidden" name="resource_install_token" value="<?= html_escape($resource_install_token); ?>">
+                                                        <?php } ?>
                                                         <button type="submit" class="btn btn-primary btn-sm">Ativar</button>
                                                     <?= form_close(); ?>
                                                 <?php } ?>

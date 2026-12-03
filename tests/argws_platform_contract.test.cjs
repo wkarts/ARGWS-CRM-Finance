@@ -39,14 +39,14 @@ test('suporte fica em settings administrativos e envia apenas configuração pú
   assert.match(helper, /function app_customers_footer\(\)[\s\S]*argws_support_widget_script\(\)/);
 });
 
-test('estado nativo dos recursos mantém dependências e bloqueia upload/desinstalação', () => {
+test('estado nativo dos recursos mantém dependências e exige autorização no upload e bloqueia desinstalação', () => {
   const catalog = read('application/config/argws_resources.php');
   const controller = read('application/controllers/admin/Mods.php');
   assert.match(catalog, /'connect_api_connector'.*'requires'\s*=>\s*\[\],\s*'optional'\s*=>\s*\['connect_api_manager'\]/);
   assert.match(catalog, /'connect_api_chat'.*'requires'\s*=>\s*\['connect_api_connector'\]/);
   assert.match(controller, /foreach \(\$definition\['requires'\] as \$dependency\)/);
   assert.match(controller, /Desative primeiro o recurso dependente/);
-  assert.match(controller, /public function upload\(\)\s*\{\s*show_404\(\);/);
+  assert.match(controller, /public function upload\(\)[\s\S]*!is_admin\(\)[\s\S]*require_install_token\(\)[\s\S]*from_upload\(\)/);
   assert.match(controller, /public function uninstall\(\$name\)\s*\{\s*show_404\(\);/);
   assert.match(controller, /Banco de dados do recurso atualizado/);
 });
