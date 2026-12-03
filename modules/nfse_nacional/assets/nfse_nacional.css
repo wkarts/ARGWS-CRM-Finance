@@ -1,0 +1,123 @@
+/* The active Perfex theme owns layout, typography, colors, navigation and forms.
+ * These rules are restricted to fiscal content or an explicitly marked action. */
+.nfse-root [hidden]{display:none!important}
+.nfse-root .nfse-feedback{overflow-wrap:anywhere}
+.nfse-root .nfse-feedback p{white-space:pre-line}
+.nfse-root .nfse-subline{margin-top:4px}
+.nfse-root .nfse-error-summary{max-width:290px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nfse-root .nfse-amount{font-variant-numeric:tabular-nums;white-space:nowrap}
+.nfse-root .nfse-no-wrap{white-space:nowrap}
+.nfse-root .nfse-actions>.btn{margin-right:4px;margin-bottom:6px}
+.nfse-root .nfse-actions.text-right>.btn{margin-left:4px;margin-right:0}
+.nfse-root .nfse-access-key{overflow-wrap:anywhere;word-break:break-word}
+.nfse-root .nfse-preserve-text{white-space:pre-line;overflow-wrap:anywhere}
+.nfse-root .nfse-technical-details summary,.nfse-root .nfse-history summary{cursor:pointer}
+.nfse-root .nfse-technical-details td{white-space:normal;overflow-wrap:anywhere}
+.nfse-root .nfse-json-result{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.nfse-root .nfse-service-field .dropdown-menu{max-width:100%;min-width:100%!important}
+.nfse-root .nfse-service-field .dropdown-menu>li>a{white-space:normal;overflow-wrap:anywhere}
+.nfse-root .nfse-service-field .dropdown-toggle .filter-option{overflow:hidden;text-overflow:ellipsis}
+.nfse-root .nfse-service-summary{max-width:300px}
+.nfse-root .nfse-busy{cursor:wait!important;opacity:.7}
+.nfse-invoice-grid-actions{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;vertical-align:middle}
+.nfse-invoice-grid-actions .nfse-grid-icon{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;padding:3px;margin:0;line-height:1}
+.nfse-invoice-grid-scroll{max-width:100%;overflow-x:auto;position:relative}
+.table-invoices .nfse-grid-column{white-space:nowrap;width:1%;position:sticky;right:0;background:#fff;z-index:1}
+.table-invoices thead .nfse-grid-column{background:#f3f4f6;z-index:2}
+.nfse-grid-icon:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Aviso somente informativo: sem modal, foco forçado, botão de fechar ou bloqueio. */
+.nfse-root .nfse-ibpt-expired-notice{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:2px;margin:5px 0 13px;padding:6px 10px;border-left:3px solid #b28d48;background:#f8f6f0;color:#675534;font-size:12px;line-height:1.45}
+.nfse-root .nfse-ibpt-expired-notice i{font-size:12px}
+
+.table-invoices .nfse-grid-column:not([data-nfse-position-last]){position:static}
+
+/* Document consultation follows the native CRM panel/table/form scale. */
+.nfse-documents-page .panel_s{margin-bottom:15px}
+.nfse-documents-page .panel-body{padding:15px}
+.nfse-documents-page .nav-tabs{margin-bottom:12px}
+.nfse-documents-page .form-group{margin-bottom:10px}
+.nfse-documents-page .form-group label{margin-bottom:5px}
+.nfse-documents-page .table>thead>tr>th,.nfse-documents-page .table>tbody>tr>td{padding:10px;vertical-align:top}
+.nfse-documents-page .nfse-subline{margin-top:2px}
+.nfse-documents-page .nfse-document-summary .panel-body{padding:12px 15px}
+.nfse-documents-page .nfse-document-count{margin:10px 0}
+.nfse-doc-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.nfse-doc-search{width:260px;max-width:100%}
+.nfse-documents-page .nfse-document-parties{line-height:1.5;overflow-wrap:anywhere}
+.nfse-documents-page .nfse-document-actions{display:inline-flex;flex-wrap:nowrap;justify-content:flex-end;gap:4px}
+.nfse-documents-page .nfse-document-actions>.btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:5px;margin:0;line-height:1}
+.nfse-documents-page .nfse-sync-details>summary{cursor:pointer;line-height:1.5}
+.nfse-documents-page .nfse-sync-details>summary>span+span{margin-left:8px}
+@media(max-width:600px){.nfse-doc-search{flex:1;min-width:160px}.nfse-documents-page .nfse-sync-details>summary>span+span{display:block;margin-left:0}}
+.nfse-documents-page .table{margin-top:0;margin-bottom:0}
+.nfse-documents-page .nfse-document-key{display:block;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nfse-documents-page .nfse-sync-details>summary>i{margin-right:5px;transition:transform .15s}
+.nfse-documents-page .nfse-sync-details[open]>summary>i{transform:rotate(90deg)}
+
+.nfse-documents-page .nfse-document-summary p{margin-bottom:5px}
+.nfse-documents-page .well{padding:10px;margin-bottom:12px}
+.nfse-documents-page .nfse-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.nfse-documents-page .nfse-actions>.btn{margin:0}
+.nfse-documents-page .nav-tabs{overflow-x:auto;white-space:nowrap}
+.nfse-documents-page .nfse-preserve-text,.nfse-documents-page .table td{overflow-wrap:anywhere}
+@media(max-width:767px){.nfse-documents-page>.row>.col-sm-4.text-right{text-align:left;margin-top:10px}.nfse-documents-page .table-responsive{overflow-x:auto}.nfse-documents-page .nav-tabs>li{float:none;display:inline-block}.nfse-documents-page .panel-body .col-sm-4.text-right{text-align:left;margin-top:10px}}
+@media print{#header,#side-menu,.nfse-no-print,.nfse-document-filters,.nfse-doc-toolbar{display:none!important}#wrapper{margin:0!important}.nfse-documents-page .panel_s{box-shadow:none!important}.nfse-documents-page .table-responsive{overflow:visible}}
+
+[data-nfse-only-hint][hidden]{display:none!important}
+
+.nfse-documents-page .nav-tabs{overflow-y:hidden}
+
+/* Native sized text actions: icons and labels have a consistent readable gap. */
+.nfse-root .btn:not(.dropdown-toggle){display:inline-flex;align-items:center;justify-content:center;column-gap:6px;vertical-align:middle}
+.nfse-root .btn>i{flex-shrink:0}
+.nfse-root .nav-tabs a>i{margin-right:6px}
+/* The emission footer is distinct from compact icon-only document list actions. */
+.nfse-root .nfse-document-footer{margin-top:20px;padding-top:15px;border-top:1px solid #e5e7eb}
+.nfse-root .nfse-document-footer-note{margin:0 0 12px}
+.nfse-root .nfse-document-footer-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:15px}
+.nfse-root .nfse-document-danger-actions,.nfse-root .nfse-document-primary-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.nfse-root .nfse-document-primary-actions{margin-left:auto;justify-content:flex-end}
+.nfse-root .nfse-document-footer .btn{margin:0}
+@media(max-width:767px){.nfse-root .nfse-document-footer-row{flex-direction:column-reverse;align-items:stretch}.nfse-root .nfse-document-primary-actions{margin-left:0;justify-content:flex-start}.nfse-root .nfse-document-footer .btn{max-width:100%;white-space:normal;text-align:left}}
+
+.nfse-confirm-modal{z-index:1060}.nfse-confirm-backdrop{z-index:1055}
+.nfse-confirm-modal .modal-body{overflow-wrap:anywhere}
+.nfse-confirm-modal .modal-footer .btn+.btn{margin-left:8px}
+
+/* Compact emission workspace, using native cards, controls and typography. */
+.nfse-emission-page .panel_s{margin-bottom:12px}
+.nfse-emission-page .panel-body{padding:12px}
+.nfse-emission-page .nfse-emission-heading{margin-bottom:10px}
+.nfse-emission-page .nfse-emission-heading p{margin:5px 0 0}
+.nfse-emission-page .nfse-fiscal-overview{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;margin-bottom:12px;align-items:start}
+.nfse-emission-page .nfse-fiscal-overview>.panel_s{margin-bottom:0;min-width:0}
+.nfse-emission-page .nfse-fiscal-overview p{margin-bottom:5px;line-height:1.4}
+.nfse-emission-page .nfse-fiscal-overview p:last-child{margin-bottom:0}
+.nfse-emission-page .nfse-fiscal-card-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.nfse-emission-page .nfse-fiscal-overview .help-block,.nfse-emission-page [data-nfse-fiscal-explanation]{font-size:13px}
+.nfse-emission-page .nfse-fiscal-danfe-card h5{margin-bottom:8px}
+.nfse-emission-page .nfse-fiscal-danfe-card .mtop10{margin-top:6px}
+.nfse-emission-page .nfse-fiscal-overview .btn-sm{padding:5px 9px;min-height:30px;line-height:18px;font-size:13px}
+.nfse-emission-page .nfse-party-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(150px,.55fr);gap:10px;margin-bottom:12px}
+.nfse-emission-page .nfse-party-card{padding:9px 10px;border:1px solid #e5e7eb;border-radius:4px;min-width:0;line-height:1.4;overflow-wrap:anywhere}
+.nfse-emission-page .nfse-party-card>strong{display:block;font-weight:500;margin:3px 0}
+.nfse-emission-page .nfse-emission-fields{margin-top:12px}
+.nfse-emission-page .nav-tabs{margin-bottom:0}
+.nfse-emission-page .nav-tabs>li>a{padding:8px 12px}
+.nfse-emission-page .form-group{margin-bottom:8px}
+.nfse-emission-page .form-group>label{font-size:13px;margin-bottom:4px}
+.nfse-emission-page .form-control:not(textarea){height:30px;min-height:30px;padding:4px 8px;font-size:13px}
+.nfse-emission-page textarea.form-control{min-height:60px;resize:vertical;font-size:13px}
+.nfse-emission-page .bootstrap-select>.dropdown-toggle{min-height:30px;height:30px;padding:4px 8px;font-size:13px}
+.nfse-emission-page .help-block{font-size:13px;line-height:1.4;margin-top:4px;margin-bottom:8px}
+.nfse-emission-page .row{margin-left:-6px;margin-right:-6px}
+.nfse-emission-page .row>[class*="col-"]{padding-left:6px;padding-right:6px}
+.nfse-emission-page .nfse-iss-card{border:1px solid #e5e7eb;border-radius:4px;background:#f9fafb;padding:10px;margin-bottom:10px}
+.nfse-emission-page .nfse-iss-card h5{margin-bottom:8px}
+.nfse-emission-page .nfse-iss-card .row p{margin-bottom:4px;font-size:13px}
+.nfse-emission-page .nfse-iss-card .help-block{margin-top:4px}
+.nfse-emission-page .nfse-document-footer{margin-top:12px;padding-top:12px}
+.nfse-emission-page .nfse-emission-preferences{margin-top:4px}
+@media(max-width:991px){.nfse-emission-page .nfse-fiscal-overview{grid-template-columns:minmax(0,1fr)}.nfse-emission-page .nfse-party-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nfse-emission-page .nfse-party-card:last-child{grid-column:1/-1}}
+@media(max-width:575px){.nfse-emission-page .nfse-party-grid{grid-template-columns:minmax(0,1fr)}.nfse-emission-page .nfse-fiscal-overview .nfse-actions{align-items:stretch}.nfse-emission-page .nfse-fiscal-overview .btn{white-space:normal;text-align:left;max-width:100%}}
