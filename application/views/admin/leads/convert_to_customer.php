@@ -30,24 +30,16 @@
                 <?php echo render_input('lastname', 'lead_convert_to_client_lastname', $lastname); ?>
                 <?php echo render_input('title', 'contact_position', $lead->title); ?>
                 <?php echo render_input('email', 'lead_convert_to_email', $lead->email); ?>
-                <?php echo render_input('company', 'lead_company', $lead->company); ?>
-                <?php if (get_option('company_requires_vat_number_field') == 1) {
-                    echo render_input('vat', 'client_vat_number');
-                }
-                $this->load->view('admin/clients/registration_fields', ['record' => null]);
-                ?>
+                <?php $this->load->view('admin/clients/registration_fields', ['record' => null, 'fromLead' => true, 'leadCompany' => $lead->company]); ?>
                 <?php echo render_input('phonenumber', 'lead_convert_to_client_phone', $lead->phonenumber); ?>
                 <?php echo render_input('website', 'client_website', $lead->website); ?>
-                <?php echo render_textarea('address', 'client_address', $lead->address); ?>
-                <?php echo render_input('city', 'client_city', $lead->city); ?>
-                <?php echo render_input('state', 'client_state', $lead->state); ?>
+                <?php $this->load->view('admin/clients/registration_address', ['record' => null, 'addressRecord' => $lead]); ?>
                 <?php
            $countries                = get_all_countries();
            $customer_default_country = get_option('customer_default_country');
            $selected                 = ($lead->country != 0 ? $lead->country : $customer_default_country);
            echo render_select('country', $countries, [ 'country_id', [ 'short_name']], 'clients_country', $selected, ['data-none-selected-text' => _l('dropdown_non_selected_tex')]);
            ?>
-                <?php echo render_input('zip', 'clients_zip', $lead->zip); ?>
                 <?php
            $not_mergable_customer_fields = ['userid', 'datecreated', 'leadid', 'default_language', 'default_currency', 'active'];
            $not_mergable_contact_fields  = ['id', 'userid', 'datecreated', 'is_primary', 'password', 'new_pass_key', 'new_pass_key_requested', 'last_ip', 'last_login', 'last_password_change', 'active', 'profile_image', 'direction'];
