@@ -17,7 +17,7 @@ test('nome central do produto e instalador mantêm papéis independentes do fisc
   assert.match(read('application/helpers/installer_branding_helper.php'), /getenv\('INSTALLER_DISPLAY_NAME'\)/);
   assert.match(read('application/helpers/app_branding_helper.php'), /getenv\('APP_DISPLAY_NAME'\)/);
   assert.match(read('application/config/constants.php'), /ARGWS_RELEASES_URL/);
-  assert.match(read('application/config/constants.php'), /https:\/\/github.com\/wkarts\/argws-crm\/releases/);
+  assert.match(read('application/config/constants.php'), /https:\/\/github.com\/wkarts\/ARGWS-CRM-Finance\/releases/);
 });
 
 test('nomes de produto e instalador chegam ao container sem alterar ambiente real', () => {

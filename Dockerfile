@@ -1,4 +1,5 @@
-ARG ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-base:1-php8.3-bookworm
+ARG ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-finance-base:1-php8.3-bookworm
+ARG ARGWS_RUNTIME_IMAGE=finance-runtime
 ARG ARGWS_COMPOSER_IMAGE=ghcr.io/composer/docker:2
 
 # Instalar dependências do módulo de nota fiscal na construção da imagem.
@@ -20,14 +21,21 @@ RUN mkdir -p /out/app /out/provisioner/web \
     && cp -a /source/. /out/app/ \
     && rm -rf /out/app/install /out/app/deploy /out/app/tools/argws-crm-deployer /out/app/docker \
     && cp /source/install/database.sql /source/install/sqlparser.php /source/install/phpass.php /out/provisioner/ \
+    && cp /source/docker/check-webhook.php /out/provisioner/check-webhook.php \
     && cp /source/docker/provision.php /out/provisioner/provision.php \
     && cp /source/docker/provisioner.php /out/provisioner/provisioner.php \
     && cp /source/docker/migration-cli.php /out/provisioner/migration-cli.php \
     && cp /source/docker/setup-web.php /out/provisioner/web/index.php
 
-FROM ${ARGWS_FRANKENPHP_IMAGE}
+FROM ${ARGWS_FRANKENPHP_IMAGE} AS finance-runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gosu \
+    && rm -rf /var/lib/apt/lists/* \
+    && install-php-extensions mysqli pdo_mysql curl mbstring imap gd zip intl bcmath soap exif opcache
 
-ARG ARGWS_VERSION=3.6.4
+FROM ${ARGWS_RUNTIME_IMAGE}
+
+ARG ARGWS_VERSION
 LABEL org.opencontainers.image.title="ARGWS CRM" \
       org.opencontainers.image.version="${ARGWS_VERSION}" \
       org.opencontainers.image.vendor="ARGWS" \
@@ -35,10 +43,7 @@ LABEL org.opencontainers.image.title="ARGWS CRM" \
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gosu \
-    && rm -rf /var/lib/apt/lists/* \
-    && install-php-extensions mysqli pdo_mysql curl mbstring imap gd zip intl bcmath soap exif opcache
+
 
 COPY --from=crm-source --chown=www-data:www-data /out/app/ /app/
 COPY --from=einvoice-deps --chown=www-data:www-data /build/einvoice/vendor/ /app/modules/einvoice/vendor/
@@ -61,7 +66,7 @@ RUN mkdir -p /app/uploads /app/temp /app/application/cache /app/application/logs
     && php -l /opt/argws-crm-provisioner/web/index.php \
     && php -l /opt/argws-crm-provisioner/sqlparser.php \
     && php -l /opt/argws-crm-provisioner/phpass.php \
-    && php /app/modules/asaas/scripts/assert-webhook-security.php \
+    && php /opt/argws-crm-provisioner/check-webhook.php \
     && php -r 'require "/app/modules/einvoice/vendor/autoload.php"; exit(class_exists("Mustache_Engine") && class_exists("Argws\\CRM\\EInvoice\\EinvoiceHandler") ? 0 : 1);' \
     && php -r 'if (PHP_SAPI !== "cli") { fwrite(STDERR, "O executável php não está em modo CLI.\\n"); exit(1); }'
 

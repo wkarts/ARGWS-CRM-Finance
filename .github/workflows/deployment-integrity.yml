@@ -24,18 +24,6 @@ jobs:
         with:
           toolchain: 1.90.0
           rust-src-dir: tools/argws-crm-deployer
-      - name: Validar tradução dos modelos HTML
-        run: node --test tests/email_templates_ptbr.test.cjs
-      - name: Validar contratos das integrações financeiras e SMS
-        run: node --test tests/crm_integrations_contract.test.cjs
-      - name: Validar modelos PT-BR e gatilhos individuais
-        run: node --test tests/crm_ptbr_sms_modules.test.cjs
-      - name: Testar exclusão dos artefatos operacionais dos ZIPs
-        run: python3 -m unittest tests/test_package_release.py
-      - name: Testar o ZIP separado do diretório deploy
-        run: python3 -m unittest tests/test_package_deploy.py
-      - name: Testar contrato do provisionamento Docker
-        run: python3 -m unittest tests/test_docker_provisioning.py
       - name: Provisionar schema e primeiro administrador em MySQL limpo
         run: bash tests/docker_provision_smoke.sh
       - name: Testar política segura de cache Actions

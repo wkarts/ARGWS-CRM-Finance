@@ -99,7 +99,7 @@ test('FrankenPHP é versionado, genérico e mantém a configuração fora da ima
   const compose = read('compose.yaml');
   const caddy = read('docker/Caddyfile');
   const workflow = read('.github/workflows/container-publish.yml');
-  assert.match(dockerfile, /ARG ARGWS_FRANKENPHP_IMAGE=ghcr\.io\/wkarts\/argws-crm-base:1-php8\.3-bookworm/);
+  assert.match(dockerfile, /ARG ARGWS_FRANKENPHP_IMAGE=ghcr\.io\/wkarts\/argws-crm-finance-base:1-php8\.3-bookworm/);
   assert.match(dockerfile, /ARG ARGWS_COMPOSER_IMAGE=ghcr\.io\/composer\/docker:2/);
   assert.match(dockerfile, /FROM \$\{ARGWS_COMPOSER_IMAGE\} AS einvoice-deps/);
   assert.match(dockerfile, /php -l/);
@@ -123,7 +123,7 @@ test('FrankenPHP é versionado, genérico e mantém a configuração fora da ima
 test('ZIP da primeira release usa a base legado e permite reparar os anexos existentes', () => {
   assert.equal(
     read('.github/first-release-base.txt').trim(),
-    '6a8803b6f4f18f3462f738a3ca1e78c24c12e5f8'
+    'a7631572ee8bf0f57eadb50e316ecf1ec21df43e'
   );
   const releaseWorkflow = read('.github/workflows/release-packages.yml');
   const repairWorkflow = read('.github/workflows/repair-release-assets.yml');
@@ -132,6 +132,6 @@ test('ZIP da primeira release usa a base legado e permite reparar os anexos exis
   assert.ok(repairWorkflow.includes('git archive "$SOURCE_SHA"'));
   assert.ok(repairWorkflow.includes('gh release upload "$RELEASE_TAG"'));
   assert.ok(repairWorkflow.includes('--clobber'));
-  assert.ok(repairWorkflow.includes('branches: [main]'));
-  assert.ok(repairWorkflow.includes('.github/workflows/repair-release-assets.yml'));
+  assert.ok(repairWorkflow.includes("github.ref == 'refs/heads/main'"));
+  assert.ok(repairWorkflow.includes('workflow_dispatch:'));
 });

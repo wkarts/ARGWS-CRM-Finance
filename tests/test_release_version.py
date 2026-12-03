@@ -33,9 +33,9 @@ def fixture(root, level=394, version=None):
         'VERSION': version + '\n',
         'application/config/constants.php': "<?php define('ARGWS_VERSION', '" + version + "');\n",
         'application/config/migration.php': "<?php $config['migration_version'] = " + str(level) + ";\n",
-        'compose.yaml': 'image: ghcr.io/wkarts/argws-crm:${ARGWS_VERSION:-' + version + '}\n',
-        'deploy/production/compose.yaml': 'image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm:' + version + '}\n',
-        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:' + version + '\n',
+        'compose.yaml': 'image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-' + version + '}\n',
+        'deploy/production/compose.yaml': 'image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:' + version + '}\n',
+        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:' + version + '\n',
         'container.env.example': 'ARGWS_VERSION=' + version + '\n',
     }
     for path, content in files.items():

@@ -39,7 +39,7 @@ def replace_constant(source, version):
 
 def replace_compose_default(source, version):
     pattern = re.compile(
-        r"(?m)^([ \t]*image:[ \t]*ghcr\.io/wkarts/argws-crm:\$\{ARGWS_VERSION:-)([^}\r\n]+)(\})"
+        r"(?m)^([ \t]*image:[ \t]*ghcr\.io/wkarts/argws-crm-finance:\$\{ARGWS_VERSION:-)([^}\r\n]+)(\})"
     )
     matches = list(pattern.finditer(source))
     if not matches:
@@ -50,15 +50,15 @@ def replace_compose_default(source, version):
 
 
 def replace_production_compose(source, version):
-    pattern = re.compile(r"(ghcr\.io/wkarts/argws-crm:)(\d+\.\d+\.\d+)")
+    pattern = re.compile(r"(ghcr\.io/wkarts/argws-crm-finance:)(\d+\.\d+\.\d+)")
     matches = list(pattern.finditer(source))
     if not matches:
         raise ValueError("Esperava pelo menos uma tag SemVer padrão da imagem no compose de produção.")
     return pattern.sub(lambda match: match.group(1) + version, source)
 
 def replace_production_env_example(source, version):
-    pattern = re.compile(r"(?m)^ARGWS_CRM_IMAGE=ghcr\.io/wkarts/argws-crm:\d+\.\d+\.\d+$")
-    updated, count = pattern.subn("ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:" + version, source)
+    pattern = re.compile(r"(?m)^ARGWS_CRM_IMAGE=ghcr\.io/wkarts/argws-crm-finance:\d+\.\d+\.\d+$")
+    updated, count = pattern.subn("ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:" + version, source)
     if count != 1:
         raise ValueError("Esperava exatamente uma tag SemVer da imagem no .env.example de produção.")
     return updated

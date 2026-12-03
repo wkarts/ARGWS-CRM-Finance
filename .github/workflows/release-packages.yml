@@ -111,9 +111,9 @@ jobs:
             fi
             skopeo copy --all "docker://$source" "docker://$target"
           }
-          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-base:1-php8.3-bookworm
-          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-mysql:8.0
-          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-mariadb:11.4
+          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-finance-base:1-php8.3-bookworm
+          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-finance-mysql:8.0
+          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-finance-mariadb:11.4
 
   build-release:
     name: Build ARGWS CRM ${{ matrix.arch }}
@@ -149,6 +149,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reutilizar base PHP compilada
+        id: runtime
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash docker/prepare-runtime.sh
       - name: Build e push por digest
         id: build
         uses: docker/build-push-action@v6
@@ -156,16 +161,20 @@ jobs:
           context: .
           file: Dockerfile
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=ghcr.io/wkarts/argws-crm,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=ghcr.io/wkarts/argws-crm-finance,push-by-digest=true,name-canonical=true,push=true
           build-args: |
             ARGWS_VERSION=${{ needs.plan-version.outputs.version }}
-            ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-base:1-php8.3-bookworm
+            ARGWS_RUNTIME_IMAGE=${{ steps.runtime.outputs.image }}
+            ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-finance-base:1-php8.3-bookworm
           labels: |
             org.opencontainers.image.title=ARGWS CRM
             org.opencontainers.image.version=${{ needs.plan-version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=argws-crm-release-${{ matrix.arch }}
+          cache-from: |
+            type=gha,scope=argws-crm-release-${{ matrix.arch }}
+            type=gha,scope=argws-crm-develop-${{ matrix.arch }}
+            type=gha,scope=argws-crm-pr
           cache-to: type=gha,mode=max,scope=argws-crm-release-${{ matrix.arch }}
       - name: Exportar digest da arquitetura
         shell: bash
@@ -296,7 +305,7 @@ jobs:
           version="$RELEASE_VERSION"
           major="$(cut -d. -f1 <<<"$version")"
           minor="$(cut -d. -f2 <<<"$version")"
-          repo="ghcr.io/wkarts/argws-crm"
+          repo="ghcr.io/wkarts/argws-crm-finance"
           mapfile -t digests < <(find /tmp/digests -maxdepth 1 -type f | sort)
           [[ "${#digests[@]}" -eq 2 ]]
           sources=()

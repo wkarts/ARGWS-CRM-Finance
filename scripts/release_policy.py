@@ -176,8 +176,8 @@ def release_tags(root, head='HEAD'):
 def validate_distribution(read, version):
     expected = {
         'compose.yaml': '${ARGWS_VERSION:-' + version + '}',
-        'deploy/production/compose.yaml': 'ghcr.io/wkarts/argws-crm:' + version + '}',
-        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:' + version,
+        'deploy/production/compose.yaml': 'ghcr.io/wkarts/argws-crm-finance:' + version + '}',
+        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:' + version,
         'container.env.example': 'ARGWS_VERSION=' + version,
     }
     for path, marker in expected.items():
@@ -185,7 +185,7 @@ def validate_distribution(read, version):
         if marker not in source:
             raise ValueError(f'Metadados de distribuição incoerentes: {path}.')
         if path.endswith('compose.yaml'):
-            values = re.findall(r'ghcr\.io/wkarts/argws-crm:(?:\$\{ARGWS_VERSION:-)?([0-9.]+)', source)
+            values = re.findall(r'ghcr\.io/wkarts/argws-crm-finance:(?:\$\{ARGWS_VERSION:-)?([0-9.]+)', source)
             if not values or any(value != version for value in values):
                 raise ValueError(f'Tags de distribuição divergentes: {path}.')
         else:

@@ -22,14 +22,14 @@ SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 def replace_production_tag(path: str, contents: bytes, version: str) -> bytes:
     text = contents.decode("utf-8")
     if path.endswith("compose.yaml"):
-        pattern = re.compile(r"(ghcr\.io/wkarts/argws-crm:)\d+\.\d+\.\d+")
+        pattern = re.compile(r"(ghcr\.io/wkarts/argws-crm-finance:)\d+\.\d+\.\d+")
         matches = list(pattern.finditer(text))
         if not matches:
             raise ValueError(f"{path}: nenhuma tag SemVer de produção encontrada.")
         updated = pattern.sub(lambda match: match.group(1) + version, text)
     else:
-        pattern = re.compile(r"(?m)^ARGWS_CRM_IMAGE=ghcr\.io/wkarts/argws-crm:\d+\.\d+\.\d+$")
-        updated, count = pattern.subn("ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:" + version, text)
+        pattern = re.compile(r"(?m)^ARGWS_CRM_IMAGE=ghcr\.io/wkarts/argws-crm-finance:\d+\.\d+\.\d+$")
+        updated, count = pattern.subn("ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:" + version, text)
         if count != 1:
             raise ValueError(f"{path}: esperada exatamente uma tag SemVer de produção, encontradas {count}.")
     return updated.encode("utf-8")
