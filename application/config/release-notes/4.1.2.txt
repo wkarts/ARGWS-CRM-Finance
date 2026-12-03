@@ -1,0 +1,3 @@
+Corrigido o acesso ao painel de empresas provisionadas quando o Efí está instalado na principal. Cada empresa carrega o gateway conforme a sua própria ativação. A correção se aplica também às empresas já cadastradas.
+
+O endereço próprio da empresa principal abre o painel para quem possui permissão, mesmo após selecionar outra empresa.
