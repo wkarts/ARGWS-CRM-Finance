@@ -1,4 +1,12 @@
-> Versão 0.8.9: [correção da leitura de eventos históricos do ADN](docs/ATUALIZACAO_089.md). Aceita o número do registro `nDFe`/`nDFSe`, preserva XML, cursor, recursos e migrações anteriores.
+> Versão 1.0.9: [compatibilidade nativa conferida no portal](docs/ATUALIZACAO_109.md), incluindo Somente NFS-e, relatórios e refinamento de 1.0.8.
+
+> Versão 1.0.8: [Somente NFS-e, padrão por cliente, relatórios e refinamento das telas](docs/ATUALIZACAO_108.md).
+
+> Versão 1.0.7: [tomador na listagem e componentes compactos nas quatro guias de Documentos](docs/ATUALIZACAO_107.md).
+
+> Versão 1.0.6: [ícone de continuidade compatível com o portal e validação das ações](docs/ATUALIZACAO_106.md). Inclui a posição configurável da coluna e o retorno contextual da versão 1.0.5.
+
+> Versão 1.0.5: [posição configurável da coluna, continuação do rascunho e retorno à origem](docs/ATUALIZACAO_105.md). Preserva os índices financeiros, as ações por ícones, os modais e as automações exclusivas.
 
 # NFS-e Nacional para Perfex CRM
 
@@ -20,7 +28,7 @@ Um ambiente ativo, um método e um cadastro compartilhado de A1 e de usuário/se
 
 As opções de alíquota mensal do Simples e do ISSQN são independentes. É possível aplicar somente uma, ambas com percentuais próprios ou compartilhar explicitamente o cadastro do Simples com o ISSQN. As guias Simples Nacional e ISSQN ficam na mesma tela de competências. Os demais tributos e o método de estimativa permanecem livres; o compartilhamento respeita as validações fiscais existentes do ISSQN e não converte percentuais. Permissões independentes de consulta, inclusão, edição e exclusão; relatórios e automações também podem ser delegados nas permissões nativas de funcionários e funções do CRM. Novas permissões precisam ser concedidas pelo administrador.
 
-As regras após criação e após pagamento integral são independentes e podem atuar simultaneamente. Cada tipo tem sua seleção e acompanhamento. A emissão usa a alíquota cheia da competência fiscal e bloqueia quando o mês não está cadastrado. Iniciar/Retomar sincronização processa um lote imediatamente do cursor confirmado; os demais continuam pelo cron. A tela aberta também processa lotes adicionais por POST protegido. Com a tela fechada, a continuidade exige o cron nativo ativo. O progresso distingue processamento, pausa e fila sem atividade recente. A grid de e-mails possui pesquisa, paginação e salvamento individual, sem limite de dez destinatários.
+As regras após criação e após pagamento integral podem ser configuradas para clientes e faturas diferentes. Cada fatura utiliza somente um momento de emissão. Cada tipo tem sua seleção e acompanhamento. A emissão usa a alíquota cheia da competência fiscal e bloqueia quando o mês não está cadastrado. Iniciar/Retomar sincronização processa um lote imediatamente do cursor confirmado; os demais continuam pelo cron. A tela aberta também processa lotes adicionais por POST protegido. Com a tela fechada, a continuidade exige o cron nativo ativo. O progresso distingue processamento, pausa e fila sem atividade recente. A grid de e-mails possui pesquisa, paginação e salvamento individual, sem limite de dez destinatários.
 
 ### Tabelas IBPT anteriores e cadastro de chave
 
@@ -249,3 +257,11 @@ Consulte [API.md](docs/API.md), [CERTIFICADOS.md](docs/CERTIFICADOS.md), [TESTES
 
 ### Busca de NBS (0.8.0)
 Ao instalar/importar a tabela IBPT da UF do emitente, os campos NBS oferecem busca por código e descrição, sem chamada adicional à API. Sem tabela, informe o NBS manualmente. Tabelas vencidas continuam consultáveis.
+
+### Relatórios em PDF e indicação de ambiente (1.1.0)
+
+Em **NFSE → Relatórios**, selecione origem, período, situação e agrupamento e use **Gerar PDF / imprimir**. O PDF é gerado no servidor com todos os registros autorizados da consulta, incluindo os que não aparecem na página atual. Repete cabeçalho e colunas, numera páginas e separa os totais fiscais por situação. Usa a mesma permissão de exportação do CSV e não depende da impressão da página do CRM.
+
+Em **Configurações → Documentos fiscais → Ambiente**, a opção **Exibir indicador de produção nas telas** fica desmarcada por padrão. Homologação permanece identificada. Isso não altera filtros, confirmações de operações, XML ou DANFSe.
+
+Novas emissões e automações aceitam apenas clientes ativos. O histórico continua consultável e seleções existentes de automação continuam removíveis. O processamento revalida o cliente antes de qualquer nova emissão.

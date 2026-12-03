@@ -14,6 +14,7 @@ if (($settings['variable_simple_rate'] ?? '0') === '1') { $tax['simple_rate'] = 
 if (($settings['variable_iss_rate'] ?? '0') === '1') { $tax['iss_rate'] = (string) ((($settings['variable_iss_rate_source'] ?? 'iss') === 'simple' ? $monthlyRate : $monthlyIssRate)['rate'] ?? ''); }
 
 $ibscbs = $nfseArray($settings['ibscbs'] ?? []);
+$closing = array_replace(\NfseNacional\MonthlySchedule::defaults(), $nfseArray($settings['monthly_closing'] ?? []));
 $accountingRecipients = array_values($nfseArray($settings['accounting_recipients'] ?? []));
 $certificate = $nfseArray($certificate ?? []);
 $localCertificate = $nfseArray($local_certificate ?? []);
@@ -36,7 +37,7 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
         <li role="presentation"><a id="nfse-settings-service-tab" href="#nfse-settings-service" aria-controls="nfse-settings-service" role="tab" data-toggle="tab">Serviço e tributos</a></li>
         <li role="presentation"><a id="nfse-settings-ibpt-tab" href="#nfse-settings-ibpt" aria-controls="nfse-settings-ibpt" role="tab" data-toggle="tab">Tabela IBPT</a></li>
         <li role="presentation"><a id="nfse-settings-certificate-tab" href="#nfse-settings-certificate" aria-controls="nfse-settings-certificate" role="tab" data-toggle="tab">Autenticação API</a></li>
-        <li role="presentation"><a id="nfse-settings-accounting-tab" href="#nfse-settings-accounting" aria-controls="nfse-settings-accounting" role="tab" data-toggle="tab">Destinatários de e-mail</a></li>
+        <li role="presentation"><a id="nfse-settings-accounting-tab" href="#nfse-settings-accounting" aria-controls="nfse-settings-accounting" role="tab" data-toggle="tab">Contabilidade</a></li>
     </ul>
     <div class="tab-content mtop20">
         <div role="tabpanel" class="tab-pane active" id="nfse-settings-issuer" aria-labelledby="nfse-settings-issuer-tab">
@@ -49,6 +50,8 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                 <div class="col-sm-4"><?php $nfseInput('settings[provider][email]', 'E-mail do emitente', $provider['email'] ?? '', ['type' => 'email', 'maxlength' => 80]); ?></div>
                 <div class="col-sm-4"><?php $nfseInput('settings[provider][phone]', 'Telefone', $provider['phone'] ?? '', ['maxlength' => 20]); ?></div>
             </div>
+            <?php $nfseCheckbox('settings[provider][send_municipal_registration]', 'Enviar inscrição municipal do emitente na DPS', ($provider['send_municipal_registration'] ?? '0') === '1'); ?>
+            <p class="help-block">Desmarque quando o ambiente nacional rejeitar a inscrição com E0120 (sem cadastro complementar no CNC). A inscrição permanece no cadastro; apenas a tag IM deixa de ser enviada. Desativado por padrão para novos rascunhos e automações. Nos rascunhos existentes, revise a opção na guia Tributação e salve.</p>
             <hr>
             <section aria-labelledby="nfse-settings-address-title">
                 <h4 id="nfse-settings-address-title" class="no-margin">Endereço do estabelecimento</h4>
@@ -74,18 +77,34 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
             <h4 class="no-mtop mbot20">Emissão de documentos</h4>
             <div data-nfse-production-note class="alert alert-warning"<?php echo (string) ($settings['environment'] ?? '2') === '1' ? '' : ' hidden'; ?>>As notas autorizadas em produção têm validade fiscal. Confira o emitente, o tomador e a tributação antes de transmitir.</div>
             <?php $nfseCheckbox('settings[production_enabled]', 'Habilitar transmissão em produção', (string) ($settings['production_enabled'] ?? '0') === '1'); ?>
+            <?php $nfseSelect('settings[draft_competence_default]', 'Competência sugerida para a emissão da NFS-e', $settings['draft_competence_default'] ?? 'invoice_date', ['invoice_date' => 'Data do documento (fatura)', 'emission_date' => 'Data da emissão (dia da preparação)']); ?>
+            <p class="help-block">Aplica à emissão manual e à automação, apenas na criação do rascunho e quando não for informada a competência real do serviço. Na automação, usa o dia em que o cron inicia a emissão, não o dia do agendamento ou do pagamento. A opção não altera rascunhos existentes nem notas já enviadas.</p>
+            <hr><h4>Sincronização automática de NFS-e</h4>
+            <div class="row"><div class="col-sm-6">
+            <?php $nfseSelect('settings[national_sync_schedule][enabled]', 'Consultar notas emitidas e recebidas automaticamente', $settings['national_sync_schedule']['enabled'] ?? '0', ['0' => 'Desabilitada', '1' => 'Habilitada']); ?>
+            </div><div class="col-sm-6">
+            <?php $nfseInput('settings[national_sync_schedule][interval_minutes]', 'Intervalo entre consultas (minutos)', $settings['national_sync_schedule']['interval_minutes'] ?? '60', ['type' => 'number', 'min' => 1, 'max' => 10080, 'step' => 1]); ?>
+            </div></div>
+            <p class="help-block">O cron do CRM inicia novas consultas no intervalo configurado, no ambiente ativo desta empresa. Pausas solicitadas pelo serviço nacional prevalecem sobre o intervalo. O histórico e o cursor confirmado são preservados. Não depende da tabela IBPT.</p>
             <hr><h4>Automações de emissão</h4>
             <div class="row"><?php foreach (['paid' => 'Após o pagamento integral', 'created' => 'Após a criação da fatura'] as $event => $label): $rule = $settings['automations'][$event]; ?>
             <div class="col-sm-6"><h5><?php echo $e($label); ?></h5>
             <?php $nfseSelect('settings[automations][' . $event . '][mode]', 'Clientes e tomadores', $rule['mode'], ['disabled' => 'Desabilitado', 'all' => 'Habilitado para todos', 'selected' => 'Habilitado para selecionados']); ?>
             <?php $nfseInput('settings[automations][' . $event . '][delay_minutes]', 'Intervalo em minutos (0 = imediatamente)', $rule['delay_minutes'], ['type' => 'number', 'min' => 0, 'max' => 43200, 'step' => 1]); ?>
             </div><?php endforeach; ?></div>
-            <p class="help-block">As duas regras funcionam juntas. O padrão após criação é 30 minutos. O cron do CRM processa os agendamentos na primeira execução após o prazo, inclusive os imediatos (sem espera adicional). Uma fatura gera uma única NFS-e.</p>
+            <p class="help-block">Cada fatura utiliza um único momento de emissão. O padrão após criação é 30 minutos. O cron do CRM processa os agendamentos na primeira execução após o prazo, inclusive os imediatos (sem espera adicional). Uma fatura gera uma única NFS-e.</p>
             <?php if (\NfseNacional\AutomationPolicy::enabled($settings)): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/automation')); ?>">Gerenciar automações e selecionados</a><?php endif; ?>
             <hr>
             <h4 class="no-mtop mbot20">Numeração da DPS</h4>
             <div class="row"><div class="col-sm-6"><?php $nfseInput('settings[series]', 'Série da DPS', $settings['series'] ?? '1', ['type' => 'number', 'min' => 1, 'max' => 49999, 'step' => 1, 'required' => true]); ?></div><div class="col-sm-6"><?php $nfseInput('settings[next_number]', 'Numeração inicial da DPS', $settings['next_number'] ?? '1', ['maxlength' => 15, 'inputmode' => 'numeric', 'pattern' => '[1-9][0-9]{0,14}', 'required' => true]); ?></div></div>
+            <input type="hidden" name="settings[auto_correct_numbering]" value="0">
+            <div class="checkbox"><input type="checkbox" id="nfse_auto_correct_numbering" name="settings[auto_correct_numbering]" value="1"<?php echo ($settings['auto_correct_numbering'] ?? '0') === '1' ? ' checked' : ''; ?>><label for="nfse_auto_correct_numbering">Avançar automaticamente quando a numeração estiver comprovadamente ocupada</label></div>
+            <p class="help-block">Antes de transmitir, consulta até cinco números da mesma série. Recupera a nota se corresponder ao documento; avança somente quando o XML oficial comprovar outra operação. Timeout, E2404 isolado e HTTP 400 sem motivo não alteram a numeração.</p>
             <p class="help-block">A numeração inicial é usada ao iniciar uma sequência. Números já reservados são preservados.</p>
+            <hr><h4>Listagem de faturas</h4>
+            <?php $nfseSelect('settings[invoice_column_position]', 'Posição da coluna NFS-e', $settings['invoice_column_position'] ?? 'last', function_exists('nfse_nacional_invoice_position_options') ? nfse_nacional_invoice_position_options() : ['last' => 'No final da listagem (padrão)', 'after:0' => 'Após Fatura #']); ?>
+            <p class="help-block">Define onde os ícones de NFS-e aparecem na listagem. A alteração preserva as colunas financeiras e vale ao reabrir a tela de faturas.</p>
+
         </div>
         <div role="tabpanel" class="tab-pane" id="nfse-settings-service" aria-labelledby="nfse-settings-service-tab">
             <h4 class="no-margin">Serviço padrão</h4>
@@ -116,6 +135,8 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
         <div role="tabpanel" class="tab-pane" id="nfse-settings-certificate" aria-labelledby="nfse-settings-certificate-tab">
             <h4 class="no-margin">Autenticação da API</h4>
             <div class="row"><div class="col-sm-8"><?php $nfseSelect('settings[environment]', 'Ambiente de emissão', $settings['environment'] ?? '2', ['2' => 'Produção restrita (homologação) — sem validade fiscal', '1' => 'Produção — validade fiscal'], ['data-nfse-environment' => true]); ?></div></div>
+            <?php $nfseCheckbox('settings[show_production_environment]', 'Exibir indicador de produção nas telas', $settings['show_production_environment'] ?? '0'); ?>
+            <p class="help-block">O indicador de produção fica oculto por padrão. Homologação permanece sempre identificada. Esta opção não altera o ambiente de emissão nem os documentos fiscais.</p>
 
             <p class="help-block">O ambiente ativo utiliza o mesmo certificado e as mesmas credenciais. Trocar de ambiente não altera os cadastros.</p>
             <?php $nfseSelect('settings[auth_method]', 'Método de autenticação', $settings['auth_method'] ?? 'certificate', ['certificate' => 'Certificado digital A1', 'username_password' => 'Usuário e senha — indisponível na API nacional']); ?>
@@ -150,6 +171,41 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
             <?php if ($localCertificate): ?><button type="button" class="btn btn-link text-danger nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/remove_certificate')); ?>" data-nfse-confirm="Remover o certificado A1 local cadastrado? A disponibilidade para novas emissões será verificada novamente." data-reload="1">Remover certificado A1 local</button><?php endif; ?>
         </div>
         <div role="tabpanel" class="tab-pane" id="nfse-settings-accounting" aria-labelledby="nfse-settings-accounting-tab">
+            <section aria-labelledby="nfse-monthly-closing-title">
+                <h4 id="nfse-monthly-closing-title" class="no-margin">Fechamento mensal automático</h4>
+                <p class="help-block">Envia à contabilidade os documentos do mês anterior, com o relatório de fechamento e apuração. Canceladas permanecem separadas dos totais das autorizadas.</p>
+                <div class="row">
+                    <div class="col-sm-4"><?php $nfseSelect('settings[monthly_closing][enabled]', 'Envio mensal automático', $closing['enabled'], ['0'=>'Desabilitado','1'=>'Habilitado']); ?></div>
+                    <div class="col-sm-4"><?php $nfseInput('settings[monthly_closing][day]', 'Dia do mês para enviar', $closing['day'], ['type'=>'number','min'=>1,'max'=>31,'step'=>1]); ?></div>
+                    <div class="col-sm-4"><?php $nfseInput('settings[monthly_closing][time]', 'Horário do envio', $closing['time'], ['type'=>'time']); ?></div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-4"><?php $zones=['America/Bahia'=>'Bahia','America/Sao_Paulo'=>'Brasília / São Paulo','America/Fortaleza'=>'Fortaleza','America/Cuiaba'=>'Cuiabá','America/Manaus'=>'Manaus','America/Rio_Branco'=>'Rio Branco']; if(!isset($zones[$closing['timezone']])){$zones[$closing['timezone']]=$closing['timezone'];} $nfseSelect('settings[monthly_closing][timezone]', 'Fuso horário', $closing['timezone'], $zones); ?></div>
+                    <div class="col-sm-4"><?php $nfseSelect('settings[monthly_closing][direction]', 'Documentos e organização do envio', $closing['direction'], ['issued'=>'Somente emitidas','received'=>'Somente recebidas','both'=>'Emitidas e recebidas no mesmo pacote','separate'=>'Emitidas e recebidas em envios separados']); ?></div>
+                    <div class="col-sm-4"><?php $nfseSelect('settings[monthly_closing][format]', 'Arquivos enviados', $closing['format'], ['xml'=>'Somente XML','both'=>'XML e DANFSe PDF','pdf'=>'Somente DANFSe PDF']); ?></div>
+                </div>
+                <?php $nfseCheckbox('settings[monthly_closing][sync_before]', 'Sincronizar as NFS-e nacionais antes de fechar e enviar', $closing['sync_before']==='1'); ?>
+                <p class="help-block">O relatório de apuração em PDF acompanha todas as opções. Nos envios separados, cada grupo tem seu próprio ZIP e relatório, para os mesmos destinatários. Grupos sem documentos não geram e-mail.</p>
+                <fieldset><legend class="small">Destinatários do fechamento automático</legend>
+                    <input type="hidden" name="settings[monthly_closing][recipient_ids][]" value="">
+                    <div class="row" data-nfse-monthly-recipients>
+                    <?php foreach($accountingRecipients as $emailRecipient): $selected=in_array($emailRecipient['id'],$closing['recipient_ids'],true); ?>
+                        <div class="col-sm-6"><div class="checkbox"><input type="checkbox" id="nfse_monthly_recipient_<?php echo $e($emailRecipient['id']); ?>" name="settings[monthly_closing][recipient_ids][]" value="<?php echo $e($emailRecipient['id']); ?>"<?php echo $selected?' checked':''; ?>><label for="nfse_monthly_recipient_<?php echo $e($emailRecipient['id']); ?>"><?php echo $e($emailRecipient['name'].' — '.$emailRecipient['email']); ?></label></div></div>
+                    <?php endforeach; ?>
+                    <?php if(!$accountingRecipients): ?><p class="text-muted col-sm-12">Cadastre os destinatários abaixo para selecioná-los aqui.</p><?php endif; ?>
+                    </div>
+                </fieldset>
+                <p class="help-block">Salve as configurações para aplicar a programação e a seleção de e-mails. O cron do CRM executa no primeiro processamento após o dia e horário; em meses mais curtos, usa o último dia disponível. Se a sincronização estiver pendente, o envio aguardará sua conclusão. Tentativas SMTP sem confirmação não são repetidas automaticamente.</p>
+                <p class="help-block">O ambiente ativo do módulo será vinculado à programação ao salvar. A automação usa o administrador que a configurou e exige que ele continue ativo.</p>
+                <?php if(!empty($monthly_closing_history)): ?>
+                <div class="table-responsive mtop15"><table class="table table-striped"><caption>Execuções do fechamento mensal automático</caption><thead><tr><th>Competência</th><th>Situação</th><th>Detalhes</th></tr></thead><tbody>
+                <?php $states=['pending'=>'Agendado / em processamento','waiting'=>'Aguardando','completed'=>'Concluído','uncertain'=>'Envio sem confirmação','failed'=>'Falha na preparação','blocked'=>'Revisão necessária'];foreach($monthly_closing_history as $execution): ?>
+                    <tr><td><?php echo $e(substr($execution['month'],5,2).'/'.substr($execution['month'],0,4)); ?></td><td><?php echo $e($states[$execution['status']]??$execution['status']); ?></td><td><?php echo $e($execution['last_error']?:'Consulte os envios no pacote mensal.'); ?></td></tr>
+                <?php endforeach; ?></tbody></table></div>
+                <?php endif; ?>
+                <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/accounting')); ?>">Consultar pacotes e histórico de envio</a>
+            </section>
+            <hr>
             <h4 class="no-margin">Destinatários de e-mail</h4>
             <p class="text-muted mtop5 mbot20">Cadastre os contatos que poderão receber os pacotes e relatórios. Inclua, edite ou remova cada destinatário na grid.</p>
             <div data-nfse-email-grid data-save-url="<?php echo $e(admin_url('nfse_nacional/email_recipient_save')); ?>" data-delete-url="<?php echo $e(admin_url('nfse_nacional/email_recipient_delete')); ?>">

@@ -119,7 +119,7 @@ final class InvoiceRecipientTestModel extends Nfse_nacional_model
     public function client(int $id): object
     {
         if (!in_array($id, [7, 8], true)) { throw new RuntimeException('Cliente fora do contexto autorizado.'); }
-        return (object) ['userid' => $id, 'company' => 'CLIENTE ' . $id, 'vat' => $id === 7 ? '52998224725' : '12345678909', 'address' => 'Rua Exemplo', 'city' => 'São Paulo', 'state' => 'SP', 'zip' => '01001000'];
+        return (object) ['userid' => $id, 'company' => 'CLIENTE ' . $id, 'active' => 1, 'vat' => $id === 7 ? '52998224725' : '12345678909', 'address' => 'Rua Exemplo', 'city' => 'São Paulo', 'state' => 'SP', 'zip' => '01001000'];
     }
     public function invoice(int $id): object
     {
@@ -254,4 +254,15 @@ $isolated = new InvoiceRecipientTestModel('company_b', $model->db);
 $GLOBALS['recipientScope'] = 'company_b';
 recipientCheck($isolated->invoiceRecipientContext(7, 41)['selection'] === '', 'mesmo número de fatura em outra empresa não herda preferência fiscal');
 recipientCheck($model->document($id)['draft_json'] === $document['draft_json'], 'operações em outra empresa preservam o histórico fiscal existente');
+$rulesModel=new InvoiceRecipientTestModel('invoice_rules');
+recipientRefuses(fn()=>$rulesModel->saveInvoiceAutomationModes(41,7,['created'=>'inherit','paid'=>'disabled']), 'usuário sem permissão de transmissão não altera regras automáticas');
+$recipientPermissions['transmit']=true;
+recipientRefuses(fn()=>$rulesModel->saveInvoiceAutomationModes(41,7,['created'=>'enabled','paid'=>'enabled']), 'backend recusa dois gatilhos explícitos mesmo sem depender da interface');
+recipientRefuses(fn()=>$rulesModel->saveInvoiceAutomationModes(41,7,['created'=>'enabled','paid'=>'inherit']), 'escolha da fatura não habilita regra globalmente desabilitada');
+$rulesModel->saveInvoiceAutomationModes(41,7,['created'=>'inherit','paid'=>'disabled']);
+$rulesModel->saveInvoiceRecipientSelection(41,7,'client');$rulesModel->saveInvoiceRecipientSelection(41,7,'');
+recipientCheck($rulesModel->invoiceAutomationModes(41,7)===['created'=>'inherit','paid'=>'disabled'], 'retornar ao tomador padrão preserva as regras da fatura');
+$rulesModel->invoices[41]->clientid=8;$rulesModel->saveInvoiceRecipientSelection(41,8,'client');
+recipientCheck($rulesModel->invoiceAutomationModes(41,8)===['created'=>'inherit','paid'=>'inherit'], 'troca do cliente não carrega regras do cliente anterior');
+$recipientPermissions['transmit']=false;
 echo 'OK: ' . $checks . " verificações de tomador por fatura, isolamento e preservação de rascunhos.\n";

@@ -76,9 +76,38 @@ final class Cloudflare
         $lock=new AdvisoryLock($this->app,$key);$ledger=new Resources($this->app);
         $tag='multiempresa:'.substr($this->app->vault->mac('dns-owner'),0,16).':'.($company??$org);
         if(!empty($cfg['dry_run'])){return ['host'=>$host,'type'=>$cfg['type'],'target'=>$target,'simulated'=>true];}
-        $r=$ledger->reserve($org,$company,'dns',$key,['host'=>$host,'zone_id'=>$cfg['zone_id'],'owner'=>$tag,'write_attempted'=>false]);
-        $matches=$this->records($cfg,$host);$existing=null;
-        foreach($matches as $record){if(strtolower($record['name']??'')!==$host){continue;}if(($record['comment']??'')!==$tag){if(!in_array($record['type']??'', ['A','AAAA','CNAME'],true)&&$cfg['type']!=='CNAME'){continue;}throw new Failure('dns_owned_elsewhere','O endereço '.$host.' já possui um registro que não pertence a este recurso.');}if($existing){throw new Failure('dns_duplicate','Há mais de um registro administrado para este endereço. Revise a zona.');}$existing=$record;}
+        $r = $ledger->reserve($org, $company, 'dns', $key, ['host'=>$host,'zone_id'=>$cfg['zone_id'],'owner'=>$tag,'write_attempted'=>false]);
+        $matches = $this->records($cfg, $host);
+        $existing = null;
+        $external = [];
+        foreach ($matches as $record) {
+            if (strtolower(rtrim($record['name'] ?? '', '.')) !== $host) {
+                continue;
+            }
+            if (($record['comment'] ?? '') === $tag) {
+                if ($existing) {
+                    throw new Failure('dns_duplicate', 'Há mais de um registro administrado para este endereço. Revise a zona.');
+                }
+                $existing = $record;
+            } elseif (in_array($record['type'] ?? '', ['A','AAAA','CNAME'], true) || $cfg['type'] === 'CNAME') {
+                $external[] = $record;
+            }
+        }
+        if ($external) {
+            $candidate = count($external) === 1 ? $external[0] : [];
+            $candidateTarget = (string)($candidate['content'] ?? '');
+            $sameTarget = $cfg['type'] === 'CNAME'
+                ? strtolower(rtrim($candidateTarget, '.')) === $target
+                : inet_pton($candidateTarget) === inet_pton($target);
+            if (str_starts_with($host, '*.') && !$existing && $this->uncreated($r)
+                && ($candidate['type'] ?? '') === $cfg['type'] && $sameTarget
+                && (bool)($candidate['proxied'] ?? false) === (bool)$cfg['proxied']) {
+                // An external wildcard may be used, but never becomes a resource the module can delete.
+                $this->app->db->exec('DELETE FROM pme_resources WHERE resource_key=?', [$key]);
+                return ['host'=>$host,'type'=>$cfg['type'],'target'=>$target,'external'=>true];
+            }
+            throw new Failure('dns_owned_elsewhere', 'O endereço '.$host.' já possui um registro externo com outra configuração. Confira o destino e o proxy ou use o apontamento existente.');
+        }
         if(!empty($r['data']['record_id'])&&$existing&&$existing['id']!==$r['data']['record_id']){throw new Failure('dns_record_changed','O identificador do registro DNS foi alterado fora do módulo.');}
         $body=['type'=>$cfg['type'],'name'=>$host,'content'=>$target,'ttl'=>$cfg['proxied']?1:(int)$cfg['ttl'],'proxied'=>(bool)$cfg['proxied'],'comment'=>$tag];
         $same=$existing&&$existing['type']===$body['type']&&$existing['content']===$body['content']&&(int)($existing['ttl']??0)===$body['ttl']&&(bool)($existing['proxied']??false)===$body['proxied'];
@@ -112,7 +141,7 @@ final class Cloudflare
         if(!$this->uncreated($resource)){
             // A changed default zone must not redirect deletion to a different zone.
             $cfg['zone_id']=$d['zone_id'];$records=$this->records($cfg,$d['host']);
-            foreach($records as $r){if(strtolower($r['name']??'')!==$d['host']){continue;}
+            foreach($records as $r){if(strtolower(rtrim($r['name']??'', '.'))!==$d['host']){continue;}
                 if(!empty($d['record_id'])&&$r['id']!==$d['record_id']){if(($r['comment']??'')===$d['owner']){throw new Failure('dns_owner','O identificador do registro administrado foi alterado. Revise a zona.');}continue;}
                 if(empty($d['record_id'])&&($r['comment']??'')!==$d['owner']){continue;}
                 if(($r['comment']??'')!==$d['owner']){throw new Failure('dns_owner','O registro DNS foi modificado fora do módulo; a exclusão foi interrompida.');}

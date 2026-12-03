@@ -1,3 +1,242 @@
+## 1.2.2 — 01/12/2026
+
+- Adiciona fechamento mensal automático nas configurações, guia Contabilidade: habilitação, dia (1–31), horário, fuso, destinatários e formato XML, DANFSe PDF ou ambos. O PDF de fechamento/apuração acompanha todos os formatos.
+- Fecha sempre a competência anterior ao mês do envio. Permite somente emitidas, somente recebidas, ambas no mesmo pacote ou em dois envios separados. Meses curtos usam o último dia disponível.
+- Oferece sincronização nacional prévia e aguarda a conclusão do acervo antes de enviar. Executa pelo cron nativo, com isolamento de empresa/ambiente e administrador responsável ativo; vem desabilitado por padrão.
+- Registra uma campanha por competência, com progresso independente das partes e recuperação após interrupção. Não repete SMTP inconclusivo nem reenvia uma campanha concluída quando os documentos ou parâmetros mudam.
+- Exibe o andamento do fechamento nas configurações e reaproveita o histórico de envios do pacote mensal. Não altera documentos fiscais ou rotinas de emissão.
+
+## 1.2.1 — 01/12/2026
+
+- Inclui automaticamente o PDF de fechamento em todos os pacotes mensais baixados e enviados por e-mail, inclusive na seleção somente XML. Preserva o botão para baixar o relatório avulso.
+- Amplia o relatório com logotipo da empresa, identificação, cabeçalhos repetidos, paginação, bases de cálculo, descontos, ISSQN, retenções e valores federais/IBS/CBS disponíveis no XML oficial.
+- Totaliza cada coluna monetária com subtotais por situação/papel e totais separados de autorizadas e canceladas. Mantém ausências como não informadas, sem recalcular tributos pela IBPT ou por parâmetros atuais.
+- Atualiza a identificação da composição do pacote para distinguir o novo pacote com relatório dos envios anteriores, mantendo a prevenção de envio duplicado.
+
+## 1.2.0 — 01/12/2026
+
+- Corrige a retomada de sincronização por período quando a tela envia ambas as datas vazias: recupera a seleção já salva da mesma execução sem alterar o NSU, lotes ou histórico. Períodos novos ou parcialmente informados continuam validados.
+- Adiciona opção de sincronização automática com intervalo entre 1 e 10080 minutos nas configurações. Usa o cron nativo, respeita ambiente, empresa, usuário autorizado e pausas do ADN; vem desabilitada por padrão.
+- Adiciona PDF de fechamento mensal ao pacote existente, com listagem, contagens e valores de emitidas/recebidas, autorizadas e canceladas, sem duplicar notas do CRM e do acervo nacional.
+- Remove o bloqueio fixo de anexos acima de 20 MB. O servidor de e-mail decide a aceitação; são preservadas as validações de arquivo e destinatários e o histórico contra duplicidade de envios.
+
+## 1.1.9 — 26/11/2026
+
+- Corrige o falso resultado inconclusivo quando a SEFIN devolve HTTP 200 com XML autorizado, mas sem repetir idDps no JSON. A identidade e todos os dados fiscais continuam conferidos no XML.
+- Consulta automaticamente a DPS após falha de comunicação; pendências são consultadas na tela e pelo cron nativo do CRM, com intervalos progressivos. A recuperação não reenvia DPS nem reserva nova numeração.
+- Atualiza os padrões herdados de emitente, tomador e tributação nos rascunhos nunca enviados, antes da gravação/validação/emissão; preserva revisões explícitas feitas na nota. Janelas antigas não reaplicam campos inalterados sobre padrões atualizados.
+- Mantém XML assinado transmitido e XML oficial imutáveis, inclusive quando a confirmação está pendente. Alterações de cadastro não reescrevem documentos enviados ou autorizados.
+
+## 1.1.8 — 26/11/2026
+
+- Restaura o fluxo de gravação, validação e transmissão da 1.1.4; remove a sobreposição global adicionada na 1.1.5.
+- Mantém o controle explícito do envio da tag IM e o padrão desativado para novos rascunhos. Rascunhos existentes preservam sua opção e podem ser revisados na guia Tributação.
+- Mantém download autenticado da DPS assinada e os demais recursos. Nenhuma migração altera documentos, numeração ou enquadramento.
+- Teste de regressão compara a DPS antes/depois da opção: apenas prest/IM pode desaparecer; os demais campos fiscais permanecem idênticos. A versão não presume resolver a rejeição E0160 sem confirmação do autorizador.
+
+## 1.1.7 — 26/11/2026
+
+- Corrige a seleção da rota de download da DPS transmitida; mantém o acervo nacional limitado a XML/PDF.
+
+## 1.1.6 — 26/11/2026
+
+- Download autenticado da DPS assinada efetivamente transmitida, inclusive após rejeição, para comparar parâmetros fiscais sem reconstruir ou reenviar o XML.
+- Conferência de assinatura, identificação e ambiente antes do download; mantém isolamento por empresa e não registra o conteúdo fiscal nos logs.
+
+## 1.1.5 — 26/11/2026
+
+- Envio da inscrição municipal na DPS desativado por padrão em novas configurações.
+- Parâmetro da empresa desativado prevalece no servidor sobre rascunhos antigos e campos de janelas já abertas, inclusive nas automações.
+- Mantém a inscrição cadastrada, a identidade da DPS, valores e numeração; não altera notas autorizadas nem XML de transmissões inconclusivas.
+- Antes de corrigir um payload rejeitado, consulta a DPS para recuperar eventual nota existente e prevenir duplicidade. Sem reenvio automático.
+- Orientação específica para E0120, esclarecendo que o retorno exige omissão da tag, não ausência da inscrição no cadastro.
+
+## 1.1.4 — 26/11/2026
+
+- Corrige a rejeição E0120 com controle explícito do envio da inscrição municipal na DPS, preservando a inscrição cadastrada.
+- Permite revisar essa opção em rascunhos e documentos rejeitados, mantendo emitente, competência, série e número da DPS.
+- Configuração do emitente define o padrão para novos rascunhos e automações. Nenhuma tentativa é reenviada automaticamente.
+- Mantém consulta prévia da DPS antes de retransmitir um documento rejeitado e bloqueio de edição de transmissões inconclusivas ou notas autorizadas.
+
+## 1.1.3 — 25/11/2026
+
+- Confirmação posicionada dinamicamente acima de todas as modais e fundos ativos, inclusive quando o Perfex ou tema atribui camadas maiores depois da abertura.
+- Fundo da confirmação identificado separadamente e preservação dos fundos das janelas anteriores ao fechar.
+- Foco e Esc restritos à confirmação enquanto ela estiver aberta; Cancelar retorna à ação de origem sem fechar a NFS-e da fatura.
+- Mantidos os fluxos de rascunho, emissão, dados da fatura e confirmações existentes.
+
+## 1.1.2 — 25/11/2026
+
+- Emissão com cartões compactos de situação fiscal e DANFSe, resumo em três cartões e espaçamentos menores no padrão nativo.
+- Campos e botões com altura compacta, sem reduzir a área de leitura dos textos. Serviço, códigos, NBS e descrição distribuídos em duas linhas responsivas.
+- Mantidos os dados fiscais, avisos, guias, recuperação, eventos, downloads, e-mail e ações de emissão. Nenhuma alteração de rascunhos, documentos ou regras existentes.
+
+## 1.1.1 — 25/11/2026
+
+- Colunas, cabeçalhos e blocos de ambiente são omitidos quando nenhum indicador visível existe. Aplica-se ao painel/modal da fatura, histórico do cliente, fila de automação, logs e demais resumos. Consultas mistas mantêm a identificação obrigatória de homologação.
+- Rodapé de emissão com exclusão separada das ações de salvar, validar e transmitir. Texto explicativo em linha própria, tamanhos nativos e distribuição responsiva.
+- Espaçamento consistente entre ícones e textos dos botões e guias, restrito ao conteúdo do módulo.
+- Confirmações de operações, emissão, salvamento e manutenção usam modal Bootstrap do próprio módulo, com Cancelar, Confirmar e Esc. Sem confirm/alert do navegador.
+- Nenhuma alteração de documento fiscal, regra, agendamento ou cadastro existente.
+
+## 1.1.0 — 25/11/2026
+
+- Relatórios em PDF independente do HTML do CRM: consulta completa, cabeçalhos repetidos, paginação, identificação do emitente e totais separados por situação. Sem menu, dados do usuário, links ou divisórias verticais da aplicação.
+- Indicador de produção opcional, desativado por padrão nas telas; homologação sempre identificada. Opção junto ao ambiente nas configurações. Seletores, confirmações e documentos fiscais mantêm o ambiente verdadeiro.
+- Automações mantêm inclusão e remoção, com controles separados da filtragem da fila. Tomadores exibem o nome resolvido; filas com documento usam o nome salvo no documento.
+- Emissão e novas automações exigem cliente ativo. A fila revalida antes de preparar/transmitir, preservando consulta do histórico e reconciliação de transmissões anteriores.
+- Migração de continuidade sem alteração de notas, clientes, regras ou agendamentos existentes.
+
+# 1.0.9 — Compatibilidade do cadastro nativo e conclusão da conferência
+
+- Identifica o ID real do modo offline e valida o vínculo, sem confundir retorno booleano com Carteira.
+- Confere gravação sem depender do cache nativo de opções.
+- Corrige o filtro opcional da fila e o acabamento das guias.
+- Conferência real de cálculo sem gravar fatura e de relatórios/CSV. [Validação](docs/ATUALIZACAO_109.md).
+
+# 1.0.8 — Somente NFS-e, relatórios e refinamento
+
+- Modo nativo NFS-e sem cobrança e preferência de pagamento por cliente.
+- Desconto somente financeiro de 100%, sem reduzir os serviços fiscais; sem recebimento fictício.
+- Relatórios detalhados, mensais, por tomador e por situação, com CSV completo.
+- Refinamento responsivo em emissão, logs, automações e demais telas operacionais.
+- Migração 108 registra o novo modo offline na empresa, sem alterar faturas existentes. [Uso e limites](docs/ATUALIZACAO_108.md).
+
+# 1.0.7 — Tomador e padronização de Documentos
+
+- No CRM exibe tomador salvo, cliente e fatura nessa ordem, com busca por tomador.
+- Busca, filtros, tabelas e ações compactos nas consultas CRM e nacionais.
+- Harmoniza Pacote mensal e oferece resumo recolhível da sincronização.
+- Migração 107 sem escrita de dados. [Detalhes](docs/ATUALIZACAO_107.md).
+
+# 1.0.6 — Compatibilidade do ícone de rascunho
+
+- Corrige o ícone de continuar rascunho para Font Awesome 6, utilizado pelo Perfex do portal.
+- Preserva as dicas, os links e as permissões das ações da coluna NFS-e.
+- Migração 106 sem escrita de dados.
+
+# 1.0.5 — Posição da coluna, continuação de rascunho e retorno contextual
+
+- Remove o traço vertical da coluna NFS-e. Configurações → Emissão permite exibir no final (padrão), após Fatura # ou após outra coluna nativa/campo personalizado.
+- Reordena somente a apresentação; os índices de consulta, ordenação e campos financeiros do DataTables permanecem originais. Coluna-alvo oculta usa a anterior visível e posição ausente retorna ao final.
+- Rascunho, documento pronto e rejeitado oferecem ícone Continuar rascunho da NFS-e, sem disponibilizar atalhos de nota oficialmente emitida.
+- A tela de emissão volta para a origem válida da mesma empresa, preservando URL, filtros e fatura selecionada/guia do cliente. Acesso direto usa a listagem de faturas como alternativa.
+- Migração 105 sem escrita. Preserva documentos fiscais, configurações anteriores e automações. [Uso e validação](docs/ATUALIZACAO_105.md).
+
+# 1.0.4 — Coluna NFS-e com ações por ícones
+
+- Retira o botão abaixo do número da fatura e acrescenta uma coluna nativa NFS-e, sem deslocar os índices financeiros anteriores.
+- Ações compactas, com dicas no mouse e nomes acessíveis. Documento autorizado/cancelado com chave no ambiente atual oferece consultar, visualizar DANFSe, baixar PDF e imprimir.
+- Sem documento oficial disponível, conserva somente a ação de emissão/consulta. Rascunhos e resultados incertos não recebem atalhos de nota emitida.
+- Área de impressão usa o PDF existente e permite acionar a impressão no visualizador. Preserva permissões, faturas, tomadores, automações e o isolamento do modal. Migração 104 sem escrita. [Validação](docs/ATUALIZACAO_104.md).
+
+# 1.0.3 — Isolamento do modal com a mesma fatura pré-selecionada
+
+- Cada abertura do modal recebe IDs próprios para guias, painéis, campos, labels e descrições. A guia Emissão e tomador não aponta mais para o painel escondido da mesma fatura.
+- A atualização do contexto após uma ação conserva o isolamento. Abrir, fechar e reabrir o modal mantém os controles funcionais.
+- Faturas sem NFS-e no ambiente atual e com permissão de criação abrem diretamente em Emissão e tomador, com Rascunho e Emitir NFS-e acessíveis. Históricos existentes continuam em Documentos.
+- Preserva o comportamento da 1.0.2 com detalhes recolhidos e expandidos. Migração 103 sem escrita de dados. [Validação](docs/ATUALIZACAO_103.md).
+
+# 1.0.2 — Modal quando os detalhes da fatura estão recolhidos
+
+- O botão Emitir NFS-e abre o modal quando o painel nativo está recolhido, mesmo que a mesma fatura já esteja selecionada e o contexto fiscal carregado.
+- Com os detalhes visíveis, conserva a guia NFS-e da fatura selecionada. Outras faturas continuam abrindo em modal.
+- A decisão verifica a visibilidade do painel e seus ancestrais, sem expandir a tabela nem modificar funções nativas. Migração 102 sem escrita de dados. [Validação](docs/ATUALIZACAO_102.md).
+
+# 1.0.1 — Escolha exclusiva da automação por fatura
+
+- Substitui os dois controles de automação por um seletor Quando emitir a NFS-e: regra do cliente/tomador, após criação, após pagamento integral ou sem emissão automática.
+- Uma escolha explícita exclui o outro gatilho na fatura e é herdada junto do tomador nas novas recorrências. Os dois tipos gerais continuam disponíveis para clientes/faturas diferentes.
+- O backend rejeita duas habilitações explícitas; heranças sobrepostas e preferências antigas ambíguas são preservadas e bloqueiam o worker até revisão, sem escolher uma regra silenciosamente.
+- Preserva a guia NFS-e com Documentos/Emissão e tomador da 0.10.0. Migração 101 de continuidade, sem regravar preferências ou documentos. [Uso e validação](docs/ATUALIZACAO_101.md).
+
+# 0.10.0 — Guia NFS-e na consulta da fatura
+
+- Inclui a guia NFS-e na barra nativa da fatura, sem injetar controles no conteúdo da guia Fatura ou executar contexto fiscal na resposta financeira.
+- Consulta sob demanda, botão Atualizar NFS-e, retentativa explícita e descarte de respostas de uma fatura removida ou de ID divergente.
+- Subguias Documentos e Emissão e tomador. Documentos autorizados/cancelados com chave oferecem PDF e XML pelos endpoints existentes.
+- O botão da grade e a opção do menu Mais abrem a guia quando a mesma fatura está carregada; o modal continua como alternativa nos demais contextos.
+- Migração 100 sem escrita. Preserva documentos, permissões, tomadores, alíquotas, credenciais e as duas automações com herança na recorrência. [Uso e validação](docs/ATUALIZACAO_100.md).
+
+# 0.9.9 — Preview financeiro sem parâmetros fiscais
+
+- Remove o registro automático do painel NFS-e no hook de preview da fatura. O HTML e o alternador de tabela permanecem sob controle do Perfex.
+- O atendimento fiscal abre somente pelo botão da grade ou pela opção NFS-e do menu Mais, em modal próprio. Abrir o atendimento somente consulta; não transmite.
+- Preserva tomador e escolhas das duas automações na criação/edição, herança nas recorrências, configurações, documentos e credenciais.
+- Migração 099 de continuidade, sem escrita de dados. [Uso e validação](docs/ATUALIZACAO_099.md).
+
+# 0.9.8 — Painel fiscal carregado separadamente da fatura
+
+- O hook do preview nativo retorna apenas um bloco leve. Consultas de contexto fiscal e renderização da view NFS-e passam ao endpoint próprio, depois da resposta financeira.
+- Timeout, erro de acesso ou conteúdo inválido exibem aviso e botão de retentativa dentro do bloco fiscal. A retentativa apenas consulta, sem preparar ou transmitir DPS.
+- Respostas atrasadas de uma fatura removida são descartadas; o ID retornado deve corresponder ao bloco solicitado.
+- Mantém os links, o JavaScript e as guias financeiras nativas, sem substituir `init_invoice` nem o endpoint AJAX do Perfex.
+- Migração 098 de continuidade, sem escrita de dados; preserva a migração 097, as duas automações e a herança dos tomadores nas recorrências. [Atualização e validação](docs/ATUALIZACAO_098.md).
+
+# 0.9.7 — Regras por fatura, recorrência e isolamento do painel
+
+- Duas escolhas independentes na criação/edição da fatura: após criação e após pagamento integral; cada uma permite herdar a regra do cliente/tomador, habilitar explicitamente ou desabilitar naquela fatura.
+- A preferência da fatura respeita o tipo habilitado nas configurações e as permissões nativas. O worker revalida a escolha antes da transmissão.
+- Novas faturas recorrentes herdam o tomador e as duas escolhas da origem, pela relação nativa do CRM. Repetir o hook não sobrescreve uma preferência explícita do documento filho.
+- O painel fiscal renderiza com retorno de HTML, limpeza de buffers em falhas e restauração das variáveis de view do CRM, preservando o painel financeiro.
+- Migração 097 adiciona somente automation_json às preferências das faturas, aceita retomada e preserva dados e credenciais anteriores. [Uso e validação](docs/ATUALIZACAO_097.md).
+
+# 0.9.6 — Botões de exclusão
+
+- As ações Excluir rascunho e Consultar e excluir documento rejeitado passam a usar botões vermelhos com ícone de lixeira, no padrão do CRM.
+- Preserva as permissões, confirmações, consulta fiscal e bloqueios de exclusão da versão 0.9.5. Migração de continuidade sem alteração de dados.
+- Validação: sintaxe PHP, renderização das views de eventos/documentos e sequência de migrações aprovadas. Sem instalação no portal ou exclusão real.
+
+# 0.9.5 — Competência configurável e exclusão após rejeição confirmada
+
+- Preserva a seleção entre data do documento/fatura e data da preparação da emissão, em fluxos manuais e nas duas automações. O padrão anterior não é alterado durante a atualização.
+- Permite solicitar a exclusão de uma DPS rejeitada definitivamente. Antes de remover, consulta a DPS original no mesmo ambiente, sob os bloqueios de fatura e documento.
+- NFS-e correspondente encontrada é recuperada; timeout, retorno inconsistente, ambiente divergente e ausência de permissão impedem a exclusão. Nenhum envio fiscal é realizado pela ação.
+- Exclusão mantém a fatura, não retrocede a sequência e encerra as pendências automáticas da mesma fatura e ambiente. Documentos autorizados, cancelados, inconclusivos e históricos de substituição/colisão ficam protegidos.
+- Migração 095 de continuidade, sem escrita de dados ou alteração de chaves criptográficas. [Detalhes e validação](docs/ATUALIZACAO_095.md).
+
+# 0.9.4 — Competência inicial e descarte de rascunho local
+
+- Configuração por empresa para sugerir a data da fatura ou a data da emissão em novos rascunhos, com prioridade para a competência real informada na emissão manual.
+- O cron usa o dia de início da execução quando selecionada a data de emissão; reprocessamento não muda o snapshot da DPS.
+- Rascunho inválido sem tentativa pode ser descartado, inclusive quando já há reserva local de número. A fatura, o contador fiscal e o histórico de tentativas de envio são preservados.
+- O descarte encerra os agendamentos pendentes da mesma fatura e ambiente, e o cron confere seu estado novamente sob bloqueio.
+- Migração de continuidade sem escrita de dados. [Regras e validação](docs/ATUALIZACAO_094.md).
+
+# 0.9.3 — E0039: habilitação municipal
+
+- Categoria e sugestão específicas para E0039: conferir IBGE, habilitação do emissor nacional e vigência para a competência/contribuinte, sem alterar a numeração.
+- Diagnósticos existentes recebem a orientação atual na apresentação, sem regravar histórico.
+- A conferência de numeração identifica a rejeição municipal já conhecida e orienta o procedimento correto quando não encontra conflito.
+- Migração de continuidade sem escrita de dados. [Validação e diagnóstico confirmado](docs/ATUALIZACAO_093.md).
+
+# 0.9.2 — Conflito de numeração e sugestões de correção
+
+- Opção por empresa para verificar a sequência antes de emitir e avançar somente após XML oficial comprovar ocupação por outra operação.
+- Botão Verificar/corrigir numeração no documento pendente: recupera a nota correspondente ou prepara o próximo número livre, sem transmissão fiscal.
+- Reserva transacional da sequência, limite de consultas e arquivo criptografado das DPS anteriores; ausência, timeout e HTTP 400 genérico não avançam a numeração.
+- Leitura de envelopes de erro singulares/plurais, objetos/listas e variantes de capitalização; mensagens de validação também são apresentadas, conservando a incerteza quando necessário.
+- Sugestões por códigos publicados para série, XML, compactação, codificação e certificado. [Validação e atualização](docs/ATUALIZACAO_092.md).
+
+# 0.9.1 — Ambiente do erro DPS e diagnósticos por etapa
+
+- Corrige a restrição introduzida na 0.9.0 para o E2404 quando o envelope de erro traz `tipoAmbiente=0`. Esse valor somente pode ser tratado como não informado na ausência E2404 explícita da consulta DPS, no endpoint fixo e autenticado do ambiente selecionado. Não muda o ambiente da DPS nem valida uma autorização.
+- Ambiente explicitamente divergente, sucesso com ambiente 0, resposta genérica ou erros conflitantes continuam bloqueados.
+- Consulta DPS pode retornar a chave sem repetir `idDps`; a recuperação continua exigindo a correlação de todos os dados do XML autorizado com o XML assinado original.
+- Catálogo operacional de erros com categoria, HTTP, códigos originais e orientação. Não inventa descrição oficial para código desconhecido.
+- Rejeição do envio e falha da consulta posterior são preservadas separadamente. A consulta no reenvio registra sua própria tentativa/falha e a tela mantém o diagnóstico após recarregar.
+- Logs mostram categoria/códigos e exportam contadores por categoria e ambiente informado no envelope. XML, certificados, credenciais e identificadores sensíveis não são adicionados ao diagnóstico.
+- Migração 091 sem SQL. Preserva o pacote completo 0.9.0. Testes e limites em [ATUALIZACAO_091.md](docs/ATUALIZACAO_091.md).
+
+# 0.9.0 — Consulta E2404 e recuperação da mesma DPS
+
+- Corrige a interpretação do HTTP 404 com código E2404 e mensagem de NFS-e não gerada para a DPS. A versão anterior não reconhecia a expressão "não foi gerada" e interrompia a recuperação.
+- Consulta sem nota localizada deixa de ser erro de transporte. O reenvio explícito continua consultando antes de repetir o mesmo XML assinado, série e número, sem nova reserva.
+- Uma rejeição de envio conserva seu código original quando a consulta posterior confirma E2404, permitindo revisar a causa fiscal efetiva.
+- Erro de rota/gateway, timeout, resposta mista, ambiente divergente e HTTP incompatível continuam inconclusivos. Não há repetição automática do POST ou autorização simulada.
+- Migração 090 sem SQL. Todos os recursos, arquivos, configurações, credenciais e migrações da 0.8.9 foram preservados.
+- Diagnóstico, instruções e validação: [ATUALIZACAO_090.md](docs/ATUALIZACAO_090.md).
+
 # 0.8.9 — Leitura de eventos históricos e retomada da distribuição ADN
 
 - Corrige o bloqueio real de um lote com HTTP 200 e 50 documentos: eventos históricos usam `infEvento/nDFe`, enquanto o leitor exigia exclusivamente `nDFSe`.

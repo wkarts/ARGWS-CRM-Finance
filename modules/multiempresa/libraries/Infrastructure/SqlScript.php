@@ -76,11 +76,15 @@ final class SqlScript
         Id::prefix($from);
         Id::prefix($to);
         if ($from === $to) { return $sql; }
+        if ($tables) {
+            $map = [];
+            foreach ($tables as $table) {
+                $map[Id::identifier($from.$table)] = Id::identifier($to.$table);
+            }
+            return \Multiempresa\Perfex\ModuleRuntime::rewrite($sql, $map, false, $from === '' ? null : [$from,$to]);
+        }
         if ($from === '') {
-            if (!$tables) { throw new Failure('sql_table_map', 'Informe as tabelas do snapshot sem prefixo.'); }
-            $map=[];
-            foreach ($tables as $table) { $map[Id::identifier($table)] = Id::identifier($to.$table); }
-            return \Multiempresa\Perfex\ModuleRuntime::rewrite($sql, $map);
+            throw new Failure('sql_table_map', 'Informe as tabelas do snapshot sem prefixo.');
         }
         return preg_replace_callback('/\x27(?:\\\\.|\x27\x27|[^\x27\\\\])*\x27|"(?:\\\\.|""|[^"\\\\])*"|`([^`]+)`/s', static function ($m) use ($from, $to) {
             if (isset($m[1]) && str_starts_with($m[1], $from)) {
@@ -89,7 +93,7 @@ final class SqlScript
             return $m[0];
         }, $sql) ?? throw new Failure('sql_rewrite', 'Falha ao preparar SQL.');
     }
-    public static function import(\PDO $pdo, string $script, string $from, string $to, array $tables = []): void
+    public static function import(\PDO $pdo, string $script, string $from, string $to, array $tables = [], bool $staged = false): void
     {
         foreach (self::statements($script) as $s) {
             if (preg_match('/\A(?:SET\s|START TRANSACTION|COMMIT)/i', $s)) {
@@ -98,23 +102,74 @@ final class SqlScript
             if (!preg_match('/\A(?:CREATE TABLE|ALTER TABLE|INSERT INTO)\s+`'.preg_quote($from, '/').'[a-zA-Z0-9_]+`/i', $s)) {
                 throw new Failure('sql_unsupported', 'O esquema contém instrução não suportada.');
             }
-            $pdo->exec(self::rewrite($s, $from, $to, $tables));
+            $sql = self::rewrite($s, $from, $to, $tables);
+            if ($staged && preg_match('/\A(?:CREATE|ALTER) TABLE\s+`([a-zA-Z0-9_]+)`/i', $sql, $table)) {
+                $sql = preg_replace_callback(
+                    '~\bCONSTRAINT\s+(`[^`]+`|\w+)(?=\s+(?:FOREIGN|CHECK|UNIQUE)\b)|\x27(?:[^\x27\\\\]++|\\\\.|\x27\x27)*+\x27|"(?:(?:[^"\\\\]++)|\\\\.|"")*+"|`[^`]*+`~is',
+                    static fn(array $match): string => isset($match[1]) ? 'CONSTRAINT `pme_'.substr(hash('sha256', $table[1].':'.$match[1]), 0, 40).'`' : $match[0],
+                    $sql
+                ) ?? throw new Failure('sql_rewrite', 'Falha ao preparar as restrições do backup.');
+            }
+            $pdo->exec($sql);
         }
     }
     /** Read generated snapshots with memory bounded by the largest SQL statement. */
-    public static function importStream(\PDO $pdo, $stream, string $from, string $to, array $tables = []): void
+    public static function importStream(\PDO $pdo, $stream, string $from, string $to, array $tables = [], bool $staged = false, ?\Closure $progress = null): void
     {
+        $processed = 0;
+        $reported = microtime(true);
         foreach (self::streamStatements($stream) as $statement) {
-            self::import($pdo, $statement.';', $from, $to, $tables);
+            self::import($pdo, $statement.';', $from, $to, $tables, $staged);
+            ++$processed;
+            if ($progress && $processed % 100 === 0 && microtime(true) - $reported > 0.8) {
+                $progress('import', $processed.' instruções do backup processadas.');
+                $reported = microtime(true);
+            }
         }
     }
-    public static function streamStatements($stream): \Generator
+    public static function verifyForeignKeys(\PDO $pdo, string $prefix): void
+    {
+        $database = $pdo->query('SELECT DATABASE()')->fetchColumn();
+        $keys = $pdo->query('SELECT TABLE_NAME,CONSTRAINT_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME,REFERENCED_TABLE_SCHEMA FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY ORDINAL_POSITION');
+        $groups = [];
+        foreach ($keys->fetchAll(\PDO::FETCH_ASSOC) as $key) {
+            if (str_starts_with($key['TABLE_NAME'], $prefix)) {
+                $groups[$key['TABLE_NAME']][$key['CONSTRAINT_NAME']][] = $key;
+            }
+        }
+        $identifier = static fn(string $name): string => '`'.str_replace('`', '``', $name).'`';
+        foreach ($groups as $constraints) {
+            foreach ($constraints as $columns) {
+                $key = $columns[0];
+                if ($key['REFERENCED_TABLE_SCHEMA'] !== $database || !str_starts_with($key['REFERENCED_TABLE_NAME'], $prefix)) {
+                    throw new Failure('restore_foreign_scope', 'Chave estrangeira aponta para fora da empresa.');
+                }
+                $joins = [];
+                $nonnull = [];
+                foreach ($columns as $column) {
+                    $joins[] = 'c.'.$identifier($column['COLUMN_NAME']).'=p.'.$identifier($column['REFERENCED_COLUMN_NAME']);
+                    $nonnull[] = 'c.'.$identifier($column['COLUMN_NAME']).' IS NOT NULL';
+                }
+                $check = 'SELECT 1 FROM '.$identifier($key['TABLE_NAME']).' c LEFT JOIN '.$identifier($key['REFERENCED_TABLE_NAME']).' p ON '.implode(' AND ', $joins).' WHERE '.implode(' AND ', $nonnull).' AND p.'.$identifier($key['REFERENCED_COLUMN_NAME']).' IS NULL LIMIT 1';
+                if ($pdo->query($check)->fetchColumn() !== false) {
+                    throw new Failure('restore_foreign_key', 'Integridade referencial não confirmada na tabela '.$key['TABLE_NAME'].'.');
+                }
+            }
+        }
+    }
+
+    public static function streamStatements($stream, int $maxStatement = 0, int $maxBytes = 0): \Generator
     {
         $buffer = '';
         $quote = null;
         $comment = false;
-        while (($line = fgets($stream)) !== false) {
+        $read = 0;
+        while (($line = ($maxStatement ? fgets($stream, $maxStatement + 2) : fgets($stream))) !== false) {
             $n = strlen($line);
+            $read += $n;
+            if (($maxStatement && $n > $maxStatement) || ($maxBytes && $read > $maxBytes)) {
+                throw new Failure('sql_size', 'O SQL excede o limite de tamanho aceito.');
+            }
             for ($i = 0;
                 $i < $n;
                 $i++) {
@@ -151,6 +206,9 @@ final class SqlScript
                     $comment = true;
                     $i++;
                 } elseif ($c === ';') {
+                    if ($maxStatement && strlen($buffer) > $maxStatement) {
+                        throw new Failure('sql_size', 'O SQL contém uma instrução acima do limite de tamanho aceito.');
+                    }
                     if (trim($buffer) !== '') {
                         yield trim($buffer);
                     }
@@ -158,6 +216,9 @@ final class SqlScript
                 } else {
                     $buffer .= $c;
                 }
+            }
+            if ($maxStatement && strlen($buffer) > $maxStatement) {
+                throw new Failure('sql_size', 'O SQL contém uma instrução acima do limite de tamanho aceito.');
             }
         }
         if ($quote !== null || $comment || !feof($stream)) {

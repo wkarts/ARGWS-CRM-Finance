@@ -5,6 +5,7 @@ use NfseNacional\Config;
 use NfseNacional\Crypto;
 use NfseNacional\CrmData;
 use NfseNacional\Decimal;
+use NfseNacional\DraftCompetence;
 use NfseNacional\EmissionProfile;
 use NfseNacional\ValidationException;
 use NfseNacional\Validator;
@@ -104,11 +105,17 @@ class Nfse_nacional_model extends App_Model
         } catch (Throwable $error) {
             $ibptTable['message'] = 'Não foi possível consultar a tabela IBPT armazenada. Reabra a guia e tente novamente.';
         }
+        $monthlyClosingHistory=[];
+        try { $monthlyClosingHistory=(new \NfseNacional\MonthlyAutomation($this))->history(); }
+        catch (Throwable $error) {
+            $diagnostics[]=['label'=>'Histórico do fechamento mensal','ok'=>false,
+                'message'=>'Histórico indisponível. Confira a atualização do banco do módulo. Diagnóstico: '.get_class($error).' / '.(int)$error->getCode()];
+        }
         return ['title' => 'NFS-e Nacional', 'settings' => $settings,
             'certificate' => $state['metadata'] ?? [], 'local_certificate' => self::decode($row['certificate_meta'] ?? '{}'),
             'certificate_state' => ['available' => (bool) ($state['available'] ?? false), 'message' => (string) ($state['message'] ?? '')],
             'auth_state' => $authState, 'rate_month' => $rateMonth, 'monthly_rate' => $monthlyRate, 'monthly_iss_rate' => $monthlyIssRate,
-            'diagnostics' => $diagnostics, 'ibpt_table' => $ibptTable];
+            'monthly_closing_history' => $monthlyClosingHistory, 'diagnostics' => $diagnostics, 'ibpt_table' => $ibptTable];
     }
 
     public function saveSettings(array $settings, ?string $certificate = null, ?array $metadata = null, ?array $authMaterial = null): void
@@ -162,7 +169,7 @@ class Nfse_nacional_model extends App_Model
     {
         $row = $this->db->where('client_id', $clientId)->get($this->table('profiles'))->row_array();
         $profile = array_replace([
-            'source' => 'client', 'recipient_id' => '', 'contact_tax_id' => '', 'municipality_code' => '', 'number' => '',
+            'default_payment_mode' => '', 'source' => 'client', 'recipient_id' => '', 'contact_tax_id' => '', 'municipality_code' => '', 'number' => '',
             'complement' => '', 'district' => '', 'service_code' => '', 'municipal_service_code' => '', 'nbs' => '', 'description' => '', 'send_after_authorized' => '0',
         ], self::decode($row['profile_json'] ?? '{}'));
         $client = $this->client($clientId);
@@ -190,6 +197,7 @@ class Nfse_nacional_model extends App_Model
             $profile['send_after_authorized'] = $input['send_after_authorized'] === '1' ? '1' : '0';
         }
         if ($profile['source'] === 'recipient') { $this->recipient((int) $profile['recipient_id'], $clientId); }
+        if (($profile['default_payment_mode']??'')!=='' && !array_key_exists($profile['default_payment_mode'], \NfseNacional\InvoiceBilling::paymentChoices())) { throw new InvalidArgumentException('Modo de pagamento padrão indisponível.'); }
         $profile = EmissionProfile::canonicalRecord($profile, $emissionProfile);
         $this->must($this->db->query('INSERT INTO `' . $this->table('profiles') . '` (client_id,profile_json,updated_at) VALUES (?,?,?) ON DUPLICATE KEY UPDATE profile_json=VALUES(profile_json),updated_at=VALUES(updated_at)', [$clientId, self::json($profile), self::now()]));
     }
@@ -288,6 +296,49 @@ class Nfse_nacional_model extends App_Model
         return (string) ($row['recipient_selection'] ?? '');
     }
 
+    public function invoiceAutomationModes(int $invoiceId, int $clientId): array
+    {
+        if (!$this->db->table_exists($this->table('invoice_preferences'))) { return \NfseNacional\AutomationPolicy::invoiceModes(); }
+        $row = $this->db->where('invoice_id', $invoiceId)->where('client_id', $clientId)->get($this->table('invoice_preferences'))->row_array();
+        $raw = $row['automation_json'] ?? '';
+        if ($raw === null || $raw === '') { return \NfseNacional\AutomationPolicy::invoiceModes(); }
+        $modes = json_decode($raw, true);
+        if (!is_array($modes)) { throw new RuntimeException('As regras de emissão da fatura precisam ser revisadas.'); }
+        return \NfseNacional\AutomationPolicy::invoiceModes($modes);
+    }
+
+    public function saveInvoiceAutomationModes(int $invoiceId, int $clientId, array $modes): void
+    {
+        if (!nfse_nacional_can('transmit') || (!nfse_nacional_can('create') && !nfse_nacional_can('edit'))) { throw new RuntimeException('Sem permissão para definir a automação da fatura.'); }
+        $invoice = $this->invoice($invoiceId);
+        if ((int) $invoice->clientid !== $clientId) { throw new RuntimeException('O cliente da fatura mudou. Revise as automações.'); }
+        $modes = \NfseNacional\AutomationPolicy::invoiceModes($modes);
+        \NfseNacional\AutomationPolicy::assertExclusive($modes);
+        foreach ($modes as $event => $mode) {
+            if ($mode === 'enabled' && \NfseNacional\AutomationPolicy::rule($this->settings(), $event)['mode'] === 'disabled') { throw new RuntimeException('Habilite esta automação nas configurações antes de selecioná-la na fatura.'); }
+        }
+        $table = $this->table('invoice_preferences');
+        if (!$this->db->table_exists($table) || (method_exists($this->db, 'field_exists') && !$this->db->field_exists('automation_json', $table))) {
+            throw new RuntimeException('Atualize o banco do módulo para salvar as regras de emissão da fatura.');
+        }
+        $this->must($this->db->query('INSERT INTO `' . $table . '` (invoice_id,client_id,recipient_selection,automation_json,updated_by,updated_at) VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),recipient_selection=VALUES(recipient_selection),automation_json=VALUES(automation_json),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)',
+            [$invoiceId, $clientId, $this->invoiceRecipientSelection($invoiceId, $clientId), self::json($modes), (int) get_staff_user_id(), self::now()]));
+    }
+
+    /** Trusted native lifecycle only: read the parent relationship from the CRM, never a submitted parent ID. */
+    public function inheritRecurringInvoicePreferences(int $invoiceId): void
+    {
+        $table = $this->table('invoice_preferences');
+        if (!$this->db->table_exists($table)) { return; }
+        $child = $this->db->where('id', $invoiceId)->get(db_prefix() . 'invoices')->row_array();
+        $parentId = (int) ($child['is_recurring_from'] ?? 0);
+        if (!$child || $parentId < 1 || $parentId === $invoiceId) { return; }
+        $parent = $this->db->where('id', $parentId)->get(db_prefix() . 'invoices')->row_array();
+        if (!$parent || (int) $parent['clientid'] !== (int) $child['clientid']) { throw new RuntimeException('A origem da recorrência não corresponde ao cliente desta fatura.'); }
+        $this->must($this->db->query('INSERT IGNORE INTO `' . $table . '` (invoice_id,client_id,recipient_selection,automation_json,updated_by,updated_at) SELECT ?,client_id,recipient_selection,automation_json,updated_by,? FROM `' . $table . '` WHERE invoice_id=? AND client_id=?',
+            [$invoiceId, self::now(), $parentId, (int) $child['clientid']]));
+    }
+
     /** Form options never include recipients belonging to another customer. */
     public function invoiceRecipientContext(int $clientId, int $invoiceId = 0): array
     {
@@ -316,6 +367,9 @@ class Nfse_nacional_model extends App_Model
             $options[] = ['value' => $selection, 'label' => 'Tomador salvo indisponível — escolha outra opção'];
         }
         return ['client_id' => $clientId, 'invoice_id' => $invoiceId, 'selection' => $selection,
+            'automation_modes' => $invoice && (int) $invoice->clientid === $clientId ? $this->invoiceAutomationModes($invoiceId, $clientId) : \NfseNacional\AutomationPolicy::invoiceModes(),
+            'default_payment_mode' => $invoice ? '' : (string)($this->profile($clientId)['default_payment_mode']??''),
+            'fiscal_only_mode_id' => \NfseNacional\InvoiceBilling::modeId(),
             'options' => $options, 'company_scope' => nfse_nacional_scope()];
     }
 
@@ -334,9 +388,16 @@ class Nfse_nacional_model extends App_Model
         if (!$this->db->table_exists($table)) {
             throw new RuntimeException('Atualize o banco do módulo NFS-e Nacional para salvar o tomador da fatura.');
         }
-        if ($selection === '') {
+        $previous = $this->db->where('invoice_id', $invoiceId)->get($table)->row_array();
+        if ($previous && (int) $previous['client_id'] !== $expectedClientId) {
             $this->must($this->db->where('invoice_id', $invoiceId)->delete($table));
-            return;
+        }
+        if ($selection === '') {
+            $saved = $this->db->where('invoice_id', $invoiceId)->get($table)->row_array();
+            if (empty($saved['automation_json'])) {
+                $this->must($this->db->where('invoice_id', $invoiceId)->delete($table));
+                return;
+            }
         }
         $this->must($this->db->query('INSERT INTO `' . $table . '` (invoice_id,client_id,recipient_selection,updated_by,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE client_id=VALUES(client_id),recipient_selection=VALUES(recipient_selection),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)',
             [$invoiceId, $expectedClientId, $selection, (int) get_staff_user_id(), self::now()]));
@@ -356,6 +417,21 @@ class Nfse_nacional_model extends App_Model
     }
 
     /** Resolves a selection without changing the shared customer profile. */
+    public function automationRecipientLabel(int $clientId, string $selection, int $documentId = 0): string
+    {
+        try {
+            if ($documentId) {
+                $doc = $this->document($documentId);
+                if ((int) $doc['client_id'] !== $clientId) { return 'Tomador indisponível'; }
+                $snapshot = self::decode($doc['draft_json'] ?? '{}');
+                if (!empty($snapshot['recipient']['name'])) { return (string) $snapshot['recipient']['name']; }
+            }
+            if ($selection === '*') { return 'Todos os tomadores'; }
+            $resolved = $this->recipientSelectionData($clientId, $selection);
+            return trim((string) ($resolved['recipient']['name'] ?? '')) ?: 'Tomador não informado';
+        } catch (Throwable $error) { return 'Tomador indisponível'; }
+    }
+
     public function recipientSelectionData(int $clientId, string $selection): array
     {
         $selection = $this->validateInvoiceRecipientSelection($clientId, $selection);
@@ -426,6 +502,22 @@ class Nfse_nacional_model extends App_Model
             'recipient_emission_defaults' => EmissionProfile::resolve($settings, $profile)];
     }
 
+    /** Minimal metadata for the native grid. Never load XML, DPS or recipient snapshots. */
+    public function invoiceGridDocument(int $invoiceId): ?array
+    {
+        if (!nfse_nacional_can('view')) { throw new RuntimeException('Acesso fiscal negado.'); }
+        $invoice = $this->invoice($invoiceId);
+        $this->client((int) $invoice->clientid);
+        $environment = $this->settings()['environment'];
+        $rows = $this->db->select('id,invoice_id,client_id,environment,status,access_key')
+            ->where('invoice_id', $invoiceId)->where('client_id', (int) $invoice->clientid)
+            ->where('environment', $environment)->order_by('id', 'desc')->get($this->table('documents'))->result_array();
+        foreach ($rows as $row) {
+            if (in_array((string) $row['status'], ['authorized', 'cancelled'], true) && !empty($row['access_key'])) { return $row; }
+        }
+        return $rows[0] ?? null;
+    }
+
     public function invoiceContext(int $invoiceId): array
     {
         if (!nfse_nacional_can('view')) { throw new RuntimeException('Você não tem permissão para visualizar a NFS-e.'); }
@@ -447,7 +539,7 @@ class Nfse_nacional_model extends App_Model
         foreach ($rows as $row) { if ($row['environment'] === $environment) { $current = $row; } }
         $can = [];
         foreach (['view', 'create', 'edit', 'transmit', 'send', 'settings'] as $cap) { $can[$cap] = nfse_nacional_can($cap); }
-        if ($historyConflict || in_array((int) $invoice->status, [5, 6], true)) { $can['create'] = $can['transmit'] = false; }
+        if ((string) ($this->client((int) $invoice->clientid)->active ?? '') !== '1' || $historyConflict || in_array((int) $invoice->status, [5, 6], true)) { $can['create'] = $can['transmit'] = false; }
         return ['invoice' => $invoice, 'documents' => $rows, 'current_document' => $current, 'environment' => $environment,
             'can' => $can, 'history_conflict' => $historyConflict,
             'recipient_context' => !$current && !$historyConflict && $can['create'] ? $this->invoiceRecipientContext((int) $invoice->clientid, $invoiceId) : [],
@@ -464,7 +556,10 @@ class Nfse_nacional_model extends App_Model
 
     public function listDocuments(array $filters = []): array
     {
-        $this->db->select('d.id,d.invoice_id,d.client_id,d.environment,d.status,d.service_amount,d.nfse_number,d.access_key,d.last_error,d.created_at,d.email_status,c.company AS client_name,c.userid AS origin_client_id,i.id AS origin_invoice_id')
+        // Read the recipient recorded in this document, never today's client defaults.
+        // Guard old/malformed JSON and non-string values before extracting the name.
+        $recipient = "CASE WHEN JSON_VALID(d.draft_json) THEN CASE WHEN JSON_TYPE(JSON_EXTRACT(d.draft_json, '$.recipient.name')) = 'STRING' THEN JSON_UNQUOTE(JSON_EXTRACT(d.draft_json, '$.recipient.name')) ELSE '' END ELSE '' END";
+        $this->db->select('d.id,d.invoice_id,d.client_id,d.environment,d.status,d.service_amount,d.nfse_number,d.access_key,d.last_error,d.created_at,d.email_status,c.company AS client_name,c.userid AS origin_client_id,i.id AS origin_invoice_id,' . $recipient . ' AS recipient_name', false)
             ->from($this->table('documents') . ' d')->join(db_prefix() . 'clients c', 'c.userid=d.client_id', 'left')
             ->join(db_prefix() . 'invoices i', 'i.id=d.invoice_id AND i.clientid=d.client_id', 'left');
         if (!is_admin()) {
@@ -490,11 +585,22 @@ class Nfse_nacional_model extends App_Model
         if (in_array($filters['status'] ?? '', ['draft', 'ready', 'processing', 'authorized', 'cancelled', 'rejected', 'uncertain'], true)) { $this->db->where('d.status', $filters['status']); }
         if (($filters['collection'] ?? '') === 'authorized') { $this->db->where_in('d.status', ['authorized', 'cancelled']); }
         elseif (($filters['collection'] ?? '') === 'pending') { $this->db->where_not_in('d.status', ['authorized', 'cancelled']); }
-        if (!empty($filters['search'])) { $this->db->like('c.company', mb_substr((string) $filters['search'], 0, 100)); }
-        $rows = $this->db->order_by('d.id', 'desc')->limit(200)->get()->result_array();
+        if (!empty($filters['search'])) {
+            $search = mb_substr((string) $filters['search'], 0, 100);
+            $pattern = $this->db->escape('%' . $this->db->escape_like_str($search) . '%');
+            $this->db->group_start()->like('c.company', $search)->or_like('d.nfse_number', $search)
+                ->or_where($recipient . " LIKE " . $pattern . " ESCAPE '!'", null, false);
+            if (ctype_digit($search)) { $this->db->or_where('d.invoice_id', (int) $search); }
+            $this->db->group_end();
+        }
+        if (!empty($filters['_report_scan'])) {
+            $this->db->select("CASE WHEN JSON_VALID(d.draft_json) THEN JSON_UNQUOTE(JSON_EXTRACT(d.draft_json, '$.competence')) ELSE '' END AS competence, CASE WHEN JSON_VALID(d.draft_json) THEN JSON_UNQUOTE(JSON_EXTRACT(d.draft_json, '$.recipient.tax_id')) ELSE '' END AS recipient_tax_id",false);
+        }
+        $rows = $this->db->order_by('d.id', 'desc')->limit(200, !empty($filters['_report_scan']) ? max(0,(int)($filters['_offset']??0)) : 0)->get()->result_array();
         foreach ($rows as &$row) { $row['orphan_document'] = empty($row['origin_invoice_id']) || empty($row['origin_client_id']); }
         unset($row);
-        return array_values(array_filter($rows, static fn($r) => is_admin() || (nfse_nacional_client_allowed($r['client_id']) && nfse_nacional_invoice_allowed($r['invoice_id']))));
+        $safe = array_values(array_filter($rows, static fn($r) => is_admin() || (nfse_nacional_client_allowed($r['client_id']) && nfse_nacional_invoice_allowed($r['invoice_id']))));
+        return !empty($filters['_report_scan']) ? ['rows'=>$safe,'raw_count'=>count($rows)] : $safe;
     }
 
     /** Close queue entries immediately after an official/manual authorization, in the native company database. */
@@ -540,12 +646,14 @@ class Nfse_nacional_model extends App_Model
 
     public static function fingerprint(object $invoice): string
     {
-        return hash('sha256', self::json([
+        $data = [
             'id' => (string) $invoice->id, 'client' => (string) $invoice->clientid, 'date' => (string) ($invoice->date ?? ''),
             'currency' => (string) $invoice->currency, 'subtotal' => (string) $invoice->subtotal,
             'discount' => (string) ($invoice->discount_total ?? '0'), 'total' => (string) $invoice->total,
             'items' => $invoice->items ?? [],
-        ]));
+        ];
+        if (\NfseNacional\InvoiceBilling::isFiscalOnly($invoice)) { $data['fiscal_only']='1'; }
+        return hash('sha256',self::json($data));
     }
 
     /** Recipient defaults override the client's defaults and the active company's defaults. */
@@ -579,17 +687,20 @@ class Nfse_nacional_model extends App_Model
         return array_merge($standard, $recipients);
     }
 
-    public function prepare(int $invoiceId, ?string $recipientSelection = null): int
+    public function prepare(int $invoiceId, ?string $recipientSelection = null, ?string $explicitCompetence = null): int
     {
-        return $this->lock('invoice:' . $invoiceId, function () use ($invoiceId, $recipientSelection) {
+        return $this->lock('invoice:' . $invoiceId, function () use ($invoiceId, $recipientSelection, $explicitCompetence) {
             $invoice = $this->invoice($invoiceId); $settings = $this->settings(); $environment = $settings['environment'];
             $conflict = $this->db->select('id')->where('invoice_id', $invoiceId)->where('client_id !=', (int) $invoice->clientid)->limit(1)->get($this->table('documents'))->row_array();
             if ($conflict) { throw new RuntimeException('O cliente da fatura foi alterado após a criação de seu histórico fiscal. Revise esse vínculo antes de preparar outra emissão.'); }
             $old = $this->db->where('invoice_id', $invoiceId)->where('environment', $environment)->order_by('id', 'desc')->limit(1)->get($this->table('documents'))->row_array();
             if ($old) {
+                $snapshot = self::decode($old['draft_json'] ?? null);
+                if ($explicitCompetence !== null && $explicitCompetence !== '' && ($snapshot['competence'] ?? '') !== $explicitCompetence) {
+                    throw new ValidationException(['Esta fatura já possui uma NFS-e ou DPS. Abra o documento existente para conferir a competência.']);
+                }
                 if ($recipientSelection !== null) {
                     $requested = $this->recipientSelectionData((int) $invoice->clientid, $recipientSelection);
-                    $snapshot = self::decode($old['draft_json']);
                     if (($snapshot['recipient_selection'] ?? '') !== $requested['selection']) {
                         throw new RuntimeException('Esta fatura já possui um documento fiscal. Abra o rascunho para revisar o tomador; a escolha da fatura não altera documentos preparados.');
                     }
@@ -601,10 +712,12 @@ class Nfse_nacional_model extends App_Model
             $resolved = $this->recipientSelectionData((int) $invoice->clientid, $selection);
             $profile = $resolved['profile'];
             $emission = EmissionProfile::resolve($settings, $profile, $resolved['recipient_defaults'], $invoice->items ?? []);
-            $draft = ['environment' => $environment, 'competence' => (string) $invoice->date, 'provider' => $settings['provider'],
+            $draft = ['environment' => $environment, 'competence' => DraftCompetence::resolve($settings, $invoice, $explicitCompetence), 'provider' => $settings['provider'],
                 'recipient' => $resolved['recipient'], 'recipient_selection' => $resolved['selection'], 'service' => $emission['service'],
-                'values' => $emission['tax'] + ['service_amount' => Decimal::normalize($invoice->subtotal), 'unconditional_discount' => Decimal::normalize($invoice->discount_total ?? '0'), 'conditional_discount' => '0.00'],
+                'values' => $emission['tax'] + \NfseNacional\InvoiceBilling::fiscalValues($invoice),
                 'ibscbs' => $emission['ibscbs'], 'invoice_values_acknowledged' => '0'];
+            $draft['defaults_snapshot'] = array_intersect_key($draft, array_flip(['provider', 'recipient', 'service', 'values', 'ibscbs']));
+            if (\NfseNacional\InvoiceBilling::isFiscalOnly($invoice)) { $draft['fiscal_only']='1'; }
             $draft = $this->refreshDraftTaxes($draft);
             $asaas = null;
             if ($this->db->table_exists(db_prefix() . 'asaas_payments_map')) {
@@ -621,6 +734,22 @@ class Nfse_nacional_model extends App_Model
             $this->event($id, 'draft_created', 'Rascunho preparado a partir da fatura. Confira competência, serviço, valores e tomador.');
             return $id;
         });
+    }
+
+    /** Source defaults only; does not overwrite operator edits or access another company. */
+    public function draftDefaults(array $doc, array $draft): array
+    {
+        $settings = $this->settings();
+        $invoice = $this->invoice((int) $doc['invoice_id']);
+        if ((int) $invoice->clientid !== (int) $doc['client_id']) { throw new RuntimeException('O cliente da fatura foi alterado. Revise o documento.'); }
+        $source = ['provider' => $settings['provider']];
+        if (isset($draft['recipient_selection']) && empty($draft['substitution'])) {
+            $resolved = $this->recipientSelectionData((int) $doc['client_id'], $draft['recipient_selection']);
+            $emission = EmissionProfile::resolve($settings, $resolved['profile'], $resolved['recipient_defaults'], $invoice->items ?? []);
+            $source += ['recipient' => $resolved['recipient'], 'service' => $emission['service'],
+                'values' => $emission['tax'] + \NfseNacional\InvoiceBilling::fiscalValues($invoice), 'ibscbs' => $emission['ibscbs']];
+        }
+        return $source;
     }
 
     public function refreshDraftTaxes(array $draft): array
@@ -663,29 +792,95 @@ class Nfse_nacional_model extends App_Model
         } catch (Throwable $error) { $this->db->trans_rollback(); throw $error; }
     }
 
+    public function assertActiveClient(int $clientId): void
+    {
+        $client = $this->client($clientId);
+        if ((string) ($client->active ?? '') !== '1') { throw new RuntimeException('Ative o cliente antes de emitir NFS-e ou criar uma automação.'); }
+    }
+
     public function assertInvoice(object $invoice): void
     {
+        $this->assertActiveClient((int) $invoice->clientid);
         if (in_array((int) $invoice->status, [5, 6], true)) { throw new RuntimeException('Conclua a fatura antes de emitir; faturas canceladas ou em rascunho não podem gerar NFS-e.'); }
         $currency = $this->db->where('id', (int) $invoice->currency)->get(db_prefix() . 'currencies')->row_array();
         if (!$currency || strtoupper((string) ($currency['name'] ?? '')) !== 'BRL') { throw new RuntimeException('Esta versão emite apenas faturas em BRL.'); }
     }
 
-    public function deleteDraft(int $id): int
+    /** A local numbering reservation is not a transmission; the allocation is never rolled back. */
+    public static function canDeleteLocalDraft(array $doc): bool
     {
-        return $this->lock('document:' . $id, function () use ($id) {
-            $doc = $this->document($id);
-            if (!empty($doc['dps_id']) || (int) $doc['attempts'] > 0 || !in_array($doc['status'], ['draft', 'ready', 'rejected'], true)) {
-                throw new RuntimeException('Uma DPS reservada ou transmitida precisa permanecer no histórico fiscal.');
-            }
-            $this->must($this->db->trans_begin());
-            try {
-                $this->must($this->db->where('document_id', $id)->delete($this->table('events')));
-                $this->must($this->db->where('id', $id)->delete($this->table('documents')));
-                if ($this->db->trans_status() === false) { throw new RuntimeException('Falha ao excluir o rascunho.'); }
-                $this->must($this->db->trans_commit());
-            } catch (Throwable $error) { $this->db->trans_rollback(); throw $error; }
-            return (int) $doc['client_id'];
-        });
+        if (!in_array($doc['status'] ?? '', ['draft', 'ready', 'rejected'], true)
+            || !in_array($doc['attempts'] ?? null, [0, '0'], true)
+            || !empty($doc['replacement_of_id'])) { return false; }
+        foreach (['request_enc', 'response_enc', 'access_key', 'nfse_number', 'authorized_at', 'cancellation_event_enc'] as $field) {
+            if (!empty($doc[$field])) { return false; }
+        }
+        $raw = $doc['fiscal_meta_json'] ?? '';
+        if ($raw === '') { return true; }
+        try { $meta = json_decode($raw, true, 64, JSON_THROW_ON_ERROR); }
+        catch (Throwable $error) { return false; }
+        return is_array($meta) && empty($meta['transmission_diagnostic']) && empty($meta['numbering_history']);
+    }
+
+    /** Eligibility only: a live DPS lookup is still mandatory before removing a rejected attempt. */
+    public static function canDeleteRejectedDraft(array $doc): bool
+    {
+        if (!in_array($doc['status'] ?? '', ['draft', 'ready', 'rejected'], true)
+            || !preg_match('/^[1-9][0-9]*$/D', (string) ($doc['attempts'] ?? ''))
+            || !preg_match('/^DPS[0-9]{7}(?:1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}$/D', (string) ($doc['dps_id'] ?? ''))
+            || !empty($doc['replacement_of_id'])) { return false; }
+        foreach (['response_enc', 'access_key', 'nfse_number', 'authorized_at', 'cancellation_event_enc'] as $field) {
+            if (!empty($doc[$field])) { return false; }
+        }
+        $meta = \NfseNacional\FiscalStatus::metadata($doc);
+        $diagnostic = $meta['transmission_diagnostic'] ?? null;
+        return is_array($diagnostic) && ($diagnostic['uncertain'] ?? null) === false
+            && in_array($diagnostic['http_status'] ?? null, [400, 422], true)
+            && !empty($diagnostic['errors']) && is_array($diagnostic['errors'])
+            && empty($meta['numbering_history']) && empty($meta['replacement_authorized_id'])
+            && empty($meta['authorization_received_at']) && empty($meta['cancellation_confirmed']);
+    }
+
+    public function deleteDraft(int $id, ?callable $confirmRejection = null): int
+    {
+        $snapshot = $this->document($id);
+        return $this->lock('invoice:' . (int) $snapshot['invoice_id'], fn() =>
+            $this->lock('document:' . $id, function () use ($id, $confirmRejection) {
+                $doc = $this->document($id);
+                if ($this->db->where('replacement_of_id', $id)->limit(1)->get($this->table('documents'))->row_array()) {
+                    throw new RuntimeException('O documento possui histórico de substituição e deve ser preservado.');
+                }
+                if (!self::canDeleteLocalDraft($doc)) {
+                    if (!self::canDeleteRejectedDraft($doc) || $confirmRejection === null || $confirmRejection($doc) !== true) {
+                        throw new RuntimeException('A exclusão exige um rascunho local ou uma rejeição definitiva com ausência da NFS-e confirmada pela SEFIN. Consulte a situação da DPS.');
+                    }
+                }
+                $invoice = $this->invoice((int) $doc['invoice_id']);
+                if ((int) $invoice->clientid !== (int) $doc['client_id']) {
+                    throw new RuntimeException('Os dados de origem mudaram. O rascunho foi preservado para revisão.');
+                }
+                $this->must($this->db->trans_begin());
+                try {
+                    if ($this->db->table_exists($this->table('automation_jobs'))) {
+                        // Same invoice/environment only. Preserve job history, but do not recreate a discarded draft.
+                        $this->must($this->db->where('scope', nfse_nacional_scope())
+                            ->where('invoice_id', (int) $doc['invoice_id'])->where('client_id', (int) $doc['client_id'])
+                            ->where('environment', $doc['environment'])
+                            ->where_in('status', ['pending', 'blocked', 'review', 'processing', 'checking'])
+                            ->update($this->table('automation_jobs'), ['status' => 'cancelled',
+                                'last_error' => 'Agendamento encerrado porque o documento não autorizado foi excluído.',
+                                'updated_at' => self::now()]));
+                        $this->must($this->db->where('scope', nfse_nacional_scope())->where('document_id', $id)
+                            ->where('invoice_id', (int) $doc['invoice_id'])->where('environment', $doc['environment'])
+                            ->update($this->table('automation_jobs'), ['document_id' => null, 'updated_at' => self::now()]));
+                    }
+                    $this->must($this->db->where('document_id', $id)->delete($this->table('events')));
+                    $this->must($this->db->where('id', $id)->delete($this->table('documents')));
+                    if ($this->db->trans_status() === false) { throw new RuntimeException('Falha ao excluir o rascunho.'); }
+                    $this->must($this->db->trans_commit());
+                } catch (Throwable $error) { $this->db->trans_rollback(); throw $error; }
+                return (int) $doc['client_id'];
+            }));
     }
 
     /** Reservation and document identity commit atomically before the first network attempt. */
@@ -709,6 +904,42 @@ class Nfse_nacional_model extends App_Model
             if ($this->db->trans_status() === false) { throw new RuntimeException('Não foi possível reservar a DPS.'); }
             $this->must($this->db->trans_commit());
             return array_replace($document, $changes);
+        } catch (Throwable $error) { $this->db->trans_rollback(); throw $error; }
+    }
+
+    /** Called under the invoice/document lock, only after a correlated official collision check. */
+    public function advanceNumbering(array $document, string $signed, array $response): array
+    {
+        if (!\NfseNacional\NumberingConflict::confirmed($document, $signed, $response)) { throw new RuntimeException('A DPS corresponde à nota localizada; recupere a autorização.'); }
+        $this->must($this->db->trans_begin());
+        try {
+            $current = $this->db->query('SELECT * FROM `' . $this->table('documents') . '` WHERE id=? FOR UPDATE', [(int) $document['id']])->row_array();
+            if (!$current || $current['dps_id'] !== $document['dps_id'] || in_array($current['status'], ['authorized', 'cancelled'], true)
+                || ($current['request_enc'] ?? null) !== ($document['request_enc'] ?? null)) { throw new RuntimeException('O documento mudou. Consulte sua situação antes de corrigir a numeração.'); }
+            $draft = self::decode($current['draft_json']); $series = (string) $current['dps_series'];
+            $scope = hash('sha256', $current['environment'] . ':' . $draft['provider']['tax_id'] . ':' . $series);
+            $this->must($this->db->query('INSERT IGNORE INTO `' . $this->table('sequences') . '` (scope,last_number) VALUES (?,?)', [$scope, $current['dps_number']]));
+            $sequence = $this->db->query('SELECT last_number FROM `' . $this->table('sequences') . '` WHERE scope=? FOR UPDATE', [$scope])->row_array();
+            $number = max((int) $sequence['last_number'], (int) $current['dps_number']) + 1;
+            if ($number > 999999999999999) { throw new RuntimeException('A numeração desta série foi esgotada.'); }
+            $meta = \NfseNacional\FiscalStatus::metadata($current);
+            $history = $meta['numbering_history'] ?? [];
+            if (!is_array($history) || count($history) >= 100) { throw new RuntimeException('O histórico de conflitos exige revisão antes de novas correções de numeração.'); }
+            $history[] = ['checked_at' => self::now(), 'series' => $series, 'number' => $current['dps_number'],
+                'archive_enc' => $this->crypto()->encrypt(self::json(['document' => array_intersect_key($current, array_flip(['environment', 'dps_id', 'dps_series', 'dps_number', 'draft_json', 'request_enc', 'status', 'attempts', 'last_error'])),
+                    'signed_xml' => $signed, 'official_xml' => \NfseNacional\ApiClient::decodeXml($response)]))];
+            $meta['numbering_history'] = $history;
+            unset($meta['transmission_diagnostic'], $meta['query_diagnostic'], $meta['dps_not_found_at']);
+            $meta['status_check_error'] = ''; $meta['numbering_corrected_at'] = self::now();
+            $meta['numbering_previous_number'] = $current['dps_number'];
+            $this->must($this->db->where('scope', $scope)->update($this->table('sequences'), ['last_number' => (string) $number]));
+            $changes = ['dps_number' => (string) $number, 'dps_id' => \NfseNacional\DpsBuilder::identifier($draft['provider'], $series, (string) $number),
+                'request_enc' => null, 'status' => 'draft', 'last_error' => null, 'fiscal_meta_json' => self::json($meta)];
+            $this->updateDocument((int) $current['id'], $changes);
+            $this->event((int) $current['id'], 'numbering_corrected', 'Conflito confirmado por XML oficial de outra operação. Série ' . $series . ': número ' . $current['dps_number'] . ' arquivado; próximo número reservado ' . $number . '. Nenhuma transmissão realizada por esta reserva.');
+            if ($this->db->trans_status() === false) { throw new RuntimeException('Não foi possível corrigir a numeração.'); }
+            $this->must($this->db->trans_commit());
+            return array_replace($current, $changes);
         } catch (Throwable $error) { $this->db->trans_rollback(); throw $error; }
     }
 

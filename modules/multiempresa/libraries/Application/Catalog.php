@@ -95,14 +95,39 @@ final class Catalog
             $this->app->audit->log('membership.revoked', $actor['id'], $company, ['user_id' => $user]);
         });
     }
+    /** Rebind existing grants by identity after restoring a backup. Call inside the catalog transaction. */
+    public function remapRestoredMemberships(array $company, \PDO $pdo, string $prefix): int
+    {
+        $id = $company['id'];
+        $staffByEmail = [];
+        foreach ($pdo->query('SELECT staffid,email,active FROM `'.Id::prefix($prefix).'staff`')->fetchAll() as $staff) {
+            $staffByEmail[strtolower(trim($staff['email']))][] = $staff;
+        }
+        $members = $this->app->db->all('SELECT m.user_id,m.active,u.email FROM pme_memberships m JOIN pme_users u ON u.id=m.user_id WHERE m.company_id=?', [$id]);
+        $this->app->db->exec('DELETE FROM pme_memberships WHERE company_id=?', [$id]);
+        $linked = 0;
+        foreach ($members as $member) {
+            $matches = $staffByEmail[strtolower(trim($member['email']))] ?? [];
+            if (count($matches) === 1 && (int)$matches[0]['active'] && $this->organizationFor($member['user_id']) === $company['organization_id']) {
+                $this->app->db->exec('INSERT INTO pme_memberships(company_id,user_id,staff_id,active) VALUES(?,?,?,?)', [$id,$member['user_id'],(int)$matches[0]['staffid'],(int)$member['active']]);
+                ++$linked;
+            }
+        }
+        return $linked;
+    }
     public function url(array $c): string
     {
-        $host = $this->app->db->one('SELECT host FROM pme_hosts WHERE company_id=? AND verified=1 ORDER BY host', [$c['id']]);
-        if ($host) {
+        $row = $this->app->db->one('SELECT data FROM pme_organization_config WHERE organization_id=?', [$c['organization_id']]);
+        $routing = json_decode($row['data'] ?? '{}', true);
+        $preferred = $routing['pending_company_hosts'][$c['id']] ?? '';
+        $host = $this->app->db->one('SELECT host FROM pme_hosts WHERE company_id=? AND verified=1 ORDER BY CASE WHEN host=? THEN 0 ELSE 1 END,host', [$c['id'], $preferred]);
+        $orgHost = $this->app->db->one('SELECT host FROM pme_organization_hosts WHERE organization_id=? AND verified=1 ORDER BY CASE WHEN host=? THEN 0 ELSE 1 END,host', [$c['organization_id'], $routing['host'] ?? '']);
+        if ($host && (!$orgHost || ($routing['applied_dns']['address_mode'] ?? null) !== 'organization' || $orgHost['host'] !== ($routing['host'] ?? null))) {
             return 'https://'.$host['host'].'/';
         }
-        $orgHost=$this->app->db->one('SELECT host FROM pme_organization_hosts WHERE organization_id=? AND verified=1 ORDER BY host',[$c['organization_id']]);
-        if($orgHost){return 'https://'.$orgHost['host'].'/'.(new CompanyRoutes($this->app))->key($c['id']).'/';}
+        if ($orgHost) {
+            return 'https://'.$orgHost['host'].'/'.(new CompanyRoutes($this->app))->key($c['id']).'/';
+        }
         return (new CompanyRoutes($this->app))->url($c['id']);
     }
     public static function name(string $name): string

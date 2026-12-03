@@ -38,7 +38,6 @@ final class MonthlyDelivery
         // Build and validate everything first. A generation/configuration failure is
         // not an SMTP attempt and must never leave a misleading "sending" record.
         $package = (new MonthlyPackage($this->model, $this->repository))->build($filters, $fingerprint);
-        if (strlen($package['bytes']) > 20971520) { throw new \RuntimeException('O pacote ultrapassa 20 MB para envio por e-mail. Baixe o ZIP e encaminhe pelo canal escolhido. Nenhuma mensagem foi enviada.'); }
         Mailer::assertReady();
         return $this->model->lock('accounting:' . $issuer . ':' . $fingerprint . ':' . $recipientHash,
             function () use ($issuer, $filters, $fingerprint, $recipientHash, $recipients, $recipientIds, $emails, $package): array {
@@ -62,7 +61,7 @@ final class MonthlyDelivery
                     'recipients_hash' => $recipientHash, 'recipients_enc' => $this->model->crypto()->encrypt(json_encode($recipients, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)),
                     'package_sha256' => $package['sha256'], 'package_size' => strlen($package['bytes']), 'file_name' => $package['filename'],
                     'document_count' => $package['count'], 'status' => 'sending', 'last_error' => null,
-                    'created_by' => (int) get_staff_user_id(), 'created_at' => $now, 'sent_at' => null, 'updated_at' => $now];
+                    'created_by' => (int) (AutomationContext::current()['staff_id'] ?? get_staff_user_id()), 'created_at' => $now, 'sent_at' => null, 'updated_at' => $now];
                 if ($this->model->db->insert($this->table(), $row) === false) { throw new \RuntimeException('Não foi possível registrar o envio. Nenhuma mensagem foi enviada.'); }
                 $id = (int) $this->model->db->insert_id();
                 if ($id < 1) { throw new \RuntimeException('Não foi possível confirmar o registro do envio. Nenhuma mensagem foi enviada.'); }
@@ -79,6 +78,18 @@ final class MonthlyDelivery
                 }
                 return ['id' => $id, 'status' => 'sent', 'already_sent' => false, 'message' => 'Pacote mensal aceito pelo servidor de e-mail para os destinatários selecionados.'];
             });
+    }
+
+    /** Recovery lookup only: never creates an SMTP attempt or rebuilds fiscal files. */
+    public function resultFor(array $filters,string $fingerprint,array $recipientIds): ?array
+    {
+        $this->assertSend();$issuer=$this->repository->contextTaxId();$filters=MonthlyPackage::filters($filters);
+        if(!preg_match('/^[a-f0-9]{64}$/D',$fingerprint)){throw new \InvalidArgumentException('Composição inválida.');}
+        $hash=hash('sha256',json_encode(array_column($this->recipients($recipientIds),'email'),JSON_THROW_ON_ERROR));
+        $query=$this->model->db->select('id,status')->where('issuer_tax_id',$issuer)->where('environment',$filters['environment'])
+            ->where('fingerprint',$fingerprint)->where('recipients_hash',$hash)->get($this->table());
+        if(!$query){throw new \RuntimeException('Não foi possível conferir o histórico SMTP.');}
+        return $query->row_array()?:null;
     }
 
     public function history(): array

@@ -1,21 +1,40 @@
 # Multiempresa — módulo nativo para Perfex CRM
 
-Versão **1.2.8**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
+Versão **1.4.2**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
 
 A administração utiliza login, funcionários, permissões, menus e formulários do Perfex. O módulo não distribui o núcleo do CRM. Para reconhecer os endereços curtos antes de iniciar o Perfex, instala automaticamente um trecho identificado em `index.php` e um hook em `application/config/my_hooks.php`, com backup privado e remoção reversível. O restante desses arquivos e os arquivos de negócio são preservados. Extensões nativas gravadas por módulos ficam em cópias privadas empresariais. A entrada `tenant.php` estabelece o contexto da empresa antes de carregar o núcleo compartilhado. O módulo Multiempresa pertence exclusivamente à central: não entra na lista de seleção, não é instalado nem ativado nas empresas.
 
 ## Tabelas nos bancos empresariais
 
-Novos bancos exclusivos são provisionados **sem prefixo nas tabelas**. Em banco compartilhado, o prefixo exclusivo de cada empresa permanece obrigatório. A criação automática de banco e credencial continua disponível; o administrador escolhe os módulos a disponibilizar e quais ativar.
+Cada banco exclusivo usa o esquema e o mesmo prefixo da instalação principal do Perfex, como `tblclients` e `tblinvoices` quando a instalação usa `tbl`. A empresa tem seu próprio banco. Em banco compartilhado, cada empresa usa um prefixo próprio.
 
-Empresas já existentes mantêm seus nomes físicos para preservar dados e acessos. Para converter uma base antiga, utilize a restauração já disponível em **outro banco exclusivo vazio**, deixando o prefixo de destino em branco. A origem é preservada e a empresa restaurada permanece suspensa para conferência antes da liberação. Esta versão não renomeia tabelas automaticamente durante a atualização.
+Empresas já existentes continuam usando os nomes registrados no provisionamento. Para padronizar uma base antiga, restaure em **outro banco exclusivo vazio**. Nesse destino, prefixo em branco usa o padrão da principal. A origem é preservada e a empresa restaurada permanece suspensa para conferência.
+
+Nomes de banco e usuário podem conter hífen, como `crm-empresa` e `usuario-empresa`. Os prefixos das tabelas seguem o padrão do Perfex.
+
+## Restaurar um SQL externo do Perfex
+
+1. Em **Empresas**, use o ícone **Suspender empresa** na coluna **Ações**.
+2. Em **Atualizações e backups → Restaurar SQL externo**, selecione a empresa e envie um `.sql` ou um `.zip` com um único SQL. O limite do envio é 64 MiB e o limite do SQL dentro do ZIP é 256 MiB, sujeito também ao limite de upload da hospedagem. Para ZIP, habilite a extensão ZIP do PHP.
+3. Em **Banco de destino**, use **Usar banco exclusivo cadastrado** para restaurar com a conexão salva e os nomes de tabela atuais da empresa. O módulo cria um backup de segurança no histórico, valida os dados em tabelas temporárias e então troca as tabelas em uma única operação. Esse modo requer MySQL 8.0 ou MariaDB 10.6.1 ou posterior e permissões para a troca de tabelas no banco exclusivo.
+4. Com **Informar outro destino vazio**, informe a conexão do novo banco exclusivo. O módulo usa os nomes de tabela da instalação principal e preserva o banco anterior. Se esse modo for interrompido, pode ser necessário informar outro destino vazio. Os arquivos anteriores são separados na área privada de backups nos dois modos.
+5. Acompanhe o envio, o backup de segurança, a importação e a atualização do esquema. O processamento continua ao fechar a janela e pode ser consultado no histórico. Um dump de esquema mais novo exige atualizar o Perfex primeiro.
+6. Depois da verificação, a empresa fica suspensa para conferência. Confira cadastro fiscal, faturas, integrações, permissões e módulos. Use o ícone **Reativar empresa** para liberar o acesso.
+
+O SQL pode trazer dados, preferências e registros de módulos. Arquivos físicos, como logos e anexos, precisam de sua própria cópia. Para reaproveitar valores cifrados pela instalação original, informe a `APP_ENC_KEY` da origem no formulário. Os módulos disponibilizados continuam no catálogo e ficam desativados para conferência após importar SQL externo. Vínculos operacionais existentes só são mantidos para funcionários ativos com e-mail único correspondente na mesma organização. As sessões e os tokens do contexto anterior são invalidados.
+
+São aceitos dumps de tabelas de uma única instalação Perfex 3.2 ou posterior. Views, rotinas, gatilhos e referências externas ficam fora do formato suportado. O recurso usa o próprio banco informado e nunca incorpora o catálogo de empresas da origem à central.
+
+Para backups criados pelo módulo, abra **Atualizações e backups → Restaurar backup do módulo**, escolha um backup concluído e use **Usar banco exclusivo cadastrado**. Esse fluxo restaura também arquivos e a situação registrada dos módulos presentes no backup. Os backups de um plano de atualização em recuperação usam destino vazio.
+
+Para cadastrar a empresa com dados existentes, marque **Criar a partir de um backup SQL** em **Nova empresa → Conexão e destino**. Selecione o SQL ou ZIP e defina o administrador inicial e os módulos disponíveis. A empresa é preparada em banco exclusivo e fica suspensa depois da verificação.
 
 ## Instalar ou atualizar
 
 1. Preserve o diretório privado e sua chave mestra ao substituir o pacote. O módulo cria seus backups de segurança antes de migrar bases empresariais.
 2. Envie o ZIP pela tela nativa de Módulos, ou substitua somente `modules/multiempresa/`.
-3. Na primeira instalação, ative o módulo. Nas atualizações, abra uma tela administrativa com um administrador: as migrations **100–128** do módulo são executadas automaticamente. Não é necessário registrar uma versão, preparar um esquema, editar arquivos ou executar SQL.
-4. Em **Multiempresa → Configurações globais**, habilite somente os recursos desejados: banco automático e domínios/DNS são opcionais. CNPJ e CEP funcionam automaticamente, sem parametrização.
+3. Na primeira instalação, ative o módulo. Para atualizar, aplique o ZIP completo sobre a pasta do módulo e abra uma tela administrativa com um administrador. As migrations **100–142** são executadas automaticamente.
+4. Em **Empresas → Configurações globais**, habilite somente os recursos desejados: banco automático e domínios/DNS são opcionais. CNPJ e CEP funcionam automaticamente, sem parametrização.
 5. O acesso padrão usa `https://seu-crm/<identificador-aleatorio>/admin`, inclusive para a principal. Os identificadores são gerados automaticamente e não revelam nomes de empresas ou organizações. Nenhuma edição manual de INI ou PHP é necessária. Consulte [IMPLANTACAO.md](docs/IMPLANTACAO.md).
 6. Cadastre a organização na grid **Organizações**. Em **Empresas → Nova empresa**, informe identificação, cadastro, configurações específicas e módulos; use **Salvar cadastro** para provisionar depois, ou revise e inicie o provisionamento.
 7. Acompanhe banco, estrutura, configurações, módulos, certificado quando solicitado, DNS e verificação final. O acesso só é liberado após todas as etapas obrigatórias.
@@ -24,11 +43,15 @@ Não execute Composer ou Node para instalar. O autoloader acompanha o módulo. P
 
 ## Módulos padrão e ativação
 
-Em **Configurações globais → Módulos padrão para provisionar**, salve uma única lista. Ela aparece pré-selecionada em cada nova empresa; o assistente permite manter, acrescentar, retirar ou desmarcar todos os módulos. A preferência não modifica empresas existentes.
+Em **Configurações globais → Módulos**, selecione os módulos padrão para provisionar. A seleção aparece em cada nova empresa e pode ser ajustada no assistente.
 
 Selecionar um módulo disponibiliza sua cópia privada, **desativada**. A opção independente **Ativar agora** determina quais serão instalados e habilitados durante o provisionamento. Sem essa escolha, a primeira ativação pode ser feita depois na tela nativa **Módulos** da empresa ou no painel Multiempresa; o instalador e as tabelas são executados automaticamente nessa ativação.
 
-Ativar/desativar novamente a mesma versão já instalada usa os hooks nativos, sem backup completo a cada troca e sem reiniciar o provisionamento. Primeira instalação e migrations mantêm o backup de segurança. Pacotes disponíveis permanecem visíveis quando desativados; envio, remoção e atualização de código ficam na principal.
+**Criar backup antes da primeira ativação** vem desmarcada por padrão e vale para empresas novas e existentes. Marque a opção para copiar o banco e os arquivos da empresa antes de instalar cada novo módulo. Com a opção desmarcada, alterações parciais de um instalador podem exigir recuperação manual. Atualizações de esquema e substituição de dados em restaurações mantêm seus próprios backups.
+
+Ativar e desativar a mesma versão com instalação confirmada usa os hooks nativos sem criar um novo backup completo. Pacotes disponíveis permanecem visíveis quando desativados. Envio, remoção e atualização de código ficam na principal.
+
+As ações de módulos das empresas são processadas em segundo plano. A tela de módulos exibe o andamento da ativação. Na central, a aba **Módulos** da empresa também oferece **Disponibilizar todos** e **Retirar disponibilidade de todos**. Retirar a disponibilidade desativa os módulos selecionados e preserva os dados.
 
 ## Usuários e políticas administrativas
 
@@ -160,3 +183,7 @@ O empacotador recusa sobrescrever um ZIP existente e exclui caches de desenvolvi
 Leia [OPERACAO.md](docs/OPERACAO.md), [IMPLANTACAO.md](docs/IMPLANTACAO.md), [EXTENSOES.md](docs/EXTENSOES.md) e [VALIDACAO.md](docs/VALIDACAO.md). A integração nativa executada usa a distribuição Perfex 3.4.1 fornecida. A série 3.2.x foi verificada por fixtures de esquema, não por distribuições completas. Cloudflare tem testes com transporte controlado. Consultas públicas têm contratos, testes de fallback e sondagens HTTP; consulte os limites em VALIDACAO.md. Nenhuma credencial comercial é necessária para CNPJ/CEP.
 
 A desativação bloqueia o acesso multiempresa e preserva os recursos. Exclusão física ocorre somente pelas operações confirmadas. A configuração privada e sua chave mestra são necessárias para abrir credenciais, certificados e backups cifrados.
+
+## Let’s Encrypt no CloudPanel
+
+Em **Multiempresa → Configurações globais → Let’s Encrypt no servidor de origem**, abra **Configurar no CloudPanel** para ver o passo a passo e baixar o publicador local. O cron do Perfex emite e renova o wildcard com ACME em PHP. Veja [ACME-CLOUDPANEL.md](docs/ACME-CLOUDPANEL.md).

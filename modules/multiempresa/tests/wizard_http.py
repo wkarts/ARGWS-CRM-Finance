@@ -51,7 +51,7 @@ def run(req,sql,DB,org,dbhost,port,dbuser,dbpassword,host,work):
  w=execute(w);check(w['status']=='done' and w['completed']==w['total'],'first company completes every mandatory stage: '+str(w.get('diagnosis')))
  check(action('advance',{'id':wid})['data']['status']=='done','completed initial execution cannot run twice')
  detail=get('company?id='+cid)['data'];dest=detail['connection']['database'];prefix=detail['table_prefix']
- check(prefix=='' and sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+dest+"' AND TABLE_NAME IN ('staff','clients','options','probe')")=='4','automatic exclusive database and module tables have no prefix')
+ check(prefix=='core_' and dest!=DB and all(sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='"+dest+"' AND TABLE_NAME='"+prefix+name+"'")=='1' for name in ('staff','clients','options','probe')),'automatic exclusive database uses native table names')
  check(detail['profile']['cnpj']=='11222333000181' and detail['profile']['city']=='São Paulo','normalized company profile persisted')
  check(detail['connection']['username']!=dbuser and 'password' not in detail['connection'],'tenant uses a separate application credential')
  check(sql("SELECT COUNT(*) FROM `"+dest+"`.`"+prefix+"modules` WHERE module_name='multiempresa'")=='0','Multiempresa never installed or activated in tenant')
@@ -78,15 +78,32 @@ def run(req,sql,DB,org,dbhost,port,dbuser,dbpassword,host,work):
  result=subprocess.run([os.environ['MULTIEMPRESA_TEST_PHP'],'-r',probe],env=dict(os.environ,MULTIEMPRESA_HOST=str(host),PROBE_COMPANY=sharedid),capture_output=True,text=True)
  check(result.returncode==0,'generated prefix credential cannot query another company tables')
  # Manual dedicated base, credential limited to that base.
- manualdb=DB+'_manual';manualuser='t_'+secrets.token_hex(7);manualpass=secrets.token_hex(20)
+ manualdb=DB+'-manual';manualuser='t-'+secrets.token_hex(7);manualpass=secrets.token_hex(20)
  sql('CREATE DATABASE `'+manualdb+'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci')
  sql("CREATE USER '"+manualuser+"'@'localhost' IDENTIFIED BY '"+manualpass+"'")
  sql("GRANT ALL PRIVILEGES ON `"+manualdb.replace("_",chr(92)+"_")+"`.* TO '"+manualuser+"'@'localhost'")
  configure({'operation':'manual','isolation':'database'})
  manual=dict(request_key=secrets.token_hex(16),organization_id=oid,name='Empresa Manual',slug='manual',host=dbhost,port=port,database=manualdb,username=manualuser,db_password=manualpass,language='english',timezone='UTC')
  check(action('check',dict(manual,username=dbuser,db_password=dbpassword),400)['error'] in ('database_privilege_scope','database_grant_option'),'manual root/global privileges rejected before changes')
- manualw=execute(action('begin',manual)['data']);check(manualw['status']=='done','manual existing database with scoped credentials provisioned')
- check(get('company?id='+manualw['company_id'])['data']['table_prefix']=='' and sql("SELECT COUNT(*) FROM `"+manualdb+"`.staff")=='1','manual exclusive database also has no prefix')
+ connection_probe=host/'modules/connection_probe';connection_probe.mkdir()
+ (connection_probe/'connection_probe.php').write_text("""<?php
+/*
+Module Name: Connection Probe
+Version: 1.0.0
+*/
+function connection_probe_marker() { return db_prefix().'""" + ('a' * 65) + """'; }
+register_activation_hook('connection_probe',function(){get_instance()->db->query('CREATE TABLE IF NOT EXISTS `'.db_prefix().'connection_probe` (id INT PRIMARY KEY) ENGINE=InnoDB');});
+""")
+ module_fields={'modules[]':['connection_probe'],'activate_modules[]':['connection_probe']}
+ probe=action('check',dict(manual,**module_fields))
+ check(probe['data']['connected'] and probe['database_validator']==2,'hyphenated manual connection uses the current validator before reviewing selected modules')
+ invalid=action('check',dict(manual,database='crm.empresa'),400)
+ check(invalid['error']=='invalid_database' and invalid['database_validator']==2,'invalid database is rejected by the current validator before connecting')
+ check(action('begin',dict(manual,**module_fields),400)['error']=='module_review','provisioning still requires module review')
+ manualw=execute(action('begin',dict(manual,modules_reviewed='1',**module_fields))['data'])
+ check(manualw['status']=='done','manual exclusive database with hyphens and an activated module provisioned')
+ check(sql("SELECT active FROM `"+manualdb+"`.`"+prefix+"modules` WHERE module_name='connection_probe'")=='1','reviewed module is active in the manual database')
+ check(get('company?id='+manualw['company_id'])['data']['table_prefix']==prefix and sql("SELECT COUNT(*) FROM `"+manualdb+"`.`"+prefix+"staff`")=='1','manual exclusive database also uses the native prefix')
  # Manual shared base: all privileges are explicit table grants, never database-wide.
  manualprefixuser='p_'+secrets.token_hex(7);manualprefixpass=secrets.token_hex(20)
  sql("CREATE USER '"+manualprefixuser+"'@'localhost' IDENTIFIED BY '"+manualprefixpass+"'")

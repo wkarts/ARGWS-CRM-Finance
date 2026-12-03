@@ -70,7 +70,10 @@ final class DpsBuilder
         }
         $prest = self::node($doc, $info, 'prest');
         self::taxId($doc, $prest, self::required($provider, 'tax_id'));
-        self::optional($doc, $prest, 'IM', $provider['municipal_registration'] ?? '');
+        // Registration remains in the issuer record; CNC rules can require omitting it from the DPS.
+        if (($provider['send_municipal_registration'] ?? '1') === '1') {
+            self::optional($doc, $prest, 'IM', $provider['municipal_registration'] ?? '');
+        }
         // The national registry supplies issuer name/address when tpEmit = 1.
         self::optional($doc, $prest, 'fone', preg_replace('/[^0-9]/', '', (string) ($provider['phone'] ?? '')) ?? '');
         self::optional($doc, $prest, 'email', $provider['email'] ?? '');

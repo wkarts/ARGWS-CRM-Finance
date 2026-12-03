@@ -25,7 +25,7 @@ $wizard=new Onboarding($app);$fields=['organization_id'=>$org,'language'=>'engli
 $a=autoFinish($wizard,$actor,$wizard->begin($actor,array_replace($fields,['request_key'=>bin2hex(random_bytes(16)),'name'=>'Atualização exclusiva','slug'=>'update-exclusive'])));autoCheck($a['status']==='done','exclusive onboarding completes');
 $global->save($actor,['database'=>['isolation'=>'prefix','shared_database'=>getenv('MULTIEMPRESA_TEST_DATABASE').'_beta']]);
 $b=autoFinish($wizard,$actor,$wizard->begin($actor,array_replace($fields,['request_key'=>bin2hex(random_bytes(16)),'name'=>'Atualização prefixo','slug'=>'update-prefix','prefix'=>'upd_'])));autoCheck($b['status']==='done','shared onboarding completes');
-$aid=$a['company_id'];$bid=$b['company_id'];[$ac,$ap]=autoConnection($app,$aid);[$bc,$bp]=autoConnection($app,$bid);
+$aid=$a['company_id'];$bid=$b['company_id'];[$ac,$ap]=autoConnection($app,$aid);[$bc,$bp]=autoConnection($app,$bid);$native=$ac['table_prefix'];
 (new Modules($app))->disable($aid,'auto_two');$app->db->exec("UPDATE pme_companies SET status='suspended' WHERE id=?",[$bid]);
 $before=$app->db->all('SELECT * FROM pme_onboardings WHERE company_id IN (?,?) ORDER BY id',[$aid,$bid]);
 foreach(['auto_one','auto_two'] as $name){
@@ -36,7 +36,7 @@ foreach(['auto_one','auto_two'] as $name){
 autoSource($app,'auto_new','1.0.1');autoMigration($app,'auto_new',101,"throw new RuntimeException('An available, never installed package must not migrate');");
 autoSource($app,'auto_unused','1.0.1');
 $maintenance=new Maintenance($app);$maintenance->ensure($aid,true);$maintenance->ensure($bid,true);
-foreach([[$aid,$ap,''],[$bid,$bp,'upd_']] as [$id,$pdo,$prefix]){
+foreach([[$aid,$ap,$native],[$bid,$bp,$bc['table_prefix']]] as [$id,$pdo,$prefix]){
  foreach(['auto_one','auto_two'] as $name){
   $v=$pdo->query("SELECT installed_version FROM `".$prefix."modules` WHERE module_name='".$name."'")->fetchColumn();autoCheck($v==='1.0.2','native migrations reach target '.$prefix.$name.' ('.$v.')');
   autoCheck((int)$pdo->query('SELECT COUNT(*) FROM `'.$prefix.$name.'_data`')->fetchColumn()===3,'each pending migration executes once '.$prefix.$name);
@@ -44,25 +44,25 @@ foreach([[$aid,$ap,''],[$bid,$bp,'upd_']] as [$id,$pdo,$prefix]){
  }
  autoCheck((int)$pdo->query("SELECT COUNT(*) FROM `".$prefix."modules` WHERE module_name='auto_new'")->fetchColumn()===0,'never activated package remains uninstalled '.$prefix);
 }
-autoCheck((int)$ap->query("SELECT active FROM modules WHERE module_name='auto_two'")->fetchColumn()===0,'inactive installed module remains inactive after migrations');
+autoCheck((int)$ap->query("SELECT active FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()===0,'inactive installed module remains inactive after migrations');
 autoCheck($app->catalog->company($bid)['status']==='suspended','suspended company remains suspended');
 autoCheck($app->db->all('SELECT * FROM pme_onboardings WHERE company_id IN (?,?) ORDER BY id',[$aid,$bid])===$before,'no onboarding row is created, reopened or rewritten by updates');
 autoCheck(!$app->db->one("SELECT name FROM pme_modules WHERE name='auto_unused'"),'unassigned package is never provisioned to a company');
 autoCheck(!$app->db->one("SELECT name FROM pme_modules WHERE company_id=? AND name='auto_one'",[$app->catalog->bySlug('grupo','alfa')['id']]),'another company receives no implicit module assignment');
 $backups=count(glob($app->state('backups/'.$aid.'/*')));$maintenance->ensure($aid,true);autoCheck(count(glob($app->state('backups/'.$aid.'/*')))===$backups,'unchanged packages create no new backup or migration');
 // A real partial SQL migration must be rolled back before the old site is reopened.
-$ap->exec("UPDATE auto_one_data SET value='CLIENT_VALUE' WHERE id=1");$allow=$app->state('tests/allow-module-update');
+$ap->exec("UPDATE `{$native}auto_one_data` SET value='CLIENT_VALUE' WHERE id=1");$allow=$app->state('tests/allow-module-update');
 autoSource($app,'auto_one','1.0.3');autoMigration($app,'auto_one',103,"get_instance()->db->query(\"UPDATE `\".db_prefix().\"auto_one_data` SET value='BROKEN' WHERE id=1\");get_instance()->db->query('ALTER TABLE `'.db_prefix().'auto_one_data` ADD partial_update INT NULL');if(!is_file(".var_export($allow,true).")){throw new RuntimeException('Forced migration failure');}get_instance()->db->query(\"UPDATE `\".db_prefix().\"auto_one_data` SET value='RECOVERED' WHERE id=1\");");
 $maintenance->ensure($aid,true);
 autoCheck($app->catalog->company($aid)['status']==='active','failed migration restores original company availability');
-autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_one'")->fetchColumn()==='1.0.2','failed migration restores the previous installed version');
-autoCheck($ap->query('SELECT value FROM auto_one_data WHERE id=1')->fetchColumn()==='CLIENT_VALUE','automatic rollback preserves original business data');
-autoCheck((int)$ap->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='auto_one_data' AND COLUMN_NAME='partial_update'")->fetchColumn()===0,'automatic rollback removes partial DDL');
-autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_two'")->fetchColumn()==='1.0.2','completed updates of other modules are preserved');
+autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_one'")->fetchColumn()==='1.0.2','failed migration restores the previous installed version');
+autoCheck($ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='CLIENT_VALUE','automatic rollback preserves original business data');
+autoCheck((int)$ap->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$native}auto_one_data' AND COLUMN_NAME='partial_update'")->fetchColumn()===0,'automatic rollback removes partial DDL');
+autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.2','completed updates of other modules are preserved');
 $key=Maintenance::key($aid,'auto_one');$state=$app->vault->open($app->db->one('SELECT value FROM pme_settings WHERE name=?',[$key])['value']);autoCheck($state['phase']==='failed'&&$state['retry_after']>=time(),'failed update records an automatic retry instead of a new onboarding');
 Files::write($allow,'allow');$maintenance->ensure($aid,true);
-autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_one'")->fetchColumn()==='1.0.3'&&$ap->query('SELECT value FROM auto_one_data WHERE id=1')->fetchColumn()==='RECOVERED','automatic retry completes the pending migration');
-autoCheck((int)$ap->query('SELECT COUNT(*) FROM auto_one_data')->fetchColumn()===3,'retry never repeats previously completed migrations');
+autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_one'")->fetchColumn()==='1.0.3'&&$ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='RECOVERED','automatic retry completes the pending migration');
+autoCheck((int)$ap->query("SELECT COUNT(*) FROM `{$native}auto_one_data`")->fetchColumn()===3,'retry never repeats previously completed migrations');
 autoCheck(!$app->db->one('SELECT name FROM pme_settings WHERE name=?',[$key]),'successful retry clears its pending state');
 // Simulate a web interruption after the worker committed/applied SQL but before publication.
 $release=$app->db->one('SELECT r.* FROM pme_releases r JOIN pme_gate g ON g.release_id=r.id WHERE g.id=1');$fingerprint=Files::treeHash($app->config['root'].'/modules/auto_one');
@@ -70,22 +70,22 @@ $state=['company_id'=>$aid,'module'=>'auto_one','fingerprint'=>$fingerprint,'ver
 $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',[$key,$app->vault->seal($state)]);$app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_updating' WHERE id=?",[$aid]);$app->db->exec('UPDATE pme_modules SET fingerprint=? WHERE company_id=? AND name=?',[str_repeat('0',64),$aid,'auto_one']);
 $backups=count(glob($app->state('backups/'.$aid.'/*')));$maintenance->ensure($aid,true);
 autoCheck($app->catalog->company($aid)['status']==='active'&&!$app->db->one('SELECT name FROM pme_settings WHERE name=?',[$key]),'interrupted publication finalizes an already applied worker result');
-autoCheck(count(glob($app->state('backups/'.$aid.'/*')))===$backups&&(int)$ap->query('SELECT COUNT(*) FROM auto_one_data')->fetchColumn()===3,'finalization never repeats migrations or creates a replacement backup');
+autoCheck(count(glob($app->state('backups/'.$aid.'/*')))===$backups&&(int)$ap->query("SELECT COUNT(*) FROM `{$native}auto_one_data`")->fetchColumn()===3,'finalization never repeats migrations or creates a replacement backup');
 // Recover an interrupted SQL worker before considering a later core update.
 $app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_updating' WHERE id=?",[$aid]);
 $snapshot=(new \Multiempresa\Application\Backups($app))->create($aid);$state['phase']='migrating';$state['backup']=$snapshot;$state['checksum']=hash_file('sha256',$snapshot);$state['reviews']=$app->db->all('SELECT * FROM pme_module_reviews WHERE company_id=? AND name=?',[$aid,'auto_one']);
 $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',[$key,$app->vault->seal($state)]);
-$ap->exec("UPDATE auto_one_data SET value='INTERRUPTED' WHERE id=1");$ap->exec('ALTER TABLE auto_one_data ADD crash_partial INT NULL');
+$ap->exec("UPDATE `{$native}auto_one_data` SET value='INTERRUPTED' WHERE id=1");$ap->exec("ALTER TABLE `{$native}auto_one_data` ADD crash_partial INT NULL");
 (new \Multiempresa\Application\CoreMaintenance($app))->ensure($aid);
-autoCheck($app->catalog->company($aid)['status']==='active'&&$ap->query('SELECT value FROM auto_one_data WHERE id=1')->fetchColumn()==='RECOVERED','interrupted worker restores the prior data before core maintenance');
-autoCheck((int)$ap->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='auto_one_data' AND COLUMN_NAME='crash_partial'")->fetchColumn()===0,'interrupted worker recovery removes partial DDL');
-$maintenance->ensure($aid,true);autoCheck(!$app->db->one('SELECT name FROM pme_settings WHERE name=?',[$key])&&(int)$ap->query('SELECT activations FROM auto_one_data WHERE id=1')->fetchColumn()===1,'recovered worker retries without reinstalling the module');
+autoCheck($app->catalog->company($aid)['status']==='active'&&$ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='RECOVERED','interrupted worker restores the prior data before core maintenance');
+autoCheck((int)$ap->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$native}auto_one_data' AND COLUMN_NAME='crash_partial'")->fetchColumn()===0,'interrupted worker recovery removes partial DDL');
+$maintenance->ensure($aid,true);autoCheck(!$app->db->one('SELECT name FROM pme_settings WHERE name=?',[$key])&&(int)$ap->query("SELECT activations FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()===1,'recovered worker retries without reinstalling the module');
 // Code-only versions do not need an artificial SQL migration and stay disabled.
 autoSource($app,'auto_two','1.0.3');$maintenance->ensure($aid,true);
-autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_two'")->fetchColumn()==='1.0.3'&&(int)$ap->query("SELECT active FROM modules WHERE module_name='auto_two'")->fetchColumn()===0,'code-only update advances native version and preserves disabled state');
+autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.3'&&(int)$ap->query("SELECT active FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()===0,'code-only update advances native version and preserves disabled state');
 Files::write($app->config['root'].'/modules/auto_two/new-asset.txt','same-version update');$previous=$app->db->one('SELECT fingerprint FROM pme_modules WHERE company_id=? AND name=?',[$aid,'auto_two'])['fingerprint'];$maintenance->ensure($aid,true);
 autoCheck($app->db->one('SELECT fingerprint FROM pme_modules WHERE company_id=? AND name=?',[$aid,'auto_two'])['fingerprint']!==$previous,'same-version file replacements update the private copy');
-autoCheck((int)$ap->query('SELECT activations FROM auto_two_data WHERE id=1')->fetchColumn()===1,'code-only changes never invoke activation hooks');
+autoCheck((int)$ap->query("SELECT activations FROM `{$native}auto_two_data` WHERE id=1")->fetchColumn()===1,'code-only changes never invoke activation hooks');
 // A corrected package resumes the original failed first activation without another registration.
 autoSource($app,'auto_late','1.0.0');$latePath=$app->config['root'].'/modules/auto_late/auto_late.php';Files::write($latePath,file_get_contents($latePath)."\nregister_activation_hook('auto_late',function(){throw new RuntimeException('Initial source bug');});\n");
 $global->save($actor,['database'=>['isolation'=>'database']]);$late=autoFinish($wizard,$actor,$wizard->begin($actor,array_replace($fields,['request_key'=>bin2hex(random_bytes(16)),'name'=>'Retomada automática','slug'=>'update-late','modules'=>['auto_late'],'activate_modules'=>['auto_late']])));autoCheck($late['status']==='failed','first activation source error is reproduced');
@@ -94,10 +94,10 @@ autoCheck($late['status']==='done'&&$late['id']===$lateId,'corrected package res
 autoCheck(array_slice(array_values(array_filter($late['steps'],fn($s)=>$s['status']==='done')),0,count($done))===$done,'automatic onboarding resumption preserves completed steps');
 // Invalid migration sequences leave the working version available until the package is corrected.
 autoSource($app,'auto_two','1.0.5');autoMigration($app,'auto_two',105,"get_instance()->db->query(\"INSERT INTO `\".db_prefix().\"auto_two_data` VALUES(5,'MIGRATION105',0,NULL)\");");
-$maintenance->ensure($aid,true);autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_two'")->fetchColumn()==='1.0.3'&&$app->catalog->company($aid)['status']==='active','migration gap keeps the previous version and company available');
+$maintenance->ensure($aid,true);autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.3'&&$app->catalog->company($aid)['status']==='active','migration gap keeps the previous version and company available');
 autoMigration($app,'auto_two',104,"get_instance()->db->query(\"INSERT INTO `\".db_prefix().\"auto_two_data` VALUES(4,'MIGRATION104',0,NULL)\");");$maintenance->ensure($aid,true);
-autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_two'")->fetchColumn()==='1.0.5'&&(int)$ap->query('SELECT COUNT(*) FROM auto_two_data')->fetchColumn()===5,'corrected migration sequence is applied automatically');
-autoSource($app,'auto_two','1.0.2');$maintenance->ensure($aid,true);autoCheck($ap->query("SELECT installed_version FROM modules WHERE module_name='auto_two'")->fetchColumn()==='1.0.5','automatic update never runs a downgrade');autoSource($app,'auto_two','1.0.5');
+autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.5'&&(int)$ap->query("SELECT COUNT(*) FROM `{$native}auto_two_data`")->fetchColumn()===5,'corrected migration sequence is applied automatically');
+autoSource($app,'auto_two','1.0.2');$maintenance->ensure($aid,true);autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.5','automatic update never runs a downgrade');autoSource($app,'auto_two','1.0.5');
 foreach($app->db->all("SELECT id FROM pme_companies WHERE status='active'") as $row){$app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)',['cron:'.$row['id'],(string)time()]);}
 (new \Multiempresa\Application\Scheduler($app))->tick();
 autoCheck($bp->query("SELECT installed_version FROM upd_modules WHERE module_name='auto_one'")->fetchColumn()==='1.0.3','native scheduler updates an idle suspended company');
@@ -110,7 +110,7 @@ $impact=new \Multiempresa\Application\ImpactPlans($app);$plan=$impact->create($a
 autoCheck(!$app->db->one('SELECT name FROM pme_settings WHERE name=?',[$lateKey]),'physical company deletion removes its pending module-update state');
 autoCheck(!$app->db->one("SELECT name FROM pme_settings WHERE name='modules-scan:cursor' AND value=?",[$lateCompany]),'physical deletion removes the deleted company from the scan cursor');
 // The next real HTTP access must update both an old core schema and a new module package.
-$ap->exec('ALTER TABLE user_auto_login MODIFY key_id VARCHAR(40) NOT NULL');$ap->exec("DELETE FROM options WHERE name IN ('proposal_auto_convert_leads_to_client_on_client_accept','einvoice_send_as_credit_note_email_attachment')");$ap->exec('UPDATE migrations SET version=340');$app->db->exec('UPDATE pme_companies SET schema_version=340 WHERE id=?',[$aid]);
+$ap->exec("ALTER TABLE `{$native}user_auto_login` MODIFY key_id VARCHAR(40) NOT NULL");$ap->exec("DELETE FROM `{$native}options` WHERE name IN ('proposal_auto_convert_leads_to_client_on_client_accept','einvoice_send_as_credit_note_email_attachment')");$ap->exec("UPDATE `{$native}migrations` SET version=340");$app->db->exec('UPDATE pme_companies SET schema_version=340 WHERE id=?',[$aid]);
 autoSource($app,'auto_one','1.0.4');autoMigration($app,'auto_one',104,"get_instance()->db->query(\"INSERT INTO `\".db_prefix().\"auto_one_data` VALUES(4,'HTTP_UPDATE',0,NULL,NULL)\");");
 $global->save($actor,$original);Files::write(dirname(getenv('MULTIEMPRESA_HOST')).'/auto-companies.json',json_encode(['exclusive'=>$aid,'shared'=>$bid],JSON_THROW_ON_ERROR));
 echo "RESULT $n automatic module update assertions passed\n";

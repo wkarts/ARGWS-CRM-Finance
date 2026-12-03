@@ -14,6 +14,9 @@ final class CompanySelector
             $active=$company['id']===$current;
             echo '<li><form action="'.$e($action).'" method="post"><input type="hidden" name="'.$e($csrfName).'" value="'.$e($csrf).'"><button class="pme-company-option" name="company_id" value="'.$e($company['id']).'"'.($active?' disabled aria-current="true"':'').'>'.self::icon($active?'check':'building').'<span>'.$e($company['name']).'</span></button></form></li>';
         }
+        if(!$central && $current === \Multiempresa\Application\Installation::ID) {
+            echo '<template data-pme-company-template><li><form action="'.$e($action).'" method="post"><input type="hidden" name="'.$e($csrfName).'" value="'.$e($csrf).'"><button class="pme-company-option" name="company_id" value="">'.self::icon().'<span></span></button></form></li></template>';
+        }
         if(!$companies){echo '<li class="dropdown-header">Nenhuma outra empresa autorizada</li>';}
         if($central!==''){echo '<li role="separator" class="divider"></li><li><a href="'.$e($central).'">Administração central</a></li>';}
         if($configuration){echo '<li role="separator" class="divider"></li><li><a href="'.$e(dirname(rtrim($assets,'/'),2).'/admin/multiempresa?tab=settings#pme-installation-settings').'">Vincular esta instalação a uma organização</a></li>';}

@@ -23,7 +23,7 @@ class Multiempresa extends AdminController
             catch (\Multiempresa\Domain\Failure $e) { $notice=$e->getMessage(); }
             catch (Throwable $e) { $notice='A operação não foi concluída. Confira o estado da empresa, as etapas realizadas e os registros antes de retomar.'; log_message('error','Multiempresa action '.preg_replace('/[^a-z_]/','',$action).': '.get_class($e)); }
         }
-        $this->load->view('multiempresa/manage',['title'=>'Multiempresa','panel'=>$panel,'notice'=>$notice,'secret'=>$secret]);
+        $this->load->view('multiempresa/manage',['title'=>'Empresas','panel'=>$panel,'notice'=>$notice,'secret'=>$secret]);
     }
     public function authorize() {
         try {
@@ -94,12 +94,34 @@ class Multiempresa extends AdminController
             $p=$this->input->post() ?: []; $id=(string)($p['company_id']??'');
             $manager=new \Multiempresa\Application\CompanyManager($app);
             $wizard=new \Multiempresa\Application\Onboarding($app);
-            if($action==='check'){return $wizard->check($actor,$p);}
-            if($action==='begin'){return $wizard->begin($actor,$p);}
-            if($action==='draft'){return $wizard->begin($actor,array_replace($p,['save_only'=>true]));}
-            if($action==='start_draft'){return $wizard->startDraft($actor,$p);}
+            if(in_array($action,['check','begin','draft','start_draft'],true)){
+                try {
+                    return match ($action) {
+                        'check' => $wizard->check($actor, $p),
+                        'begin' => $wizard->begin($actor, $p),
+                        'draft' => $wizard->begin($actor, array_replace($p, ['save_only'=>true])),
+                        'start_draft' => $wizard->startDraft($actor, $p),
+                    };
+                } catch (\Multiempresa\Domain\Failure $e) {
+                    if (in_array($e->reason, ['invalid_identifier','invalid_prefix'], true)) {
+                        try {
+                            $details = \Multiempresa\Application\ExecutionLog::exception($e);
+                            $details['operation'] = $action;
+                            (new \Multiempresa\Application\ExecutionLog($app))->record('provision.validation', 'failed', $actor['id'], null, null, null, $details);
+                        } catch (Throwable) {
+                            log_message('error', 'Multiempresa: falha ao registrar o diagnóstico do assistente.');
+                        }
+                    }
+                    throw $e;
+                }
+            }
             if($action==='advance'){if(!is_admin()&&!staff_can('create','multiempresa')&&!staff_can('edit','multiempresa')){throw new \Multiempresa\Domain\Failure('permission','Sem permissão para executar o provisionamento.',403);}return $wizard->advance($actor,(string)($p['id']??''));}
-            if($action==='save'){$manager->save($actor,$id,$p);return ['message'=>'Configurações salvas.','company'=>$manager->detail($actor,$id)];}
+            if($action==='save'){$manager->save($actor,$id,$p);return ['message'=>'Configurações salvas.','company'=>$manager->detail($actor,$id),'selector'=>$this->selectorCompanies($app,$actor)];}
+            if ($action === 'status') {
+                $status = (string)($p['status'] ?? '');
+                $manager->changeStatus($actor, $id, $status);
+                return ['message'=>$status === 'suspended' ? 'Empresa suspensa.' : 'Empresa reativada.', 'status'=>$status];
+            }
             if($action==='remove'){throw new \Multiempresa\Domain\Failure('impact_required','Gere e confirme o plano de exclusão antes de remover a empresa.',409);}
             if($action==='backup'){
                 $lock=new \Multiempresa\Infrastructure\AdvisoryLock($app,'updates');
@@ -113,6 +135,12 @@ class Multiempresa extends AdminController
                 (new \Multiempresa\Application\Modules($app))->makeAvailable($id,(string)($p['module']??''),!empty($p['reviewed']),true);
                 return ['message'=>'Módulo disponível nesta empresa.','company'=>$manager->detail($actor,$id)];
             }
+            if($action==='module_withdraw'){
+                $company = $manager->managed($actor,$id);
+                $manager->assertEditable($company);
+                (new \Multiempresa\Application\Modules($app))->withdraw($id,(string)($p['module'] ?? ''));
+                return ['message'=>'Disponibilidade do módulo removida.','company'=>$manager->detail($actor,$id)];
+            }
             if($action==='module'){
                 $company=$manager->managed($actor,$id);$manager->assertEditable($company);
                 $modules=new \Multiempresa\Application\Modules($app);$name=(string)($p['module']??'');
@@ -123,12 +151,83 @@ class Multiempresa extends AdminController
             throw new \Multiempresa\Domain\Failure('action','Operação desconhecida.');
         },$cap,true);
     }
+    private function selectorCompanies($app, array $actor): array {
+        $installation = (new \Multiempresa\Application\Installation($app))->get();
+        if (!$installation['organization_id'] || !$installation['active']) { return []; }
+        return array_map(static fn(array $company): array => ['id'=>$company['id'],'name'=>$company['name']],
+            $app->catalog->accessible($actor['id'], $installation['organization_id']));
+    }
+    public function module_job_start() {
+        $this->jsonAction(function ($app, $actor) {
+            $jobs = new \Multiempresa\Application\ModuleJobs($app);
+            $job = $jobs->enqueue(
+                $actor, (string)$this->input->post('company_id'), (string)$this->input->post('module_action'),
+                (array)$this->input->post('modules'), (bool)$this->input->post('reviewed')
+            );
+            $jobs->launch($job['id']);
+            return $job;
+        }, 'edit', true);
+    }
+    public function module_job_status() {
+        $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\ModuleJobs($app))->status($actor,(string)$this->input->get('id')));
+    }
+    public function restore_start() {
+        $kind = (string)$this->input->post('restore_kind');
+        $this->jsonAction(function ($app, $actor) use ($kind) {
+            $service = new \Multiempresa\Application\RestoreJobs($app);
+            $job = $service->enqueue($actor, $kind, $this->input->post() ?: [], $_FILES['external_sql'] ?? null);
+            $service->launch($job['id']);
+            return $job;
+        }, $kind === 'create' ? 'create' : 'edit', true);
+    }
+    public function restore_status() {
+        $this->jsonAction(fn($app, $actor)=>(new \Multiempresa\Application\RestoreJobs($app))->status($actor, (string)$this->input->get('id')));
+    }
+    public function restore_retry() {
+        $this->jsonAction(function ($app, $actor) {
+            $service = new \Multiempresa\Application\RestoreJobs($app);
+            $job = $service->retry($actor, (string)$this->input->post('id'));
+            $service->launch($job['id']);
+            return $job;
+        }, 'edit', true);
+    }
     public function global_settings() {
         $this->jsonAction(function($app,$actor){if(empty($actor['platform_admin'])){throw new \Multiempresa\Domain\Failure('platform_admin','Somente o administrador global pode consultar integrações.',403);}return (new \Multiempresa\Application\GlobalSettings($app))->get(true);});
     }
     public function save_global_settings() {
         $this->jsonAction(function($app,$actor){$input=json_decode((string)$this->input->post('configuration'),true,32,JSON_THROW_ON_ERROR);return (new \Multiempresa\Application\GlobalSettings($app))->save($actor,$input);},'edit',true);
     }
+    public function acme_status() {
+        $this->jsonAction(function($app,$actor) {
+            if (empty($actor['platform_admin'])) {
+                throw new \Multiempresa\Domain\Failure('platform_admin', 'Acesso restrito à administração global.',403);
+            }
+            $cfg = (new \Multiempresa\Application\GlobalSettings($app))->get();
+            return (new \Multiempresa\Application\AcmeCertificates($app))->status($cfg['acme']);
+        });
+    }
+
+    public function acme_publisher() {
+        if ($this->input->method() !== 'get' || !is_admin()) {
+            show_404();
+            return;
+        }
+        $app = multiempresa_app();
+        $actor = $app->auth->syncNative((int)get_staff_user_id());
+        if (empty($actor['platform_admin'])) {
+            show_404();
+            return;
+        }
+        $script = file_get_contents(dirname(__DIR__).'/resources/cloudpanel-tls-publisher.txt');
+        if ($script === false) {
+            show_404();
+            return;
+        }
+        $this->output->set_header('Cache-Control: no-store')->set_header('X-Content-Type-Options: nosniff')
+            ->set_header('Content-Disposition: attachment; filename="multiempresa-tls-publisher.py"')
+            ->set_content_type('text/plain')->set_output($script);
+    }
+
     public function test_cloudflare() {
         $this->jsonAction(function($app,$actor){if(empty($actor['platform_admin'])){throw new \Multiempresa\Domain\Failure('platform_admin','Somente o administrador global pode testar esta conexão.',403);}$input=$this->input->post('dns')??[];if(!is_array($input)){throw new \Multiempresa\Domain\Failure('cloudflare_configuration','Campos de conexão inválidos.');}$cfg=(new \Multiempresa\Application\GlobalSettings($app))->dnsForTest($input);return (new \Multiempresa\Integration\Cloudflare($app))->diagnose($cfg);},'edit',true);
     }
@@ -190,6 +289,10 @@ class Multiempresa extends AdminController
             $data=['ok'=>true,'data'=>$callback($app,$actor)];
         } catch(\Multiempresa\Domain\Failure $e){$status=$e->status;$data=['ok'=>false,'error'=>$e->reason,'message'=>$e->getMessage()];}
         catch(Throwable $e){if(isset($app,$actor)){try{(new \Multiempresa\Application\ExecutionLog($app))->record('administration.failed','failed',$actor['id'],null,null,null,\Multiempresa\Application\ExecutionLog::exception($e));}catch(Throwable){}}$status=503;$data=['ok'=>false,'error'=>'operation_failed','message'=>'Não foi possível concluir. Consulte o andamento antes de tentar novamente.'];log_message('error','Multiempresa companies: '.get_class($e));}
+        if ($this->input->method() === 'post' && $this->input->post('operation') === 'check') {
+            $validator = \Multiempresa\Application\Onboarding::class.'::DATABASE_VALIDATOR';
+            $data['database_validator'] = defined($validator) ? constant($validator) : null;
+        }
         $data['csrf']=['name'=>$this->security->get_csrf_token_name(),'hash'=>$this->security->get_csrf_hash()];
         $this->output->set_status_header($status)->set_header('Cache-Control: no-store')->set_content_type('application/json')->set_output(json_encode($data,JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE));
     }

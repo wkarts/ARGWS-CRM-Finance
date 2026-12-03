@@ -29,7 +29,7 @@ $descriptions = [
 ];
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root"<?php echo $nfseCsrfAttributes(); ?>>
+<div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>>
     <div class="row mbot20">
         <div class="col-sm-8"><h3 class="no-margin">Eventos fiscais</h3><p class="text-muted mtop10">Consulte e acompanhe os pedidos relacionados à NFS-e <?php echo $e($number); ?>.</p></div>
         <div class="col-sm-4 text-right"><a class="btn btn-default" href="<?php echo $e($backUrl); ?>"><i class="fa fa-arrow-left" aria-hidden="true"></i> <?php echo $origin === 'local' ? 'Voltar à NFS-e' : 'Voltar aos documentos'; ?></a></div>
@@ -37,7 +37,7 @@ init_head();
     <div class="nfse-feedback" role="status" aria-live="polite" hidden></div>
     <div class="panel_s"><div class="panel-body">
         <h4 class="no-mtop">NFS-e <?php echo $e($number); ?></h4>
-        <p><span class="label <?php echo $environment === '1' ? 'label-success' : 'label-default'; ?>"><?php echo $e($environmentLabel); ?></span> <span class="label <?php echo $e($nfseStatusClass($noteStatus)); ?>"><?php echo $e(nfse_nacional_status_label($noteStatus)); ?></span></p>
+        <p><?php echo $nfseEnvironmentBadge($environment); ?> <span class="label <?php echo $e($nfseStatusClass($noteStatus)); ?>"><?php echo $e(nfse_nacional_status_label($noteStatus)); ?></span></p>
         <p class="nfse-access-key"><strong>Chave de acesso</strong><br><?php echo $e($fiscalAction['access_key'] ?? ''); ?></p>
         <p class="text-muted no-margin">Pedidos de análise fiscal e manifestações do tomador não equivalem ao cancelamento da NFS-e. A situação muda somente quando o respectivo evento fiscal é confirmado.</p>
         <?php if ($noteStatus === 'cancelled'): ?><p class="text-danger mtop10 no-mbot">Esta NFS-e está cancelada. Os eventos registrados continuam disponíveis para consulta e download.</p><?php endif; ?>

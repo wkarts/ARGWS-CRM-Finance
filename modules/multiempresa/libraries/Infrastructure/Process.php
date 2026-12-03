@@ -8,6 +8,16 @@ use Multiempresa\Domain\Failure;
 
 final class Process
 {
+    public static function background(string $php, string $script, string $id): void
+    {
+        if (!function_exists('proc_open') || !is_executable($php) || !is_executable('/bin/sh')) {
+            return;
+        }
+        $command = escapeshellarg($php).' '.escapeshellarg($script).' '.escapeshellarg($id).' </dev/null >/dev/null 2>&1 &';
+        $process = @proc_open(['/bin/sh','-c',$command], [], $pipes);
+        if (is_resource($process)) { proc_close($process); }
+    }
+
     public static function run(array $argv, array $input, int $timeout = 300): array
     {
         if(!function_exists('proc_open')||empty($argv[0])||!is_executable($argv[0])){throw new Failure('php_cli','Execução isolada indisponível. Confira o diagnóstico e o PHP CLI nas configurações globais do módulo.',503);}

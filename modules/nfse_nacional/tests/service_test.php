@@ -91,6 +91,16 @@ final class ServiceMemoryModel extends Nfse_nacional_model
         $this->updateDocument(1, ['dps_id' => DpsBuilder::identifier($draft['provider'], '1', '1'), 'dps_series' => '1', 'dps_number' => '1', 'draft_json' => $json, 'draft_hash' => hash('sha256', $json)]);
         return $this->doc;
     }
+    public function advanceNumbering(array $document, string $signed, array $response): array {
+        if (!\NfseNacional\NumberingConflict::confirmed($document, $signed, $response)) { throw new RuntimeException('Sem conflito'); }
+        $meta = \NfseNacional\FiscalStatus::metadata($document);
+        $meta['numbering_history'][] = ['number' => $document['dps_number'], 'archive_enc' => $this->cipher->encrypt($signed)];
+        $next = (string) ((int) $document['dps_number'] + 1);
+        $draft = self::decode($document['draft_json']);
+        $this->updateDocument(1, ['dps_number' => $next, 'dps_id' => DpsBuilder::identifier($draft['provider'], $document['dps_series'], $next),
+            'request_enc' => null, 'status' => 'draft', 'last_error' => null, 'fiscal_meta_json' => self::json($meta)]);
+        return $this->doc;
+    }
 }
 
 $opensslConfig = tempnam(sys_get_temp_dir(), 'nfse_service_test_');
@@ -158,14 +168,14 @@ $uncertainService = new Service($uncertainModel, static function ($environment, 
         throw new RuntimeException('Timeout depois de o servidor receber a DPS.');
     }
     ++$queries;
-    if (!$recover) { return ['status' => 404, 'body' => '{"tipoAmbiente":2,"erro":{"codigo":"E0001","descricao":"DPS não encontrada"}}']; }
+    if (!$recover) { return ['status' => 404, 'body' => '{"tipoAmbiente":0,"erro":{"codigo":"E2404","descricao":"Não foi gerada uma NFS-e com o identificador de DPS informado"}}']; }
     return ['status' => 200, 'body' => json_encode($storedResponse)];
 }); });
 expectFailure(fn() => $uncertainService->transmit(1), 'Timeout depois do POST é reportado como incerto', fn($e) => $e instanceof ApiException && $e->isUncertain());
 $stableId = $uncertainModel->doc['dps_id'];
 assertion($uncertainModel->doc['status'] === 'uncertain' && $posts === 1 && $uncertainModel->reservations === 1, 'DPS e estado incerto persistidos após timeout');
 $still = $uncertainService->transmit(1);
-assertion($still['status'] === 'uncertain' && $posts === 1 && $queries === 1 && $uncertainModel->doc['dps_id'] === $stableId, 'Repetição em estado incerto consulta sem emitir');
+assertion($still['status'] === 'uncertain' && $posts === 1 && $queries === 2 && $uncertainModel->doc['dps_id'] === $stableId, 'Repetição em estado incerto consulta sem emitir');
 $recover = true;
 $recovered = $uncertainService->reconcile(1);
 assertion($recovered['status'] === 'authorized' && $posts === 1 && $uncertainModel->doc['dps_id'] === $stableId, 'Conciliação recupera a nota com o mesmo identificador');
@@ -174,7 +184,7 @@ $retryModel = new ServiceMemoryModel($draft, $pfx, 'only-in-memory');
 $retryMethods = []; $retryBodies = [];
 $retryService = new Service($retryModel, static function ($environment, $cert) use (&$retryMethods, &$retryBodies) { return new ApiClient($environment, $cert, static function ($method, $url, $body) use (&$retryMethods, &$retryBodies) {
     $retryMethods[] = $method;
-    if ($method === 'GET') { return ['status' => 404, 'body' => '{"tipoAmbiente":2,"erro":{"codigo":"E0001","descricao":"DPS não encontrada"}}']; }
+    if ($method === 'GET') { return ['status' => 404, 'body' => '{"tipoAmbiente":0,"erro":{"codigo":"E2404","descricao":"Não foi gerada uma NFS-e com o identificador de DPS informado"}}']; }
     $retryBodies[] = $body;
     if (count($retryBodies) === 1) { throw new RuntimeException('Resposta não recebida.'); }
     $signed = gzdecode(base64_decode(json_decode($body, true)['dpsXmlGZipB64']));
@@ -182,10 +192,33 @@ $retryService = new Service($retryModel, static function ($environment, $cert) u
 }); });
 expectFailure(fn() => $retryService->transmit(1), 'Cenário de reenvio conserva o resultado inicialmente incerto');
 $originalId = $retryModel->doc['dps_id'];
+$retryMeta = Nfse_nacional_model::decode($retryModel->doc['fiscal_meta_json']);
+$retryMeta['status_check_error'] = 'Falha de consulta anterior';
+$retryMeta['query_diagnostic'] = ['category' => 'environment_mismatch'];
+$retryModel->doc['fiscal_meta_json'] = Nfse_nacional_model::json($retryMeta);
 $retryResult = $retryService->retrySame(1);
-assertion($retryResult['status'] === 'authorized' && $retryMethods === ['POST', 'GET', 'POST'], 'Reenvio explícito consulta a DPS antes de repetir o POST');
+assertion($retryResult['status'] === 'authorized' && $retryMethods === ['POST', 'GET', 'GET', 'POST'], 'Reenvio explícito consulta a DPS antes de repetir o POST');
 assertion($retryBodies[0] === $retryBodies[1] && $retryModel->doc['dps_id'] === $originalId && $retryModel->reservations === 1, 'Reenvio conserva exatamente o XML assinado, a DPS e a única reserva');
 assertion($retryModel->doc['attempts'] === 2, 'Duas tentativas são registradas sem alterar a identidade fiscal');
+assertion($retryResult['fiscal_status']['check_error'] === '' && $retryResult['fiscal_status']['query_diagnostic'] === []
+    && $retryResult['fiscal_status']['transmission_diagnostic'] === [], 'Autorização do novo envio limpa diagnóstico corrente antigo sem alterar o histórico');
+
+$e2404RejectedModel = new ServiceMemoryModel($draft, $pfx, 'only-in-memory');
+$e2404RejectedMethods = [];
+$e2404RejectedService = new Service($e2404RejectedModel, static function ($environment, $cert) use (&$e2404RejectedMethods) {
+    return new ApiClient($environment, $cert, static function ($method) use (&$e2404RejectedMethods) {
+        $e2404RejectedMethods[] = $method;
+        return $method === 'POST'
+            ? ['status' => 400, 'body' => '{"erros":[{"codigo":"E1235","descricao":"Falha de esquema"}]}']
+            : ['status' => 404, 'body' => '{"tipoAmbiente":2,"erro":{"codigo":"E2404","descricao":"Não foi gerada uma NFS-e com o identificador de DPS informado"}}'];
+    });
+});
+expectFailure(fn() => $e2404RejectedService->transmit(1), 'Consulta E2404 após rejeição preserva o motivo original do POST',
+    fn($e) => $e instanceof ApiException && !$e->isUncertain() && $e->httpStatus() === 400 && ($e->errors()[0]['code'] ?? '') === 'E1235');
+assertion($e2404RejectedMethods === ['POST', 'GET'] && $e2404RejectedModel->doc['status'] === 'rejected'
+    && $e2404RejectedModel->reservations === 1 && $e2404RejectedModel->doc['attempts'] === 1
+    && !empty($e2404RejectedModel->doc['request_enc']) && empty($e2404RejectedModel->doc['access_key']),
+    'Ausência E2404 não oculta rejeição, não autoriza nota e não retransmite automaticamente');
 
 foreach ([
     'rota JSON' => '{"erro":{"codigo":"E404","descricao":"Endpoint DPS não encontrado"}}',
@@ -205,7 +238,7 @@ foreach ([
     expectFailure(fn() => $route404Service->transmit(1), 'Preparação do cenário de 404 ' . $failureLabel . ' preserva a tentativa incerta');
     $route404Id = $route404Model->doc['dps_id'];
     expectFailure(fn() => $route404Service->retrySame(1), '404 ' . $failureLabel . ' bloqueia o reenvio solicitado', fn($e) => $e instanceof ApiException && $e->isUncertain());
-    assertion($route404Methods === ['POST', 'GET'] && $route404Model->doc['dps_id'] === $route404Id
+    assertion($route404Methods === ['POST', 'GET', 'GET'] && $route404Model->doc['dps_id'] === $route404Id
         && $route404Model->doc['status'] === 'uncertain' && $route404Model->reservations === 1 && $route404Model->doc['attempts'] === 1,
         '404 ' . $failureLabel . ' não faz segundo POST, não incrementa tentativa e conserva a DPS');
 }
@@ -219,9 +252,41 @@ $knownService = new Service($knownModel, static function ($environment, $cert) u
     $knownResponse = authorizedResponse($signed);
     throw new RuntimeException('Resposta perdida após autorização.');
 }); });
-expectFailure(fn() => $knownService->transmit(1), 'Cenário de nota existente começa com resposta perdida');
-$knownResult = $knownService->retrySame(1);
-assertion($knownResult['status'] === 'authorized' && $knownMethods === ['POST', 'GET'], 'Reenvio explícito recupera nota já existente sem outro POST');
+$knownResult = $knownService->transmit(1);
+assertion($knownResult['status'] === 'authorized' && $knownMethods === ['POST', 'GET'], 'Timeout recupera automaticamente a autorização sem outro POST');
+
+// A successful official response need not repeat the optional idDps JSON property.
+$noJsonIdModel = new ServiceMemoryModel($draft, $pfx, 'only-in-memory');
+$noJsonIdMethods = [];
+$noJsonIdService = new Service($noJsonIdModel, static function ($environment, $cert) use (&$noJsonIdMethods) {
+    return new ApiClient($environment, $cert, static function ($method, $url, $body) use (&$noJsonIdMethods) {
+        $noJsonIdMethods[] = $method;
+        $response = authorizedResponse(gzdecode(base64_decode(json_decode($body, true)['dpsXmlGZipB64'])));
+        unset($response['idDps']);
+        return ['status' => 200, 'body' => json_encode($response)];
+    });
+});
+$noJsonIdResult = $noJsonIdService->transmit(1);
+assertion($noJsonIdResult['status'] === 'authorized' && $noJsonIdMethods === ['POST'], 'HTTP 200 sem idDps JSON confirma a DPS pelo XML completo, sem consulta manual');
+
+$refreshDraft = $draft;
+$refreshDraft['provider']['municipal_registration'] = '123456';
+$refreshDraft['provider']['send_municipal_registration'] = '1';
+$refreshDraft['defaults_snapshot'] = array_intersect_key($refreshDraft, array_flip(['provider','recipient','service','values','ibscbs']));
+$refreshModel = new ServiceMemoryModel($refreshDraft, $pfx, 'only-in-memory');
+$refreshModel->config['provider']['send_municipal_registration'] = '0';
+$refreshModel->config['provider']['street'] = 'Endereço atualizado';
+$refreshService = new Service($refreshModel);
+$refreshed = $refreshService->currentDraft($refreshModel->doc);
+assertion($refreshed['provider']['send_municipal_registration'] === '0' && $refreshed['provider']['municipal_registration'] === '123456' && $refreshed['provider']['street'] === 'Endereço atualizado', 'Rascunho nunca enviado atualiza IM e endereço sem apagar cadastro');
+$refreshedXml = (new DpsBuilder())->build(array_replace($refreshed, ['issued_at'=>date('c')]), '1', '1');
+assertion(!str_contains($refreshedXml, '<IM>'), 'XML reconstruído do rascunho omite IM após desativação do parâmetro');
+foreach (['uncertain','processing','authorized','cancelled','rejected'] as $protectedStatus) {
+    $protected = array_replace($refreshModel->doc, ['attempts'=>1, 'status'=>$protectedStatus]);
+    assertion($refreshService->currentDraft($protected) === $refreshDraft, 'Cadastro novo não altera snapshot já enviado: ' . $protectedStatus);
+}
+$refreshService->saveDraft(1, ['send_provider_im'=>'1'], $refreshModel->doc['draft_hash'], false);
+assertion(Nfse_nacional_model::decode($refreshModel->doc['draft_json'])['provider']['send_municipal_registration'] === '0', 'Janela antiga não restaura IM inalterada após desativação no cadastro');
 
 $staleModel = new ServiceMemoryModel($draft, $pfx, 'only-in-memory');
 $staleModel->testInvoice->subtotal = '200.00';
@@ -295,6 +360,12 @@ foreach (['timeout' => 'timeout', 'server_error' => 'HTTP 500', 'route_not_found
     }));
     expectFailure(fn() => $lookupService->transmit(1), 'Rejeição seguida de consulta com ' . $failureLabel . ' permanece incerta', fn($e) => $e instanceof ApiException && $e->isUncertain());
     assertion($lookupModel->doc['status'] === 'uncertain' && $lookupModel->reservations === 1 && !empty($lookupModel->doc['request_enc']) && empty($lookupModel->doc['access_key']), 'Consulta com ' . $failureLabel . ' preserva DPS original sem liberar edição');
+    $lookupMeta = Nfse_nacional_model::decode($lookupModel->doc['fiscal_meta_json']);
+    $lookupDiagnostic = $lookupMeta['transmission_diagnostic'];
+    assertion($lookupDiagnostic['category'] === 'recovery_pending' && $lookupDiagnostic['submission']['http_status'] === 400
+        && $lookupDiagnostic['submission']['errors'][0]['code'] === 'E1235'
+        && $lookupDiagnostic['lookup']['http_status'] === ($failureKind === 'timeout' ? 0 : ($failureKind === 'route_not_found' ? 404 : 500)),
+        'Diagnóstico preserva rejeição original e falha posterior em etapas distintas: ' . $failureLabel);
 }
 
 // A corrected rejection may no longer have request_enc: use the frozen draft,
@@ -355,6 +426,7 @@ $recoveryService = new Service($recoveryModel, static function ($environment, $c
             $recoveryEnvelope = authorizedResponse($submittedXml);
             throw new RuntimeException('Resposta perdida após o recebimento da DPS.');
         }
+        if (count($recoveryCalls) === 2) { throw new RuntimeException('Consulta imediata indisponível temporariamente.'); }
         if (str_contains($url, '/dps/')) {
             return ['status' => 200, 'body' => json_encode(array_diff_key($recoveryEnvelope, ['nfseXmlGZipB64' => true]))];
         }
@@ -371,9 +443,9 @@ $recoveryIdentity = array_intersect_key($pendingRecoveryDoc, $identityFields);
 $recoveryResult = $recoveryService->reconcile(1);
 $recoveryKey = $recoveryEnvelope['chaveAcesso'];
 assertion($recoveryResult['status'] === 'authorized' && $recoveryResult['access_key'] === $recoveryKey
-    && array_column($recoveryCalls, 0) === ['POST', 'GET', 'GET']
-    && str_ends_with($recoveryCalls[1][1], '/dps/' . $pendingRecoveryDoc['dps_id'])
-    && str_ends_with($recoveryCalls[2][1], '/nfse/' . $recoveryKey), 'Recuperação consulta a DPS e depois baixa a NFS-e pela chave sem retransmitir');
+    && array_column($recoveryCalls, 0) === ['POST', 'GET', 'GET', 'GET']
+    && str_ends_with($recoveryCalls[2][1], '/dps/' . $pendingRecoveryDoc['dps_id'])
+    && str_ends_with($recoveryCalls[3][1], '/nfse/' . $recoveryKey), 'Recuperação consulta a DPS e depois baixa a NFS-e pela chave sem retransmitir');
 assertion($recoveryService->xml(1) === ApiClient::decodeXml($recoveryEnvelope), 'XML oficial recuperado é armazenado e disponibilizado sem reescrita');
 assertion(array_intersect_key($recoveryModel->doc, $identityFields) === $recoveryIdentity && $recoveryModel->reservations === 1,
     'Recuperação conserva versão, XML assinado, ambiente, série, número, DPS e fatura originais');
@@ -384,8 +456,8 @@ assertion(count(array_filter($recoveryModel->events, static fn($event) => $event
     'Histórico identifica a recuperação da autorização sem simular nova emissão');
 $officialCiphertext = $recoveryModel->doc['response_enc'];
 $recoveryAgain = $recoveryService->reconcile(1);
-assertion($recoveryAgain['status'] === 'authorized' && array_column($recoveryCalls, 0) === ['POST', 'GET', 'GET', 'GET']
-    && str_ends_with($recoveryCalls[3][1], '/nfse/' . $recoveryKey . '/eventos')
+assertion($recoveryAgain['status'] === 'authorized' && array_column($recoveryCalls, 0) === ['POST', 'GET', 'GET', 'GET', 'GET']
+    && str_ends_with($recoveryCalls[4][1], '/nfse/' . $recoveryKey . '/eventos')
     && $recoveryModel->doc['response_enc'] === $officialCiphertext && $recoveryModel->reservations === 1,
     'Consulta repetida atualiza eventos sem repetir POST, anexar outra nota ou reservar outra DPS');
 assertion(count(array_filter($recoveryModel->events, static fn($event) => $event[0] === 'authorization_recovered')) === 1,
@@ -541,3 +613,72 @@ foreach (['iss_only', 'separate', 'shared'] as $scenario) {
 }
 
 echo PHP_EOL . $checks . " verificações do fluxo aprovadas. Persistência em memória; sem banco, SMTP ou SEFIN reais.\n";
+
+// E0120: explicit review omits only the issuer IM and retains the reserved fiscal identity.
+$imDraft = $draft; $imDraft['provider']['municipal_registration'] = '1915000161';
+$imModel = new ServiceMemoryModel($imDraft, $pfx, 'only-in-memory');
+$imMethods = []; $imPosts = 0; $imPayloads = [];
+$imService = new Service($imModel, static function ($env, $cert) use (&$imMethods, &$imPosts, &$imPayloads) {
+    return new ApiClient($env, $cert, static function ($method, $url, $body) use (&$imMethods, &$imPosts, &$imPayloads) {
+        $imMethods[] = $method;
+        if ($method === 'GET') { return ['status' => 404, 'body' => '{"tipoAmbiente":2,"erro":{"codigo":"E2404","descricao":"Não foi gerada uma NFS-e com o identificador de DPS informado"}}']; }
+        ++$imPosts;
+        $xml = gzdecode(base64_decode(json_decode($body, true)['dpsXmlGZipB64']));
+        $imPayloads[] = $xml;
+        if ($imPosts === 1) { return ['status' => 400, 'body' => '{"erros":[{"codigo":"E0120","descricao":"IM do prestador não deve ser informado"}]}']; }
+        assertion(!str_contains($xml, '<IM>') && XmlSigner::verify($xml), 'DPS corrigida omite IM e mantém assinatura válida');
+        return ['status' => 201, 'body' => json_encode(authorizedResponse($xml))];
+    });
+});
+expectFailure(fn() => $imService->transmit(1), 'E0120 é rejeição definitiva, sem reenvio automático', fn($e) => $e instanceof ApiException && !$e->isUncertain());
+$imIdentity = array_intersect_key($imModel->doc, array_flip(['dps_id', 'dps_series', 'dps_number']));
+assertion($imPosts === 1 && $imModel->doc['status'] === 'rejected' && str_contains($imPayloads[0], '<IM>1915000161</IM>'), 'Padrão legado envia a IM e preserva rejeição');
+expectFailure(fn() => $imService->saveDraft(1, ['send_provider_im' => 'invalid'], $imModel->doc['draft_hash'], false), 'Opção IM inválida é recusada');
+$imService->saveDraft(1, ['send_provider_im' => '0', 'provider' => ['tax_id' => '00000000000000']], $imModel->doc['draft_hash'], false);
+$imSaved = Nfse_nacional_model::decode($imModel->doc['draft_json']);
+assertion($imSaved['provider']['municipal_registration'] === '1915000161' && $imSaved['provider']['tax_id'] === $imDraft['provider']['tax_id'] && $imSaved['provider']['send_municipal_registration'] === '0', 'Inscrição e identidade cadastrais preservadas; somente serialização muda');
+assertion(array_intersect_key($imModel->doc, array_flip(['dps_id', 'dps_series', 'dps_number'])) === $imIdentity && $imSaved['competence'] === $imDraft['competence'], 'Revisão conserva série, número, Id e competência');
+$imService->validate(1);
+assertion($imPosts === 1 && $imModel->doc['status'] === 'ready', 'Validação da correção é local, sem POST');
+assertion($imService->transmit(1)['status'] === 'authorized' && $imPosts === 2 && $imMethods === ['POST','GET','GET','POST'], 'Reenvio explícito consulta a mesma DPS antes do novo POST');
+assertion($imModel->reservations === 1, 'Correção não reserva outra numeração');
+expectFailure(fn() => $imService->saveDraft(1, ['send_provider_im' => '1'], $imModel->doc['draft_hash'], false), 'Nota autorizada não aceita alteração de IM');
+foreach (['uncertain','processing'] as $imStatus) {
+    $pendingIm = new ServiceMemoryModel($imDraft, $pfx, 'only-in-memory'); $pendingIm->doc['status'] = $imStatus;
+    expectFailure(fn() => (new Service($pendingIm))->saveDraft(1, ['send_provider_im'=>'0'], $pendingIm->doc['draft_hash'], false), 'Transmissão ' . $imStatus . ' não permite alterar XML');
+}
+$imConfig = Config::sanitize(['provider'=>['municipal_registration'=>'1915000161','send_municipal_registration'=>'0']]);
+assertion($imConfig['provider']['municipal_registration'] === '1915000161' && $imConfig['provider']['send_municipal_registration'] === '0', 'Configuração preserva IM e padrão para novos rascunhos');
+expectFailure(fn() => Config::sanitize(['provider'=>['send_municipal_registration'=>'no']]), 'Configuração não aceita opção inválida');
+echo "IM/E0120: testes concluídos.\n";
+
+// Export must contain the actual submitted bytes, not a rebuild of the editable draft.
+$exportModel = new ServiceMemoryModel($draft, $pfx, 'only-in-memory');
+$exportService = new Service($exportModel, static function () { throw new RuntimeException('Export cannot contact API'); });
+expectFailure(fn() => $exportService->submittedDps(1), 'DPS nunca enviada não pode ser exportada como transmitida');
+$exportModel->reserve($exportModel->doc, $draft, $exportModel->config);
+$exportDraft = Nfse_nacional_model::decode($exportModel->doc['draft_json']);
+$exportXml = XmlSigner::sign((new DpsBuilder())->build($exportDraft, '1', '1'), Certificate::fromPkcs12($pfx, 'only-in-memory'));
+$exportModel->doc['request_enc'] = $exportModel->crypto()->encrypt($exportXml);
+$exportModel->doc['attempts'] = 1;
+$exportModel->doc['status'] = 'rejected';
+$exportChanged = $exportDraft; $exportChanged['provider']['simple_status'] = '1';
+$exportModel->doc['draft_json'] = Nfse_nacional_model::json($exportChanged);
+$exportBefore = $exportModel->doc;
+assertion($exportService->submittedDps(1) === $exportXml && $exportModel->doc === $exportBefore, 'Exportação retorna bytes assinados originais sem reconstruir, consultar ou alterar dados');
+$exportModel->doc['dps_id'] .= '9';
+expectFailure(fn() => $exportService->submittedDps(1), 'Exportação rejeita identificação de DPS divergente');
+$exportModel->doc = $exportBefore; $exportModel->doc['environment'] = $exportBefore['environment'] === '1' ? '2' : '1';
+expectFailure(fn() => $exportService->submittedDps(1), 'Exportação rejeita ambiente divergente');
+$exportModel->doc = $exportBefore;
+$exportModel->doc['request_enc'] = $exportModel->crypto()->encrypt(str_replace('<vServ>100.00</vServ>', '<vServ>101.00</vServ>', $exportXml));
+expectFailure(fn() => $exportService->submittedDps(1), 'Exportação rejeita assinatura adulterada');
+
+// Only the IM tag may disappear when explicitly changing its transmission flag.
+function fiscalImContents(string $bytes): string {
+    $dom = XmlSigner::loadSafe($bytes);
+    $xp = new DOMXPath($dom); $xp->registerNamespace('n', XmlSigner::NFSE_NS);
+    foreach ($xp->query('/n:DPS/n:infDPS/n:prest/n:IM') as $im) { $im->parentNode->removeChild($im); }
+    return $xp->query('/n:DPS/n:infDPS')->item(0)->C14N();
+}
+assertion(fiscalImContents($imPayloads[0]) === fiscalImContents($imPayloads[1]), 'Correção remove somente prest/IM: todos os demais elementos, atributos, valores e identidade da DPS ficam idênticos');

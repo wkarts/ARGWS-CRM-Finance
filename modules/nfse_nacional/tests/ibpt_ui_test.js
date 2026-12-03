@@ -1,5 +1,6 @@
 /* Actual Perfex module views and JavaScript; HTTP is mocked at the module boundary. */
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');

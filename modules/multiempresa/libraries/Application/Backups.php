@@ -14,6 +14,7 @@ final class Backups
     }
     public function create(string $company): string
     {
+        ExternalRestoreTarget::assertIdle($this->app, $company);
         $c = $this->app->catalog->company($company);
         $gate = $this->app->db->one('SELECT state FROM pme_gate WHERE id=1');
         if ($c['status'] === 'active' && $gate['state'] === 'active') {
@@ -102,7 +103,7 @@ final class Backups
                     }
                 }
             }
-            $zip->addFromString('manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+            $zip->addFromString('manifest.json', json_encode($manifest + ['encryption_key'=>$s['encryption_key'] ?? null], JSON_THROW_ON_ERROR));
             if (!$zip->close()) {
                 throw new Failure('backup_zip', 'Falha ao finalizar snapshot.');
             }
@@ -185,13 +186,13 @@ final class Backups
     }
 
     /** Restore only to EMPTY tables and a NEW file directory. Production is never overwritten. */
-    public function restoreEmpty(string $backup, array $target, string $prefix, string $files, ?string $expectedCompany = null): array
+    public function restoreEmpty(string $backup, array $target, string $prefix, string $files, ?string $expectedCompany = null, ?\Closure $prepareStage = null, ?\Closure $progress = null): array
     {
         $mode=$expectedCompany!==null?$this->app->catalog->company($expectedCompany)['mode']:($prefix===''?'database':'prefix');
         Id::prefix($prefix, $mode);
         $driver = $this->app->storage($mode);
         $pdo = $driver->connect($target);
-        if ($driver->tables($pdo, $prefix) || file_exists($files)) {
+        if (($prepareStage === null && $driver->tables($pdo, $prefix)) || file_exists($files)) {
             throw new Failure('restore_not_empty', 'O banco/prefixo e o diretório de destino devem estar vazios.');
         }
         $tmp = $this->app->state('tmp/restore-'.Id::new().'.zip');
@@ -220,37 +221,26 @@ final class Backups
                     throw new Failure('restore_path', 'Caminho inseguro no snapshot.');
                 }
             }
+            $tables = array_map(static function (string $table) use ($m): string {
+                if (!str_starts_with($table, $m['prefix'])) {
+                    throw new Failure('restore_manifest', 'O manifesto contém tabelas fora do prefixo original.');
+                }
+                return Id::identifier(substr($table, strlen($m['prefix'])));
+            }, array_keys($m['tables']));
+            if ($prepareStage !== null) {
+                $prefix = $prepareStage($pdo, $tables);
+                if ($driver->tables($pdo, $prefix)) {
+                    throw new Failure('restore_not_empty', 'As tabelas temporárias da restauração precisam estar vazias.');
+                }
+            }
             $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
             try {
-                SqlScript::importStream($pdo, $sql, $m['prefix'], $prefix, array_keys($m['tables']));
+                SqlScript::importStream($pdo, $sql, $m['prefix'], $prefix, $tables, $prepareStage !== null, $progress);
             } finally {
                 fclose($sql);
                 $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
             }
-            $keys = $pdo->query("SELECT TABLE_NAME,CONSTRAINT_NAME,COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME,REFERENCED_TABLE_SCHEMA FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY ORDINAL_POSITION")->fetchAll();
-            $groups = [];
-            foreach ($keys as $key) {
-                if (str_starts_with($key['TABLE_NAME'], $prefix)) {
-                    $groups[$key['TABLE_NAME'].':'.$key['CONSTRAINT_NAME']][] = $key;
-                }
-            }
-            $database = $pdo->query('SELECT DATABASE()')->fetchColumn();
-            foreach ($groups as $columns) {
-                $key = $columns[0];
-                if ($key['REFERENCED_TABLE_SCHEMA'] !== $database || !str_starts_with($key['REFERENCED_TABLE_NAME'], $prefix)) {
-                    throw new Failure('restore_foreign_scope', 'Chave estrangeira aponta para fora da empresa.');
-                }
-                $joins = [];
-                $nonnull = [];
-                foreach ($columns as $column) {
-                    $joins[] = 'c.`'.$column['COLUMN_NAME'].'`=p.`'.$column['REFERENCED_COLUMN_NAME'].'`';
-                    $nonnull[] = 'c.`'.$column['COLUMN_NAME'].'` IS NOT NULL';
-                }
-                $check = 'SELECT COUNT(*) FROM `'.$key['TABLE_NAME'].'` c LEFT JOIN `'.$key['REFERENCED_TABLE_NAME'].'` p ON '.implode(' AND ', $joins).' WHERE '.implode(' AND ', $nonnull).' AND p.`'.$key['REFERENCED_COLUMN_NAME'].'` IS NULL';
-                if ((int)$pdo->query($check)->fetchColumn() !== 0) {
-                    throw new Failure('restore_foreign_key', 'Integridade referencial não confirmada na restauração.');
-                }
-            }
+            SqlScript::verifyForeignKeys($pdo, $prefix);
             foreach ($m['tables'] as $table => $count) {
                 $dest = $prefix.substr($table, strlen($m['prefix']));
                 if ((int)$pdo->query('SELECT COUNT(*) FROM `'.$dest.'`')->fetchColumn() !== (int)$count) {

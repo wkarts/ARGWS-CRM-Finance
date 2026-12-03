@@ -1,6 +1,6 @@
 # DNS e HTTPS no módulo
 
-Os parâmetros ficam em **Multiempresa → Configurações globais → Endereços personalizados**. Não é necessário criar arquivo INI/PHP ou variável de ambiente. A atualização mantém o token cifrado e as preferências existentes. Deixar o campo de token vazio conserva a credencial salva.
+Os parâmetros ficam em **Multiempresa → Configurações globais → Endereços personalizados**. Não é necessário criar arquivo INI/PHP ou variável de ambiente. A atualização mantém o token cifrado e as preferências existentes. Para usar um único wildcard com HTTPS e renovação automática, siga [Wildcard por empresa no CloudPanel ou Nginx](WILDCARD-HTTPS.md). Deixar o campo de token vazio conserva a credencial salva.
 
 ## Correspondência dos parâmetros
 
@@ -26,7 +26,7 @@ Esses nomes identificam a correspondência solicitada; o módulo não os lê do 
 1. Preencha os parâmetros e utilize **Testar conexão Cloudflare**. O teste usa os campos atuais, preservando o token salvo quando seu campo estiver vazio. Não salva alterações, não cria registros e não afirma ter comprovado a permissão de escrita. Salve as configurações após o teste para que o provisionamento use os novos valores.
 2. O provisionamento usa os parâmetros salvos. Uma organização já existente tem a ação **Aplicar DNS**, com revisão dos endereços afetados.
 3. O módulo registra o ID e a propriedade dos recursos. Repetir uma aplicação com os mesmos valores reutiliza o registro, sem duplicação. Recursos de terceiros são preservados.
-4. Um endereço gerenciado só passa a ser utilizado após HTTPS alcançar o ponto de verificação desta instalação. Enquanto DNS, certificado ou origem estiverem pendentes, a empresa permanece acessível pelo identificador curto.
+4. Um endereço novo, inclusive com DNS administrado fora do módulo, só é utilizado após HTTPS alcançar o ponto de verificação desta instalação. Enquanto DNS, certificado ou origem estiverem pendentes, a empresa permanece acessível pelo identificador curto.
 5. O cron nativo acompanha certificados e endereços pendentes em lotes limitados. Um hostname indisponível não impede a verificação dos demais.
 
 Com wildcard, `*.crm.exemplo.com` atende os nomes cadastrados sob esse domínio base. O módulo continua recusando hosts desconhecidos. O wildcard pertence à instalação e é compartilhado: excluir uma organização não remove esse recurso. A remoção integral do módulo apresenta o wildcard no inventário antes de permitir sua exclusão. Alterar seu destino pode afetar todas as organizações que o utilizam.

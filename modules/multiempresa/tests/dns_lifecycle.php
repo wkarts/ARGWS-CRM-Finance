@@ -53,7 +53,10 @@ $sslActive=true;dnscheck($tls->ensure($sslCfg,$org,null,'ssl.crm.example.com')['
 $tls->ensure(array_replace($sslCfg,['custom_hostname_ca'=>'lets_encrypt']),$org,null,'ssl.crm.example.com');dnscheck($calls[count($calls)-1][2]['ssl']['certificate_authority']==='lets_encrypt','explicit Lets Encrypt sent to provider without silently changing authority');
 $r=$ledger->find('tls:'.$cfg['zone_id'].':ssl.crm.example.com');$certs[$r['data']['hostname_id']]['hostname']='foreign.example.com';dnsdeny(fn()=>$tls->remove($cfg,$r),'hostname_owner');$certs[$r['data']['hostname_id']]['hostname']=$r['data']['host'];$tls->remove($cfg,$r);dnscheck(!$certs,'owned TLS hostname removed');$tls->remove($cfg,$r);dnscheck(!$certs,'already missing TLS hostname removal is idempotent');
 $decode=new ReflectionMethod(HttpClient::class,'decode');$e=dnsdeny(fn()=>$decode->invoke(null,403,'{"success":false,"errors":[{"code":10000,"message":"token private-dns-test"}]}'),'http_403');dnscheck($e->diagnostic['provider_codes']===[10000]&&!str_contains(json_encode($e->diagnostic),'private-dns-test'),'real HTTP decoder retains only numeric error codes');
-$readiness=new \Multiempresa\Integration\DomainReadiness($app,new HttpClient(fn()=>['proof'=>$app->vault->mac('domain-ready:valid.example.com')]));
+$readiness=new \Multiempresa\Integration\DomainReadiness($app,new HttpClient(function($method,$url) use ($app) {
+    parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $query);
+    return ['proof'=>$app->vault->mac('domain-ready:valid.example.com:'.$query['challenge'])];
+}));
 dnscheck($readiness->ready('valid.example.com'),'HTTPS proof accepts only the exact installation and hostname');dnscheck(!$readiness->ready('other.example.com'),'HTTPS proof rejects wrong hostname');
 $unreachable=new \Multiempresa\Integration\DomainReadiness($app,new HttpClient(static fn()=>throw new Failure('http_transport','TLS unavailable')));dnscheck(!$unreachable->ready('valid.example.com'),'TLS failure keeps current address usable');
 $sample=$app->catalog->bySlug('grupo','alfa');$sibling=$app->catalog->bySlug('grupo','beta');$scope=$sample['organization_id'];$oldConfig=$app->db->one('SELECT * FROM pme_organization_config WHERE organization_id=?',[$scope]);
@@ -61,8 +64,12 @@ $probeHosts=['blocked-probe.example.com','alpha-probe.example.com','beta-probe.e
 $app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,0)',[$probeHosts[0],$scope]);
 foreach([$sample,$sibling] as $i=>$company){$app->db->exec('INSERT INTO pme_hosts(host,company_id,verified) VALUES(?,?,0)',[$probeHosts[$i+1],$company['id']]);}
 $config=['host'=>$probeHosts[0],'applied_dns'=>$cfg,'pending_company_hosts'=>[$sample['id']=>$probeHosts[1],$sibling['id']=>$probeHosts[2]]];unset($config['applied_dns']['token']);
-$app->db->exec("INSERT INTO pme_organization_config(organization_id,data,status,updated_at) VALUES(?,?,'pending_domain',0) ON DUPLICATE KEY UPDATE data=VALUES(data),status=VALUES(status),updated_at=0",[$scope,json_encode($config)]);
-$attempts=[];$rotating=new \Multiempresa\Integration\DomainReadiness($app,new HttpClient(function($method,$url)use($app,&$attempts,$probeHosts){$host=parse_url($url,PHP_URL_HOST);$attempts[]=$host;return ['proof'=>$host===$probeHosts[0]?'wrong':$app->vault->mac('domain-ready:'.$host)];}));
+if ($oldConfig) {
+    $app->db->exec("UPDATE pme_organization_config SET data=?,status='pending_domain',updated_at=0 WHERE organization_id=?", [json_encode($config),$scope]);
+} else {
+    $app->db->exec("INSERT INTO pme_organization_config(organization_id,data,status,updated_at) VALUES(?,?,'pending_domain',0)", [$scope,json_encode($config)]);
+}
+$attempts=[];$rotating=new \Multiempresa\Integration\DomainReadiness($app,new HttpClient(function($method,$url)use($app,&$attempts,$probeHosts){$host=parse_url($url,PHP_URL_HOST);$attempts[]=$host;parse_str(parse_url($url,PHP_URL_QUERY)??'', $query);return ['proof'=>$host===$probeHosts[0]?'wrong':$app->vault->mac('domain-ready:'.$host.':'.$query['challenge'])];}));
 for($i=0;$i<3;$i++){$rotating->refreshPending(1);}
 dnscheck($attempts===$probeHosts,'bounded HTTPS polling advances past an unavailable first host');
 dnscheck((int)$app->db->one('SELECT verified FROM pme_hosts WHERE host=?',[$probeHosts[2]])['verified']===1,'later company becomes ready independently of the failed organization hostname');

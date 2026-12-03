@@ -101,6 +101,7 @@ function &get_instance() { return $GLOBALS['uploadFixtureCi']; }
 function db_prefix(): string { return $GLOBALS['fixtureCompany'] === 'company-a' ? 'fixture_a_' : 'fixture_b_'; }
 function is_staff_logged_in(): bool { return empty($_SERVER['HTTP_X_FIXTURE_NO_PERMISSION']); }
 function is_admin(): bool { return true; }
+function get_staff_user_id(): int { return 7; }
 function get_option(string $name): string
 {
     return $name === 'company_vat' && !empty($_SERVER['HTTP_X_FIXTURE_FOREIGN_COMPANY']) ? '11444777000161' : '';

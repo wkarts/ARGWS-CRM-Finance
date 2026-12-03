@@ -135,7 +135,11 @@ final class SchemaTemplate
         foreach($resource['data']['constraints'] as $constraint){
             if(!$constraint['target']||!in_array($prefix.$constraint['target'],$tables,true)){$out[]=['table'=>$constraint['table'],'target'=>$constraint['target'],'status'=>'not_selected'];continue;}
             $name=$prefix.'fk_'.substr(hash('sha256',$constraint['table'].':'.$constraint['constraint']),0,24);$q=$pdo->prepare('SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND CONSTRAINT_NAME=?');$q->execute([$prefix.$constraint['table'],$name]);
-            if(!$q->fetchColumn()){$definition=SqlScript::rewrite($constraint['definition'],$constraint['source_prefix'],$prefix,[$constraint['target']]);$definition=preg_replace('/^CONSTRAINT `[^`]+`/','CONSTRAINT `'.$name.'`',$definition);$definition=preg_replace('/REFERENCES `[^`]+`\.`('.preg_quote($prefix,'/').'[A-Za-z0-9_]+)`/','REFERENCES `$1`',$definition);
+            if (!$q->fetchColumn()) {
+                $reference = preg_quote($constraint['source_prefix'].$constraint['target'], '/');
+                $definition = preg_replace('/REFERENCES `[^`]+`\.`('.$reference.')`/i', 'REFERENCES `$1`', $constraint['definition']);
+                $definition = SqlScript::rewrite($definition, $constraint['source_prefix'], $prefix, [$constraint['target']]);
+                $definition = preg_replace('/^CONSTRAINT `[^`]+`/', 'CONSTRAINT `'.$name.'`', $definition);
                 if(!preg_match('/REFERENCES `'.preg_quote($prefix.$constraint['target'],'/').'`/',$definition)){throw new Failure('schema_dependency_scope','Vínculo de tabela não pertence à empresa.');}$pdo->exec('ALTER TABLE `'.$prefix.Id::identifier($constraint['table']).'` ADD '.$definition);
             }
             $out[]=['table'=>$constraint['table'],'target'=>$constraint['target'],'status'=>'applied'];

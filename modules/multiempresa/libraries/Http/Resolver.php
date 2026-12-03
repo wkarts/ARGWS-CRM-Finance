@@ -16,11 +16,11 @@ final class Resolver
     public function resolve(string $host, string $uri, ?array $principal = null): ?Context
     {
         $base = parse_url($this->app->config['base_url']);
-        $central = strtolower($base['host'].(isset($base['port']) ? ':'.$base['port'] : ''));
+        $central = \Multiempresa\Integration\DomainReadiness::normalizeHost($base['host'].(isset($base['port']) ? ':'.$base['port'] : ''));
         if (!preg_match('/\A[a-zA-Z0-9.-]+(?::[0-9]{1,5})?\z/', $host)) {
             throw new Failure('host', 'Host inválido.', 400);
         }
-        $host = strtolower($host);
+        $host = \Multiempresa\Integration\DomainReadiness::normalizeHost($host);
         $path = parse_url($uri, PHP_URL_PATH);
         if (!is_string($path) || str_contains($path, '\\') || preg_match('/%(?:2f|5c|00|25|2e)/i', $path) || preg_match('~(?:^|/)\.{1,2}(?:/|$)~', $path)) {
             throw new Failure('uri', 'URL inválida.', 400);

@@ -16,7 +16,7 @@ elseif ($collection === 'pending') { unset($statusOptions['authorized'], $status
 $canTransmit = nfse_nacional_can('transmit');
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root"<?php echo $nfseCsrfAttributes(); ?>>
+<div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>>
 <div class="row"><div class="col-md-12">
     <?php if (nfse_nacional_can('logs')): ?><a class="btn btn-default pull-right" href="<?php echo $e(admin_url('nfse_nacional/logs')); ?>">Ver logs</a><?php endif; ?>
     <h4 class="no-mtop">Documentos</h4>
@@ -35,7 +35,7 @@ init_head();
     </div>
     <?php endif; ?>
     <div class="nfse-feedback" role="status" aria-live="polite" hidden></div>
-    <div class="row">
+    <div class="row nfse-document-summary">
         <?php foreach ([
             ['Rascunhos', (int) ($stats['draft'] ?? 0) + (int) ($stats['ready'] ?? 0)],
             ['Notas emitidas', (int) ($stats['authorized'] ?? 0) + (int) ($stats['cancelled'] ?? 0)],
@@ -46,26 +46,24 @@ init_head();
         <?php endforeach; ?>
     </div>
     <div class="panel_s"><div class="panel-body">
-        <ul class="nav nav-tabs mbot20">
+        <ul class="nav nav-tabs mbot10">
             <?php foreach (['all' => 'Todas', 'authorized' => 'Notas emitidas', 'pending' => 'Rascunhos e pendências'] as $key => $label): ?>
             <li<?php echo $collection === $key ? ' class="active"' : ''; ?>><a href="<?php echo $e($collectionUrl($key)); ?>"<?php echo $collection === $key ? ' aria-current="page"' : ''; ?>><?php echo $e($label); ?></a></li>
             <?php endforeach; ?>
         </ul>
-        <form action="<?php echo $e(admin_url('nfse_nacional')); ?>" method="get">
-            <input type="hidden" name="collection" value="<?php echo $e($collection); ?>">
-            <div class="row">
-                <div class="col-md-6"><?php $nfseInput('search', 'Nome do cliente', $filters['search'] ?? '', ['maxlength' => 100]); ?></div>
-                <div class="col-sm-6 col-md-3"><?php $nfseSelect('status', 'Situação', array_key_exists($filters['status'] ?? '', $statusOptions) ? ($filters['status'] ?? '') : '', $statusOptions); ?></div>
-                <div class="col-sm-6 col-md-3"><?php $nfseSelect('environment', 'Ambiente', $filters['environment'] ?? '', ['' => 'Todos', '2' => 'Testes', '1' => 'Produção']); ?></div>
-            </div>
-            <div class="text-right"><button type="submit" class="btn btn-default"><i class="fa fa-search" aria-hidden="true"></i> Filtrar</button> <a href="<?php echo $e(admin_url('nfse_nacional') . '?collection=' . $collection); ?>" class="btn btn-link">Limpar</a></div>
-        </form>
-        <hr>
-        <p class="text-muted"><?php echo count($documents); ?> <?php echo count($documents) === 1 ? 'registro exibido' : 'registros exibidos'; ?> · até 200 por consulta</p>
+        <?php
+        $documentFilterAction = admin_url('nfse_nacional');
+        $documentFilterReset = $documentFilterAction . '?collection=' . $collection;
+        $documentFilterLabel = 'Filtros dos documentos do CRM';
+        $documentSearchLabel = 'Pesquisar por tomador, cliente, número da NFS-e ou ID da fatura';
+        $documentNationalFilters = false; $documentStatusOptions = $statusOptions;
+        require __DIR__ . '/_document_filters.php';
+        ?>
+        <p class="text-muted small nfse-document-count"><?php echo count($documents); ?> <?php echo count($documents) === 1 ? 'registro exibido' : 'registros exibidos'; ?> · até 200 por consulta</p>
         <?php if (!$documents): ?>
         <div class="text-center mtop20 mbot20"><h4>Nenhum documento neste filtro</h4><p class="text-muted">Abra uma fatura para emitir a NFS-e ou preparar um rascunho.</p><p class="text-muted">Os dados do tomador ficam na guia NFS-e do cliente.</p><a class="btn btn-default" href="<?php echo $e(admin_url('invoices')); ?>">Abrir faturas</a></div>
         <?php else: ?>
-        <div class="table-responsive"><table class="table table-hover nfse-table nfse-management-table"><thead><tr><th>Documento</th><th>Cliente / fatura</th><th>Situação</th><th class="text-right">Serviços</th><th class="text-right">Ações</th></tr></thead><tbody>
+        <div class="table-responsive"><table class="table table-hover nfse-table nfse-management-table"><thead><tr><th>Documento</th><th>Tomador / cliente / fatura</th><th>Situação</th><th class="text-right">Serviços</th><th class="text-right">Ações</th></tr></thead><tbody>
         <?php foreach ($documents as $item):
             $item = $nfseArray($item);
             $status = (string) ($item['status'] ?? 'draft');
@@ -74,27 +72,32 @@ init_head();
             $issued = $authorized || $status === 'cancelled';
             $orphan = !empty($item['orphan_document']);
             $documentUrl = admin_url('nfse_nacional/document/' . $id);
+            $recipientName = trim((string) ($item['recipient_name'] ?? ''));
             $hasClient = isset($item['client_name']) && $item['client_name'] !== '';
             ?>
         <tr>
-            <td><a href="<?php echo $e($documentUrl); ?>"><strong><?php echo $issued ? 'NFS-e ' . $e($item['nfse_number'] ?? '') : 'Rascunho #' . $id; ?></strong></a><div class="small nfse-subline"><span class="label <?php echo (string) ($item['environment'] ?? '2') === '1' ? 'label-success nfse-production' : 'label-default nfse-test'; ?> nfse-environment"><?php echo (string) ($item['environment'] ?? '2') === '1' ? 'Produção' : 'Testes'; ?></span></div></td>
-            <td><?php if ($hasClient): ?><a href="<?php echo $e(admin_url('clients/client/' . (int) $item['client_id'] . '?group=nfse_nacional')); ?>"><?php echo $e($item['client_name']); ?></a><?php else: ?><span class="text-muted">Cadastro de origem indisponível</span><?php endif; ?><div class="small nfse-subline text-muted">Fatura #<?php echo $e($item['invoice_id'] ?? ''); ?> · <?php echo $e($nfseDate($item['created_at'] ?? '', true)); ?></div></td>
+            <td><a href="<?php echo $e($documentUrl); ?>"><strong><?php echo $issued ? 'NFS-e ' . $e($item['nfse_number'] ?? '') : 'Rascunho #' . $id; ?></strong></a><?php if ($nfseEnvironmentText($item['environment'] ?? '2') !== ''): ?><div class="small nfse-subline"><?php echo $nfseEnvironmentBadge($item['environment'] ?? '2'); ?></div><?php endif; ?><div class="small text-muted"><?php echo $e($nfseDate($item['created_at'] ?? '', true)); ?></div></td>
+            <td class="nfse-document-parties">
+                <div data-nfse-document-recipient><strong><?php echo $e($recipientName !== '' ? $recipientName : 'Tomador não registrado'); ?></strong></div>
+                <div class="small text-muted">Cliente: <?php if ($hasClient): ?><a href="<?php echo $e(admin_url('clients/client/' . (int) $item['client_id'] . '?group=nfse_nacional')); ?>"><?php echo $e($item['client_name']); ?></a><?php else: ?>Cadastro de origem indisponível<?php endif; ?></div>
+                <div class="small text-muted"><?php if (!$orphan): ?><a href="<?php echo $e(admin_url('invoices/list_invoices/' . (int) $item['invoice_id'])); ?>">Fatura #<?php echo $e($item['invoice_id'] ?? ''); ?></a><?php else: ?>Fatura #<?php echo $e($item['invoice_id'] ?? ''); ?><?php endif; ?></div>
+            </td>
             <td><span class="label <?php echo $e($nfseStatusClass($status)); ?> nfse-status nfse-status-<?php echo $e($status); ?>"><?php echo $e(nfse_nacional_status_label($status)); ?></span>
                 <?php if (!empty($item['last_error'])): ?><div class="small nfse-subline nfse-error-summary text-danger" title="<?php echo $e($item['last_error']); ?>"><?php echo $e($item['last_error']); ?></div><?php endif; ?>
                 <?php if ($authorized && ($item['email_status'] ?? '') === 'sent'): ?><div class="small nfse-subline text-muted">E-mail enviado</div><?php elseif ($authorized && in_array($item['email_status'] ?? '', ['sending', 'uncertain'], true)): ?><div class="small nfse-subline text-warning">Envio de e-mail em verificação</div><?php endif; ?>
             </td>
             <td class="text-right nfse-amount"><?php echo $e($nfseMoney($item['service_amount'] ?? '0.00')); ?></td>
-            <td class="text-right"><div class="nfse-actions">
-                <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/preview/' . $id)); ?>" target="_blank" rel="noopener noreferrer" data-nfse-preview><i class="fa fa-eye" aria-hidden="true"></i> Pré-visualizar DANFSe</a>
+            <td class="text-right"><div class="nfse-actions nfse-document-actions">
+                <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/preview/' . $id)); ?>" target="_blank" rel="noopener noreferrer" data-nfse-preview title="Pré-visualizar DANFSe" aria-label="Pré-visualizar DANFSe"><i class="fa fa-eye" aria-hidden="true"></i></a>
                 <?php if ($issued): ?>
-                    <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/download/' . $id . '/pdf')); ?>" title="Baixar DANFSe" aria-label="Baixar DANFSe"><i class="fa fa-download" aria-hidden="true"></i></a> <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/download/' . $id . '/xml')); ?>">XML</a> <a href="<?php echo $e($documentUrl); ?>" class="btn btn-link btn-sm">Detalhes</a>
+                    <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/download/' . $id . '/pdf')); ?>" title="Baixar DANFSe" aria-label="Baixar DANFSe"><i class="fa fa-download" aria-hidden="true"></i></a> <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/download/' . $id . '/xml')); ?>" title="Baixar XML" aria-label="Baixar XML"><i class="fa fa-file-code" aria-hidden="true"></i></a> <a href="<?php echo $e($documentUrl); ?>" class="btn btn-default btn-sm" title="Detalhes" aria-label="Detalhes"><i class="fa fa-info-circle" aria-hidden="true"></i></a>
                 <?php elseif ($orphan): ?>
-                    <a class="btn btn-default btn-sm" href="<?php echo $e($documentUrl); ?>">Abrir arquivo</a>
+                    <a class="btn btn-default btn-sm" href="<?php echo $e($documentUrl); ?>" title="Abrir arquivo" aria-label="Abrir arquivo"><i class="fa fa-folder-open" aria-hidden="true"></i></a>
                 <?php elseif (in_array($status, ['processing', 'uncertain'], true)): ?>
-                    <button type="button" class="btn btn-default btn-sm nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/reconcile/' . $id)); ?>" data-reload="1"><i class="fa fa-refresh" aria-hidden="true"></i> Consultar</button><a href="<?php echo $e($documentUrl); ?>" class="btn btn-link btn-sm">Detalhes</a>
+                    <button type="button" class="btn btn-default btn-sm nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/reconcile/' . $id)); ?>" data-reload="1" title="Consultar transmissão" aria-label="Consultar transmissão"><i class="fa fa-refresh" aria-hidden="true"></i></button><a href="<?php echo $e($documentUrl); ?>" class="btn btn-default btn-sm" title="Detalhes" aria-label="Detalhes"><i class="fa fa-info-circle" aria-hidden="true"></i></a>
                 <?php else: ?>
-                    <a class="btn btn-default btn-sm" href="<?php echo $e($documentUrl); ?>"><?php echo $status === 'rejected' ? 'Revisar retorno' : 'Continuar rascunho'; ?></a>
-                    <?php if ($status === 'ready' && $canTransmit && $hasClient && !$orphan): ?><button type="button" class="btn btn-primary btn-sm nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/transmit/' . $id)); ?>" data-nfse-emission="1" data-reload="1"><i class="fa fa-paper-plane" aria-hidden="true"></i> Emitir NFS-e</button><?php endif; ?>
+                    <a class="btn btn-default btn-sm" href="<?php echo $e($documentUrl); ?>" title="<?php echo $status === 'rejected' ? 'Revisar retorno' : 'Continuar rascunho'; ?>" aria-label="<?php echo $status === 'rejected' ? 'Revisar retorno' : 'Continuar rascunho'; ?>"><i class="fa fa-pen-to-square" aria-hidden="true"></i></a>
+                    <?php if ($status === 'ready' && $canTransmit && $hasClient && !$orphan): ?><button type="button" class="btn btn-primary btn-sm nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/transmit/' . $id)); ?>" data-nfse-emission="1" data-reload="1" title="Emitir NFS-e" aria-label="Emitir NFS-e"><i class="fa fa-paper-plane" aria-hidden="true"></i></button><?php endif; ?>
                 <?php endif; ?>
             </div></td>
         </tr>

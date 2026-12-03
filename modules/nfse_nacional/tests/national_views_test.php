@@ -140,5 +140,27 @@ try {
     $xp = nationalViewDom(nationalViewRender('manage', $manage));
     nationalViewCheck(nationalViewQuery($xp, '//nav[@aria-label="Documentos da NFS-e"]//a')->length === 1, 'sem national_view não exibe guias nacionais');
     nationalViewCheck(nationalViewRender('national', $base) === '', 'view nacional não renderiza dados sem permissão');
+    $GLOBALS['viewPermissions'] = ['view', 'national_view', 'transmit', 'report_crm', 'report_issued', 'report_received', 'report_package', 'report_export'];
+    $manage = ['documents' => [['id'=>6, 'invoice_id'=>143, 'client_id'=>36, 'client_name'=>'Cliente da cobrança', 'recipient_name'=>'Tomador salvo na nota', 'environment'=>'1', 'status'=>'draft', 'service_amount'=>'238.00']], 'filters'=>[], 'stats'=>['draft'=>1]];
+    $html = nationalViewRender('manage', $manage); $xp = nationalViewDom($html);
+    $parties = nationalViewQuery($xp, '//td[contains(@class,"nfse-document-parties")]')->item(0)->textContent;
+    nationalViewCheck(strpos($parties, 'Tomador salvo na nota') < strpos($parties, 'Cliente da cobrança') && strpos($parties, 'Cliente da cobrança') < strpos($parties, 'Fatura #143'), 'ordem é tomador salvo, cliente e fatura, sem substituir pelo cliente');
+    nationalViewCheck(nationalViewQuery($xp, '//input[@type="search" and @name="search"]')->length === 1 && nationalViewQuery($xp, '//button[@data-toggle="collapse" and @aria-controls="nfse-document-filter-fields"]')->length === 1, 'busca e botão Filtros usam componentes nativos');
+    nationalViewCheck(nationalViewQuery($xp, '//div[@id="nfse-document-filter-fields" and @class="collapse"]')->length === 1, 'sem filtros aplicados, campos avançados recolhidos');
+    nationalViewCheck(nationalViewQuery($xp, '//div[contains(@class,"nfse-document-actions")]//a[@title and @aria-label]')->length === 2, 'ações de rascunho têm ícone, dica e nome acessível');
+    nationalViewCheck(!str_contains($html, '/transmit/6') && !str_contains($html, '/reconcile/6'), 'rascunho não aciona transmissão nem consulta por navegação');
+    $manage['documents'][0]['recipient_name'] = $attack;
+    $html = nationalViewRender('manage', $manage);
+    nationalViewCheck(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;'), 'nome do tomador é escapado');
+    unset($manage['documents'][0]['recipient_name']);
+    nationalViewCheck(str_contains(nationalViewRender('manage', $manage), 'Tomador não registrado'), 'ausência do tomador é explícita e não usa cliente como substituto');
+    $manage['filters'] = ['status'=>'draft','search'=>'Tomador'];
+    $xp = nationalViewDom(nationalViewRender('manage', $manage));
+    nationalViewCheck(nationalViewQuery($xp, '//div[@id="nfse-document-filter-fields" and contains(@class,"in")]')->length === 1 && nationalViewQuery($xp, '//input[@name="search" and @value="Tomador"]')->length === 1, 'filtros aplicados continuam visíveis e preservados');
+    $data=$base; $data['direction']='received';
+    $xp=nationalViewDom(nationalViewRender('national',$data));
+    $parties=nationalViewQuery($xp,'//td[contains(@class,"nfse-document-parties")]')->item(0)->textContent;
+    nationalViewCheck(strpos($parties,'Tomador de demonstração') < strpos($parties,'Prestador de demonstração'), 'recebidas exibe tomador antes do prestador sem criar vínculo de cliente/fatura');
+    nationalViewCheck(nationalViewQuery($xp, '//div[contains(@class,"nfse-document-actions")]//a[@title and @aria-label]')->length === 4, 'ações nacionais compactas têm dicas e nomes acessíveis');
     echo 'OK: ' . $checks . " verificações das views de documentos nacionais.\n";
 } finally { date_default_timezone_set($previousTimezone); }

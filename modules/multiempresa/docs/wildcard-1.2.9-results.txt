@@ -1,0 +1,121 @@
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS native payload A
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS native payload AAAA
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS native payload CNAME
+PASS DNS changing type updates the owned record instead of duplicating
+PASS DNS resource_owner
+PASS DNS cloudflare_endpoint
+PASS DNS normalized token sent only in Authorization
+PASS DNS http_403
+PASS DNS 403 preserves provider code without credentials
+PASS DNS failed initial GET leaves a removable reservation without provider access
+PASS DNS legacy failed GET reservation is released using logged proof
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS removal uses the resource zone after global zone change
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS wildcard shared across organizations creates only one record
+PASS DNS wildcard belongs to installation rather than deletable organization
+PASS DNS dry run makes no calls or resource reservations
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS active hostname with pending SSL is not ready
+PASS DNS default CA omitted and configured custom origin sent
+PASS DNS normalized token sent only in Authorization
+PASS DNS ready only after both hostname and certificate are active
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS explicit Lets Encrypt sent to provider without silently changing authority
+PASS DNS normalized token sent only in Authorization
+PASS DNS hostname_owner
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS owned TLS hostname removed
+PASS DNS normalized token sent only in Authorization
+PASS DNS already missing TLS hostname removal is idempotent
+PASS DNS http_403
+PASS DNS real HTTP decoder retains only numeric error codes
+PASS DNS HTTPS proof accepts only the exact installation and hostname
+PASS DNS HTTPS proof rejects wrong hostname
+PASS DNS TLS failure keeps current address usable
+PASS DNS bounded HTTPS polling advances past an unavailable first host
+PASS DNS later company becomes ready independently of the failed organization hostname
+PASS DNS new settings saved encrypted with no token exposed
+PASS DNS simulation also suspends automatic hostname promotion
+PASS DNS simulation does not change active routing
+PASS DNS dns_zone_name
+PASS DNS connection test uses unsaved form values after normalization
+PASS DNS empty preview token retains the encrypted saved credential
+PASS DNS connection preview does not persist changed credentials or addresses
+PASS DNS cloudflare_configuration
+PASS DNS http_403
+PASS DNS DNS refusal reports supported token verification: active
+PASS DNS diagnostic only performs authenticated reads at official endpoints
+PASS DNS diagnostic never returns the API token
+PASS DNS http_403
+PASS DNS DNS refusal reports supported token verification: expired
+PASS DNS diagnostic only performs authenticated reads at official endpoints
+PASS DNS diagnostic never returns the API token
+PASS DNS http_403
+PASS DNS DNS refusal reports supported token verification: unsupported
+PASS DNS diagnostic only performs authenticated reads at official endpoints
+PASS DNS diagnostic never returns the API token
+PASS DNS normalized token sent only in Authorization
+PASS DNS normalized token sent only in Authorization
+PASS DNS physical organization deletion after failed DNS is usable
+PASS DNS physical organization deletion after failed DNS is usable
+RESULT 73 DNS lifecycle assertions passed (mock provider; no external mutations)
+
+PASS CNAME chain yields IPv6 and IPv4 addresses for TLS fallback
+PASS DNS policy rejects private
+PASS DNS policy rejects mixed
+PASS DNS policy rejects cycle
+RESULT 4 DNS transport assertions passed
+
+PASS principal remains reachable with the standard explicit port
+PASS wildcard host unknown to the catalog cannot reach principal
+PASS unknown host cannot obtain origin proof
+PASS pending host signs a fresh host-specific challenge
+PASS malformed proof request is rejected
+PASS pending hostname cannot open tenant login
+PASS each verified hostname selects its own login and host-only SSO cookie
+PASS company hostname cannot select another company
+PASS short address remains usable for a pending company hostname
+RESULT 9 HTTP checks passed
+
+PASS existing wildcard uses no provider credentials or target
+PASS organization_scope
+PASS platform_admin
+PASS old company URL remains available while replacement is pending
+PASS unknown_host
+PASS unknown_host
+PASS wildcard requests resolve to the exact verified company and its connection
+PASS context_mismatch
+PASS valid HTTPS makes the new company host canonical
+PASS unknown_host
+PASS company can use its exact domain alongside wildcard companies
+PASS client route uses the company owning the exact hostname
+PASS organization_scope
+PASS dns_collision
+PASS duplicate hostname leaves the prior scope and route intact
+PASS dns_collision
+PASS stale proof cannot approve a new HTTPS check
+PASS proof from another host cannot approve the company address
+PASS matching existing wildcard is reused through read-only provider access
+PASS external wildcard is absent from deletion inventory
+PASS bulk application checks one wildcard for the organization and all of its companies
+PASS dns_owned_elsewhere
+PASS incompatible external wildcard is never changed
+PASS simulation leaves routes untouched with external DNS
+PASS unknown_host
+PASS reapplying legacy manual DNS checks previous assumed HTTPS approval
+PASS company removal clears scoped domain settings
+PASS unknown_host
+RESULT 28 wildcard routing assertions passed

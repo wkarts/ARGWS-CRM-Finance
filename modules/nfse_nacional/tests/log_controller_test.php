@@ -208,7 +208,7 @@ foreach (['../../events.jsonl.php', '/etc/passwd', ['id' => $eventA], str_repeat
 $invalidFilters = [
     ['date_from' => '2026-02-31'], ['date_to' => '../../events'], ['date_from' => '2026-11-11', 'date_to' => '2026-11-10'],
     ['level' => 'critical'], ['operation' => '../../settings'], ['environment' => '3'], ['http_status' => '604'], ['http_status' => ['404']],
-    ['correlation_id' => '../' . $correlationB], ['search' => str_repeat('x', 201)], ['operation' => ['api.municipality']],
+    ['correlation_id' => '../' . $correlationB], ['search' => str_repeat('x', 201)], ['operation' => ['api.municipality']], ['error_category' => 'UNKNOWN'],
 ];
 foreach (['logs', 'log_detail', 'logs_download', 'logs_diagnostic'] as $route) {
     foreach ($invalidFilters as $query) {
@@ -323,6 +323,22 @@ foreach (['SECRET_API_PASSWORD', 'person@example.invalid', 'SECRET_RAW_REQUEST',
     logControllerCheck(strpos(json_encode($failureRows), $secret) === false, 'Eventos HTTP e falha removem ' . $secret);
 }
 
+$stagedFailure = logController($storeA, 'POST');
+logControllerPrivate($stagedFailure, 'mutation', 'edit', static function () {
+    throw new ApiException('Envio rejeitado; consulta inconclusiva.', 404, true, [['code' => 'ORIGINAL_TEST', 'message' => 'Campo de teste rejeitado']], null, 'recovery_pending', [
+        'submission' => ['http_status' => 400, 'errors' => [['code' => 'ORIGINAL_TEST', 'message' => 'Campo de teste rejeitado']]],
+        'lookup' => ['http_status' => 404, 'errors' => [['code' => 'E2404', 'message' => 'DPS não localizada']]],
+    ]);
+}, 'document.retry', ['document_id' => 41]);
+$stagedPayload = logControllerJson($stagedFailure);
+$stagedRows = logControllerStages(logControllerRows($storeA, $stagedPayload['data']['correlation_id']));
+logControllerCheck($stagedFailure->output->status === 503 && !$stagedPayload['ok'] && $stagedPayload['data']['diagnostic']['category'] === 'recovery_pending'
+    && $stagedPayload['data']['diagnostic']['submission']['http_status'] === 400 && $stagedPayload['data']['diagnostic']['lookup']['http_status'] === 404,
+    'resposta distingue HTTP do CRM, envio e consulta sem simular autorização');
+logControllerCheck($stagedRows['finish']['context']['error_category'] === 'recovery_pending'
+    && $stagedRows['finish']['context']['submission']['errors'][0]['code'] === 'ORIGINAL_TEST'
+    && $stagedRows['finish']['context']['lookup']['errors'][0]['code'] === 'E2404', 'log cataloga e conserva as duas etapas');
+
 foreach ([
     'validation' => [new ValidationException(['Código municipal obrigatório.']), 422],
     'argument' => [new InvalidArgumentException('Dados de entrada inválidos.'), 422],
@@ -354,6 +370,14 @@ foreach ([['GET', true, true], ['POST', false, true], ['POST', true, false]] as 
     $logControllerState['permissions'] = ['view', 'logs', 'edit'];
     logControllerCheck($calls === 0 && $storeA->report()['total'] === $before && !isset(logControllerJson($controller)['data']['correlation_id']), 'Método, permissão ou CSRF recusados não executam callback nem inventam correlação gravada');
 }
+
+foreach ([['GET', ['view', 'transmit'], true], ['POST', ['view'], true], ['POST', ['view', 'transmit'], false]] as [$verb, $grants, $csrf]) {
+    $logControllerState['permissions'] = $grants;
+    $controller = logController($storeA, $verb); $controller->config->csrf = $csrf;
+    $controller->correct_numbering('41');
+    logControllerCheck(!logControllerJson($controller)['ok'] && $controller->output->status === ($verb === 'GET' ? 405 : ($csrf ? 403 : 503)), 'Correção de numeração exige POST, permissão transmit e proteção CSRF antes de acessar serviço fiscal');
+}
+$logControllerState['permissions'] = ['view', 'logs', 'edit'];
 
 foreach ([false, true] as $callbackFails) {
     $broken = logController(null, 'POST'); $calls = 0; $factoryCalls = 0;

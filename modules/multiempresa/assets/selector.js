@@ -14,6 +14,18 @@
    }
   }
   var card=document.getElementById('pme-company-selector');
+  document.addEventListener('pme:selector-changed',function(event){
+   var prototype=card.querySelector('[data-pme-company-template]');
+   if(!prototype||!Array.isArray(event.detail))return;
+   card.querySelectorAll('button[name="company_id"]:not([aria-current])').forEach(function(button){button.closest('li').remove();});
+   event.detail.forEach(function(company){
+    var row=prototype.content.cloneNode(true),button=row.querySelector('button');
+    button.value=company.id;button.querySelector('span').textContent=company.name;
+    var csrf=card.querySelector('form input[type="hidden"]');
+    if(csrf)row.querySelector('input').value=csrf.value;
+    prototype.before(row);
+   });
+  });
   card.addEventListener('submit',function(event){
    if(card.dataset.submitting==='1'){event.preventDefault();return;}
    card.dataset.submitting='1';card.setAttribute('aria-busy','true');

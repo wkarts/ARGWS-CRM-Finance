@@ -7,18 +7,22 @@ Module Name: NFS-e Nacional
 Description: Emissão de NFS-e no Emissor Nacional, com A1, rascunhos e tomadores vinculados aos clientes.
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro
-Version: 0.8.9
+Version: 1.2.2
 Requires at least: 3.2.0
 */
 
 define('NFSE_NACIONAL_MODULE_NAME', 'nfse_nacional');
-define('NFSE_NACIONAL_VERSION', '0.8.9');
+define('NFSE_NACIONAL_VERSION', '1.2.2');
 
 require_once __DIR__ . '/helpers/nfse_nacional_helper.php';
 require_once __DIR__ . '/helpers/nfse_nacional_integration_helper.php';
 require_once __DIR__ . '/helpers/nfse_nacional_invoice_recipient_helper.php';
 require_once __DIR__ . '/autoload.php';
 require_once __DIR__ . '/helpers/nfse_nacional_automation_helper.php';
+require_once __DIR__ . '/helpers/nfse_nacional_billing_helper.php';
+hooks()->add_filter('before_invoice_added','nfse_nacional_billing_before_added',-1000);
+hooks()->add_filter('before_update_invoice','nfse_nacional_billing_before_updated',-1000,2);
+hooks()->add_filter('before_invoice_updated','nfse_nacional_billing_before_updated',-1000,2);
 
 register_activation_hook(NFSE_NACIONAL_MODULE_NAME, 'nfse_nacional_activate');
 if (function_exists('register_uninstall_hook')) {
@@ -32,16 +36,20 @@ if (function_exists('register_language_files')) {
 }
 hooks()->add_action('after_cron_run', 'nfse_nacional_automation_cron');
 hooks()->add_action('after_cron_run', 'nfse_nacional_sync_cron');
+hooks()->add_action('after_cron_run', 'nfse_nacional_recovery_cron');
+hooks()->add_action('after_cron_run', 'nfse_nacional_monthly_cron');
 hooks()->add_filter('before_invoice_added', 'nfse_nacional_automation_before_added', 0);
 hooks()->add_action('after_invoice_added', 'nfse_nacional_automation_created', 20);
+hooks()->add_action('after_recurring_invoice_created', 'nfse_nacional_automation_recurring_created', 20);
 hooks()->add_action('after_payment_added', 'nfse_nacional_automation_payment', 20);
 hooks()->add_action('invoice_marked_as_cancelled', 'nfse_nacional_automation_cancel', 20);
 hooks()->add_action('before_invoice_deleted', 'nfse_nacional_automation_cancel', 20);
 hooks()->add_action('admin_init', 'nfse_nacional_admin_init');
 hooks()->add_action('app_admin_head', 'nfse_nacional_admin_head');
 hooks()->add_action('app_admin_footer', 'nfse_nacional_admin_footer');
-hooks()->add_action('after_invoice_preview_template_rendered', 'nfse_nacional_render_invoice_panel', 10, 1);
+// The financial preview belongs to Perfex. Fiscal controls open only on explicit actions.
 hooks()->add_action('after_invoice_view_as_client_link', 'nfse_nacional_render_invoice_shortcut', 10, 1);
+hooks()->add_filter('invoices_table_columns', 'nfse_nacional_invoice_table_columns');
 hooks()->add_filter('invoices_table_row_data', 'nfse_nacional_invoice_table_row', 10, 2);
 hooks()->add_action('before_invoice_deleted', 'nfse_nacional_guard_invoice_deletion', 1);
 hooks()->add_action('before_client_deleted', 'nfse_nacional_guard_client_deletion', 1);
@@ -63,6 +71,7 @@ function nfse_nacional_activate()
     }
     nfse_nacional_scope();
     require __DIR__ . '/install.php';
+    \NfseNacional\InvoiceBilling::install();
     \NfseNacional\Upgrade083::run(nfse_nacional_model());
 }
 

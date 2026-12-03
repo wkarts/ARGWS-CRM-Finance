@@ -11,6 +11,8 @@ final class Scheduler
         catch (Failure $e) { if ($e->reason==='operation_busy') { return; } throw $e; }
         $start=microtime(true);
         try {
+            (new RestoreJobs($this->app))->runQueued();
+            (new ModuleJobs($this->app))->runQueued();
             (new CoreMaintenance($this->app))->synchronize();
             // Failed automatic maintenance resumes without requiring an administrator to repair SQL.
             foreach($this->app->db->all("SELECT c.id FROM pme_companies c LEFT JOIN pme_settings s ON s.name=CONCAT('core:',c.id) JOIN pme_gate g ON g.id=1 JOIN pme_releases r ON r.id=g.release_id WHERE c.schema_version>0 AND (c.schema_version<>r.version OR s.name IS NOT NULL) AND c.status<>'removed' ORDER BY c.id") as $pending){
@@ -28,7 +30,6 @@ final class Scheduler
                 $this->app->db->exec("INSERT INTO pme_settings(name,value) VALUES('modules-scan:cursor',?) ON DUPLICATE KEY UPDATE value=VALUES(value)",[$company['id']]);
                 try{(new ModuleMaintenance($this->app))->ensure($company['id']);}catch(\Throwable $e){$this->app->audit->log('module.update_pending',null,$company['id'],['reason'=>$e instanceof Failure?$e->reason:'module_update_pending']);}
             }
-            (new \Multiempresa\Integration\CustomHostnames($this->app))->refreshPending(2);
             (new \Multiempresa\Integration\DomainReadiness($this->app))->refreshPending(2);
             (new ControlJobs($this->app))->runOne();
             $events=new Events($this->app);

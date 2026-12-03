@@ -68,6 +68,9 @@ $long=str_repeat('org_',12).'empresa_a';$bounded=\Multiempresa\Application\Datab
 test(strlen(str_replace('_','\\_',$bounded))<=64&&$bounded===\Multiempresa\Application\DatabaseProvisioning::generatedDatabaseName($long),'long automatic name has a stable persisted privilege scope');
 test($bounded!==\Multiempresa\Application\DatabaseProvisioning::generatedDatabaseName(substr($long,0,-1).'b'),'truncated names keep distinct company destinations');
 test(Id::prefix('', 'database')==='', 'exclusive database accepts an empty table prefix');
+test(Id::database('codisplan-lemos')==='codisplan-lemos', 'database name accepts a hyphen');
+fails(fn()=>Id::database('codisplan;port=3307'), 'invalid_database');
+fails(fn()=>Id::prefix('tbl-lemos'), 'invalid_identifier');
 fails(fn()=>Id::prefix('', 'prefix'), 'invalid_identifier');
 fails(fn()=>Id::identifier(''), 'invalid_identifier');
 fails(fn()=>Id::prefix('x` DROP TABLE clients'), 'invalid_identifier');
@@ -77,4 +80,7 @@ $mapped=SqlScript::rewrite($bare,'','r_', ['clients']);
 test(str_contains($mapped,'`r_clients` (`id`')&&str_contains($mapped,"'clients tblclients'")&&!str_contains($mapped,'`r_id`'), 'restoring unprefixed SQL maps only table names');
 test(str_contains(SqlScript::rewrite('ALTER TABLE `orders` ADD FOREIGN KEY (`client`) REFERENCES `clients` (`id`)','','r_', ['orders','clients']), 'REFERENCES `r_clients` (`id`)'), 'unprefixed foreign keys map referenced tables, not columns');
 fails(fn()=>SqlScript::rewrite($bare,'','r_'), 'sql_table_map');
+$literal = str_repeat("CLIENTE ' ' tblclients ", 20000);
+$statement = "INSERT INTO `tblclients` (`tbl_label`) VALUES('".str_replace("'","''",$literal)."')";
+test(SqlScript::rewrite($statement,'tbl','', ['clients'])===str_replace('INTO `tblclients`','INTO `clients`',$statement), 'large backup values and column names survive prefix normalization');
 echo "RESULT $n assertions passed\n";

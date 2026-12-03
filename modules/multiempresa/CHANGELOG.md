@@ -1,3 +1,105 @@
+# 1.4.2 — Backup opcional na primeira ativação
+
+- Inclui em **Configurações globais → Módulos** a opção **Criar backup antes da primeira ativação**, desmarcada por padrão.
+- Uma falha na primeira ativação manual mantém o módulo desativado e devolve a empresa à situação anterior. Se houver uma cópia criada para a ativação, ela é usada para recuperar os dados.
+- Migração 142 sem alteração de esquema.
+
+# 1.4.1 — Restauração e operações de módulos em segundo plano
+
+- A restauração SQL, ZIP e de backups do módulo registra progresso, atualiza o esquema e verifica o banco antes de concluir.
+- O assistente aceita a criação de empresa em banco exclusivo a partir de um SQL ou ZIP e mantém a empresa suspensa para conferência.
+- O catálogo de módulos disponibilizados é preservado durante a restauração. O painel permite disponibilizar e retirar disponibilidade em lote.
+- Ativação e desativação nas empresas registram o andamento enquanto o processamento ocorre em segundo plano.
+- O seletor lateral atualiza as empresas autorizadas após suspensão ou reativação.
+- Migração 141 sem alteração de esquema.
+
+# 1.4.0 — Atualização do assistente de implantação
+
+- A migração 140 invalida o OPcache dos arquivos PHP do módulo após a atualização. A próxima requisição carrega o código publicado.
+- O teste de conexão verifica diretamente o destino. A sincronização do núcleo continua na preparação do provisionamento.
+- O assistente identifica a resposta do validador anterior. Falhas de identificador entram no log com operação, arquivo e linha do código.
+
+# 1.3.9 — Teste de conexão e provisionamento manual
+
+- **Testar conexão** verifica o destino e as permissões de banco sem exigir revisão de módulos, perfil ou administrador inicial.
+- A revisão de provisionamento aceita banco e usuário com hífen. Uma credencial restrita ao banco exclusivo pode ser validada diretamente pelos privilégios do banco.
+- A descoberta de tabelas ignora fragmentos longos demais para identificar uma tabela. Erros de manifesto em pacotes que precisam dessa descoberta identificam o módulo.
+- Migração 139 sem alteração de esquema.
+
+# 1.3.8 — Validação da conexão MySQL no assistente
+
+- O nome do banco é validado pelo servidor. O JavaScript também remove o padrão antigo caso o formulário venha do cache.
+- O teste de conexão aceita nomes como `codisplan-lemos`. A mensagem do servidor distingue o hífen comum de outros traços.
+- Os botões de exclusão em Empresas e Organizações usam ícones independentes da fonte do tema.
+- Migração 138 sem alteração de esquema.
+
+# 1.3.7 — Ações nas grades, conexões e restauração
+
+- Ações das grades em ícones com dicas e rótulos acessíveis. Suspender e Reativar aparecem na própria linha da empresa.
+- Nomes de bancos MySQL com hífen aceitos no assistente, provisionamento e restauração.
+- SQL externo e backups do histórico podem usar a conexão salva do banco exclusivo. O formulário exibe os campos de conexão ao escolher outro destino.
+- Restauração no banco cadastrado com backup de segurança e troca de tabelas após validação. A empresa permanece suspensa para conferência.
+- Migração 137 sem alteração de esquema.
+
+# 1.3.6 — Abertura da lista e edição de empresas
+
+- As guias Empresas e Módulos exibem a primeira página já na resposta do servidor.
+- A lista e o editor continuam funcionando quando a página está usando a view anterior ao modal de suspensão.
+- Uma consulta lenta ou indisponível apresenta uma mensagem e preserva a lista que já foi exibida.
+- Migração 136 sem alteração de esquema.
+
+# 1.3.5 — Suspensão e restauração no banco cadastrado
+
+- Inclui **Suspender** e **Reativar** no menu **Mais**, com confirmação e atualização da lista de empresas.
+- Suspensão preserva os dados. Reativação verifica o banco e respeita o estado da organização e da manutenção.
+- SQL externo pode ser restaurado no banco exclusivo da empresa com a credencial salva. A troca de tabelas ocorre depois da importação validada e da criação de um backup de segurança.
+- O formulário solicita conexões apenas quando o administrador escolhe vincular outro banco vazio.
+- Migração 135 sem alteração de esquema.
+
+# 1.3.4 — Nomes nativos em bancos exclusivos
+
+- Novos bancos exclusivos usam os mesmos nomes de tabela configurados no Perfex principal.
+- A restauração de SQL externo aplica o prefixo nativo em um banco exclusivo vazio. Na restauração de backup do módulo, campo de prefixo em branco usa o padrão da principal em banco exclusivo.
+- Bancos existentes conservam o prefixo registrado. A validação impede usar o banco da instalação principal como destino exclusivo.
+- Migração 134 sem alteração de esquema.
+
+# 1.3.3 — Restauração de SQL externo
+
+- Importa dumps Perfex de outra instalação pelo painel, com suporte a SQL direto e a ZIP de um único SQL.
+- Detecta o prefixo de origem e vincula a empresa suspensa a um banco exclusivo sem prefixo após validar a importação. Preserva o banco anterior.
+- Separa arquivos e sessões da base anterior e mantém módulos importados desativados até revisão.
+- Migração 133 sem alteração de esquema.
+
+# 1.3.2 — Configurações globais
+
+- Usa a mesma largura e o mesmo alinhamento das outras guias do painel Empresas.
+- Organiza os formulários em seções recolhíveis, com campos em duas colunas nas telas largas, alinhamento das ações e uma coluna nas telas pequenas.
+- Migração 132 sem alteração de esquema.
+
+# 1.3.1 — Painel Empresas responsivo
+
+- Renomeia o menu lateral para Empresas e compacta indicadores, filtros, ações e espaçamentos usando os controles do Perfex.
+- Exibe as dez guias em um seletor em telas menores e adapta as listas de empresas, organizações e logs à largura disponível.
+- Reorganiza formulários e mantém as ações do assistente e dos modais visíveis durante a rolagem do conteúdo.
+- Migração 131 sem alteração de esquema.
+
+# 1.3.0 — Let’s Encrypt no servidor de origem
+
+- Cliente ACME em PHP no cron do Perfex para emissão e renovação de um wildcard por instalação, com homologação separada.
+- Validação DNS-01 pela API Cloudflare, com suporte a CNAME de delegação e limpeza somente do TXT da emissão.
+- Card em Configurações globais com situação, validade, configurações seguras e modal de implantação no CloudPanel.
+- Publicador local opcional para Nginx, com validação de cadeia, hostname e chave, publicação atômica e reversão em caso de falha.
+- Recurso desativado por padrão. Migração 130 sem alteração de esquema ou reprovisionamento.
+
+# 1.2.9 — Wildcard, domínios individuais e liberação por HTTPS
+
+- Usa wildcard já apontado sem credenciais de DNS ou reutiliza na Cloudflare um wildcard externo compatível, sem assumir sua propriedade.
+- Permite domínio base próprio por organização e domínio próprio por empresa no modo individual. A aprovação por HTTPS verifica o hostname exato e a instalação antes de habilitar o endereço.
+- Aplica o wildcard uma vez por revisão. Exibe os nomes que aguardam DNS, HTTPS ou o certificado da Cloudflare. O cron valida cada host de forma independente.
+- Mantém endereços funcionais durante a validação de substitutos e preserva o roteamento e o isolamento ao atualizar o pacote.
+- Documenta a configuração de wildcard com Let's Encrypt DNS-01 e renovação automática no servidor.
+- Migração 129 sem alteração de esquema ou reprovisionamento.
+
 # 1.2.8 — Atualização automática de módulos e migrations empresariais
 
 - Substituir um pacote na principal passa a atualizar as cópias privadas das empresas que já o possuem, antes do acesso ou pelo cron nativo. Não recria nem reinicia provisionamentos concluídos.

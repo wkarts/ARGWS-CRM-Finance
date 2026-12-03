@@ -14,7 +14,7 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function settle() { await pause(15); }
 async function until(predicate) { for(let i=0;i<200;i++){if(predicate())return;await pause(15);}throw new Error('DOM operation did not finish'); }
 
-async function page(active, provisioning = {}) {
+async function page(active, provisioning = {}, legacyStatusView = false, legacyDatabasePattern = false) {
   const errors = [];
   const console = new VirtualConsole();
   console.on('jsdomError', error => errors.push(error.message));
@@ -24,6 +24,13 @@ async function page(active, provisioning = {}) {
   let checkResponse = async () => ({message:'Conexão, permissões e destino validados.'});
   let lookupResponse = async () => ({fields:{},message:'Não foi possível consultar agora. Você pode preencher os dados manualmente.'});
   const bootNode = d.getElementById('pme-bootstrap'), boot = JSON.parse(bootNode.textContent);
+  if (legacyStatusView) {
+    d.getElementById('pme-company-status').remove();
+    delete boot.initialGrid;
+  }
+  if (legacyDatabasePattern) {
+    d.querySelector('#pme-wizard-form [name="database"]').setAttribute('pattern','[a-zA-Z][a-zA-Z0-9_]*');
+  }
   boot.page = active;
   boot.provisioning.default_modules=[boot.modules.find(m=>m.compatible).name];
   boot.provisioning.operation = 'automatic'; boot.provisioning.dns_enabled = false;
@@ -70,16 +77,18 @@ async function page(active, provisioning = {}) {
 }
 
 (async () => {
-  const c = await page('companies', {operation:'manual',isolation:'database'});
+  const c = await page('companies', {operation:'manual',isolation:'database'}, false, true);
   try {
     c.$('#pme-new').click();await settle();const f=c.$('#pme-wizard-form');
     f.elements.organization_id.value=fixture.installation.organization_id;c.change(f.elements.organization_id);f.elements.admin_mode.value='current';c.change(f.elements.admin_mode);c.input(f.elements.name,'Teste de conexão');
     c.$('#pme-forward').click();const result=c.$('#pme-connection-result'),button=c.$('#pme-check-connection');
     check(result.hidden,'connection result begins hidden');
     button.click();await settle();check(!result.hidden&&result.classList.contains('alert-danger')&&result.textContent.includes('Teste não realizado'),'incomplete connection shows a visible validation failure');
-    for(const [name,value] of Object.entries({host:'127.0.0.1',port:'3306',database:'tenant_test',username:'tenant_user',db_password:'private-test-password'}))c.input(f.elements[name],value);
+    for(const [name,value] of Object.entries({host:'127.0.0.1',port:'3306',database:'codisplan-lemos',username:'codisplan-lemos',db_password:'private-test-password'}))c.input(f.elements[name],value);
     check(result.hidden,'editing connection clears outdated feedback');
     button.click();await settle();check(!result.hidden&&result.classList.contains('alert-success')&&result.textContent.includes('sucesso')&&!result.textContent.includes('private-test-password'),'successful connection is visible and keeps credentials private');
+    const probe=c.calls.find(call=>call.route==='company_action' && call.body.get('operation')==='check');
+    check(!f.elements.database.hasAttribute('pattern') && probe.body.get('database')==='codisplan-lemos' && probe.body.get('username')==='codisplan-lemos','cached database format does not block or mutate credentials with hyphens');
     c.setCheck(async()=>{throw new Error('Usuário ou senha inválidos.');});button.click();await settle();check(!result.hidden&&result.classList.contains('alert-danger')&&result.textContent.includes('Falha no teste'),'failed connection has a distinct visible error state');
     let resolveCheck;c.setCheck(()=>new Promise(resolve=>{resolveCheck=resolve;}));button.click();await settle();check(!result.hidden&&result.getAttribute('aria-busy')==='true'&&button.disabled,'connection test shows loading and prevents duplicate requests');
     c.input(f.elements.db_password,'another-private-password');resolveCheck({message:'old response'});await settle();check(result.hidden&&!result.textContent.includes('old response')&&!button.disabled,'response for changed credentials cannot display stale success');
@@ -88,7 +97,8 @@ async function page(active, provisioning = {}) {
   } finally {c.dom.window.close();}
   const p = await page('companies'), {w,d,$,$$,calls,input} = p;
   try {
-    check($$('#pme-companies .modal').length === 4 && !$('dialog') && !p.errors.length, 'native modal markup initializes without JavaScript errors');
+    check(['pme-wizard','pme-editor','pme-company-status'].every(id=>$('#'+id).classList.contains('modal')) && !$('dialog') && !p.errors.length, 'native modal markup initializes without JavaScript errors');
+    check($('[data-edit="'+fixture.company.id+'"]') && !calls.some(call=>call.route==='companies'), 'initial company list is available without another request or manual refresh');
     $('#pme-new').click(); await settle();
     const wizard = $('#pme-wizard'), form = $('#pme-wizard-form');
     check(wizard.classList.contains('in') && d.body.classList.contains('modal-open'), 'wizard opens through native Bootstrap');
@@ -177,7 +187,7 @@ async function page(active, provisioning = {}) {
     w.MultiempresaUI.close(wizard); w.MultiempresaUI.show(editor); await pause(1000);
     check(!wizard.classList.contains('in') && editor.classList.contains('in') && $$('.modal-backdrop').length === 1, 'modal handoff waits for native hidden event during transitions');
     w.jQuery.support.transition=false;w.MultiempresaUI.close(editor);await settle();
-    const removable=$('#pme-grid-body [data-impact="delete_company"]');check(removable && removable.textContent.includes('Remover'),'individual company removal is visible in company grid');
+    const removable=$('#pme-grid-body [data-impact="delete_company"]');check(removable && removable.title==='Remover empresa' && removable.querySelector('svg path'),'individual company removal is available as a labelled icon independent of fonts');
     removable.click();await settle();check(calls.some(c=>c.route==='impact_plan' && c.body.get('operation')==='delete_company'),'company removal opens its own impact plan without requesting organization deletion');
     const impactForm=$('#pme-impact-form'), impactSubmit=$('#pme-impact-confirm');
     impactForm.elements.accepted.checked=true;impactForm.elements.confirmation.value=fixture.company.name;impactSubmit.click();await settle();
@@ -207,6 +217,19 @@ async function page(active, provisioning = {}) {
     $('#pme-wizard [data-go-step="2"]').click();check(!$('#pme-wizard [data-step="2"]').hidden,'failed workflow module selection can be revised directly');
     check(p.errors.length === 0, 'company interactions produced no DOM exceptions');
   } finally { p.dom.window.close(); }
+  const legacy = await page('companies', {}, true);
+  try {
+    const edit = legacy.$('[data-edit="'+fixture.company.id+'"]');
+    check(edit && legacy.calls.some(call=>call.route==='companies') && !legacy.errors.length, 'legacy view still loads companies automatically without the suspension modal');
+    edit.click();
+    await settle();
+    check(legacy.$('#pme-editor').classList.contains('in') && legacy.$('#pme-editor-title').textContent===fixture.company.name, 'legacy view still opens and populates the company editor');
+  } finally { legacy.dom.window.close(); }
+  const organizations = await page('organizations');
+  try {
+    const remove = organizations.$('#pme-org-rows [data-impact="delete_organization"]');
+    check(remove && remove.title==='Excluir organização' && remove.querySelector('svg path'), 'organization removal has a visible icon independent of theme fonts');
+  } finally { organizations.dom.window.close(); }
   const s = await page('settings');
   try {
     const f = s.$('#pme-global-form');

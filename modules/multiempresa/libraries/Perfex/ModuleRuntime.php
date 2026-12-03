@@ -15,16 +15,23 @@ final class ModuleRuntime
         $marker=$destination.'/.pme-overlay.json';$state=is_file($marker)?json_decode(file_get_contents($marker),true):null;
         return !is_link($destination)&&($state['signature']??null)===['source'=>$fingerprint,'prefix'=>$prefix,'adapter'=>self::ADAPTER_VERSION]&&empty($state['building']);
     }
-    public static function rewrite(string $sql,array $tables,bool $fragment=false): string
+    public static function rewrite(string $sql,array $tables,bool $fragment=false,?array $constraintPrefixes=null): string
     {
-        // Tokenize comments and string values intact. Only a table name after a SQL table keyword is translated.
-        $expect=false;$out='';
+        // Tokenize comments and values intact. Backups may also need to move prefixed FK symbols.
+        $expect=false;$constraint=false;$out='';
         foreach(self::tokens($sql,$fragment) as $token){
             if(ctype_space($token)||str_starts_with($token,'/*')||str_starts_with($token,'--')||str_starts_with($token,'#')){$out.=$token;continue;}
             $upper=strtoupper($token);
             if($expect&&in_array($upper,['IF','NOT','EXISTS','ONLY'],true)){$out.=$token;continue;}
+            if ($constraint) {
+                if ($token[0] === '`' && str_starts_with(substr($token, 1), $constraintPrefixes[0])) {
+                    $token = '`'.$constraintPrefixes[1].substr($token, 1+strlen($constraintPrefixes[0]));
+                }
+                $constraint = false;
+            }
             if($expect){$key=$token[0]==='`'?substr($token,1,-1):$token;if(isset($tables[$key])){$token='`'.$tables[$key].'`';}$expect=false;}
             if(in_array($upper,['INTO','UPDATE','FROM','JOIN','TABLE','REFERENCES'],true)){$expect=true;}
+            if ($constraintPrefixes && $upper === 'CONSTRAINT') { $constraint = true; }
             $out.=$token;
         }
         return $out;
@@ -113,7 +120,15 @@ final class ModuleRuntime
         $marker=$destination.'/.pme-overlay.json';$previous=is_file($marker)?json_decode(file_get_contents($marker),true):null;
         if(!is_link($destination)&&($previous['signature']??null)===$signature&&empty($previous['building'])){return true;}
         if(is_link($destination)){unlink($destination);}elseif(is_dir($destination)&&!$previous){throw new Failure('module_runtime','Diretório de módulo privado sem identificação de propriedade.');}
-        $map=[];foreach((new DatabaseProvisioning($this->app))->moduleTables($source) as $suffix){foreach(array_unique(['tbl',$this->app->config['native_prefix']]) as $legacy){if($legacy!==$prefix){$map[$legacy.$suffix]=$prefix.$suffix;}}}
+        $map = [];
+        $legacyPrefixes = array_diff(['tbl', $this->app->config['native_prefix']], [$prefix]);
+        if ($legacyPrefixes) {
+            foreach ((new DatabaseProvisioning($this->app))->moduleTables($source) as $suffix) {
+                foreach (array_unique($legacyPrefixes) as $legacy) {
+                    $map[$legacy.$suffix] = $prefix.$suffix;
+                }
+            }
+        }
         Files::mkdir($destination);$hashes=[];$old=$previous['files']??[];
         Files::write($marker,json_encode(['signature'=>$signature,'files'=>$old,'building'=>true],JSON_THROW_ON_ERROR));
         foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($source,\FilesystemIterator::SKIP_DOTS),\RecursiveIteratorIterator::SELF_FIRST) as $file){

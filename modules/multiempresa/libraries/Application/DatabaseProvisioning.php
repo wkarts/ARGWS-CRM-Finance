@@ -10,7 +10,7 @@ final class DatabaseProvisioning
     private function admin(array $cfg,?string $database=null): \PDO
     {
         $host=$cfg['host'];$port=(int)$cfg['port'];if(!preg_match('/\A[a-zA-Z0-9_.:-]+\z/',$host)||$port<1||$port>65535){throw new Failure('database_host','Conexão administrativa inválida.');}
-        $dsn='mysql:host='.$host.';port='.$port.';charset=utf8mb4';if($database){$dsn.=';dbname='.Id::identifier($database);}
+        $dsn='mysql:host='.$host.';port='.$port.';charset=utf8mb4';if($database!==null){$dsn.=';dbname='.Id::database($database);}
         return new \PDO($dsn,$cfg['username'],$cfg['password'],[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC,\PDO::ATTR_EMULATE_PREPARES=>false,\PDO::MYSQL_ATTR_MULTI_STATEMENTS=>false,\PDO::ATTR_TIMEOUT=>10]);
     }
     public function check(array $configuration): array
@@ -18,7 +18,7 @@ final class DatabaseProvisioning
         $pdo=$this->admin($configuration);$grants=$pdo->query('SHOW GRANTS')->fetchAll(\PDO::FETCH_COLUMN);
         return ['connected'=>true,'server'=>(string)$pdo->getAttribute(\PDO::ATTR_SERVER_VERSION),'grants'=>array_map(static fn($g)=>preg_replace('/ IDENTIFIED .*/i','',$g),$grants)];
     }
-    public function validateApplicationPermissions(\PDO $pdo,string $mode,string $database,string $prefix,array $requiredTables=[]): void
+    public function validateApplicationPermissions(\PDO $pdo,string $mode,string $database,string $prefix,array|\Closure $requiredTables=[],bool $staging=false): void
     {
         $granted=[];$required=['SELECT','INSERT','UPDATE','DELETE','CREATE','DROP','ALTER','INDEX','REFERENCES'];
         foreach($pdo->query('SHOW GRANTS')->fetchAll(\PDO::FETCH_COLUMN) as $grant){
@@ -29,10 +29,19 @@ final class DatabaseProvisioning
             if($mode==='database' && str_replace(['\\_','\\%'],['_','%'],$scope)===$database.'.*'){
                 $databasePattern=substr($scope,0,-2);
                 if(preg_match('/(?<!\\\\)[_%]/',$databasePattern)){throw new Failure('database_privilege_scope','O GRANT do banco deve escapar sublinhados para impedir acesso a nomes semelhantes.');}
-                $granted['*']=array_merge($granted['*']??[],str_contains($privileges,'ALL PRIVILEGES')?$required:array_map('trim',explode(',',$privileges)));continue;
+                $granted['*']=array_merge($granted['*']??[],str_contains($privileges,'ALL PRIVILEGES')?array_merge($required,['TRIGGER']):array_map('trim',explode(',',$privileges)));continue;
             }
             if(str_starts_with($scope,$database.'.'.$prefix)&&!str_contains($scope,'*')){$table=substr($scope,strlen($database)+1);$granted[$table]=array_merge($granted[$table]??[],str_contains($privileges,'ALL PRIVILEGES')?$required:array_map('trim',explode(',',$privileges)));continue;}
             throw new Failure('database_privilege_scope','A conexão manual possui privilégios fora do escopo desta empresa. Informe uma credencial restrita ao banco exclusivo ou às tabelas do prefixo. Use o modo automático para criar a credencial.');
+        }
+        if ($staging && array_diff(array_merge($required,['TRIGGER']), $granted['*'] ?? [])) {
+            throw new Failure('restore_stage_permissions', 'A credencial salva precisa de permissões em todo o banco exclusivo para validar o backup e trocar as tabelas. Se necessário, use um banco vazio.');
+        }
+        if (!array_diff($required, $granted['*'] ?? [])) {
+            return;
+        }
+        if ($requiredTables instanceof \Closure) {
+            $requiredTables = $requiredTables();
         }
         foreach($requiredTables as $table){if(array_diff($required,array_merge($granted['*']??[],$granted[$prefix.$table]??[]))){throw new Failure('database_permissions','A credencial não tem as permissões necessárias para criar e manter a tabela '.$prefix.$table.'. Ajuste os GRANTs antes de continuar.');}}
     }
@@ -46,7 +55,7 @@ final class DatabaseProvisioning
     }
     public static function generatedDatabaseName(string $name): string
     {
-        if(!preg_match('/\A[a-zA-Z][a-zA-Z0-9_]*\z/D',$name)){throw new Failure('invalid_identifier','Identificador SQL inválido.');}
+        if(!preg_match('/\A[a-zA-Z][a-zA-Z0-9_-]*\z/',$name)){throw new Failure('invalid_identifier','Identificador SQL inválido.');}
         // mysql.db stores the escaped GRANT pattern, whose underscores also consume space.
         // Keep that pattern within 64 bytes so privileges survive a server/grant-cache reload.
         if(strlen(str_replace('_','\\_',$name))<=64){return $name;}
@@ -70,7 +79,7 @@ final class DatabaseProvisioning
                 }
             }
         }
-        Id::identifier($name);
+        Id::database($name);
         $pdo=$this->admin($cfg);$dbKey='db:'.hash('sha256',$cfg['host'].':'.$cfg['port'].':'.$name);
         $exists=$pdo->prepare('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=?');$exists->execute([$name]);$found=(bool)$exists->fetchColumn();
         $registered=$resources->find($dbKey);
@@ -109,14 +118,37 @@ final class DatabaseProvisioning
         $pdo=$this->admin($cfg,$d['database']);$tables=$this->app->storage('prefix')->tables($pdo,$c['table_prefix']);
         foreach($extra as $suffix){Id::identifier($suffix);$tables[]=$c['table_prefix'].$suffix;}
         $account=$pdo->quote($d['username']).'@'.$pdo->quote($d['user_host']);
-        foreach(array_unique($tables) as $table){if(!str_starts_with($table,$c['table_prefix'])){throw new Failure('grant_scope','Permissão fora do prefixo da empresa.');}$pdo->exec('GRANT ALL PRIVILEGES ON `'.$d['database'].'`.`'.Id::identifier($table).'` TO '.$account);}
+        foreach(array_unique($tables) as $table){if(!str_starts_with($table,$c['table_prefix'])){throw new Failure('grant_scope','Permissão fora do prefixo da empresa.');}$pdo->exec('GRANT ALL PRIVILEGES ON `'.Id::database($d['database']).'`.`'.Id::identifier($table).'` TO '.$account);}
     }
     /** Literal db_prefix() tables and an optional manifest cover generic modules without granting a shared schema. */
     public function moduleTables(string $root): array
     {
-        $tables=[];$manifest=$root.'/multiempresa.json';if(is_file($manifest)){$m=json_decode(file_get_contents($manifest),true,32,JSON_THROW_ON_ERROR);$tables=$m['tables']??[];}
-        foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root,\FilesystemIterator::SKIP_DOTS)) as $f){if($f->isFile()&&$f->getExtension()==='php'&&$f->getSize()<2097152){preg_match_all('/db_prefix\(\)\s*\.\s*[\x27"]([A-Za-z][A-Za-z0-9_]*)(?=[`\x27"\s(])/s',file_get_contents($f->getPathname()),$m);$tables=array_merge($tables,$m[1]);}}
-        return array_values(array_unique(array_map(static fn($t)=>Id::identifier($t),$tables)));
+        $tables = [];
+        $manifest = $root.'/multiempresa.json';
+        if (is_file($manifest)) {
+            try {
+                $metadata = json_decode(file_get_contents($manifest), true, 32, JSON_THROW_ON_ERROR);
+                if (!is_array($metadata) || !is_array($metadata['tables'] ?? [])) {
+                    throw new \UnexpectedValueException();
+                }
+                foreach ($metadata['tables'] ?? [] as $table) {
+                    if (!is_string($table)) {
+                        throw new \UnexpectedValueException();
+                    }
+                    $tables[] = Id::identifier($table);
+                }
+            } catch (\JsonException|\UnexpectedValueException|Failure) {
+                throw new Failure('module_table_manifest', 'O módulo '.basename($root).' contém uma declaração de tabelas inválida. Revise o arquivo multiempresa.json do pacote.');
+            }
+        }
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        foreach ($files as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php' && $file->getSize() < 2097152) {
+                preg_match_all('/db_prefix\(\)\s*\.\s*[\x27"]([A-Za-z][A-Za-z0-9_]{0,63})(?=[`\x27"\s(])/s', file_get_contents($file->getPathname()), $matches);
+                $tables = array_merge($tables, $matches[1]);
+            }
+        }
+        return array_values(array_unique($tables));
     }
     public function administrativeConnection(array $company): ?array
     {
@@ -131,7 +163,7 @@ final class DatabaseProvisioning
         $pdo=$this->admin($cfg);$q=$pdo->prepare('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=?');$q->execute([$d['database']]);
         if((int)$q->fetchColumn()>0){throw new Failure('database_not_empty','O banco contém tabelas e não pode ser excluído neste escopo.');}
         $ledger=new Resources($this->app);$ledger->update($resource['resource_key'],$d,'deleting');
-        $pdo->exec('DROP DATABASE IF EXISTS `'.Id::identifier($d['database']).'`');$ledger->update($resource['resource_key'],$d,'deleted');
+        $pdo->exec('DROP DATABASE IF EXISTS `'.Id::database($d['database']).'`');$ledger->update($resource['resource_key'],$d,'deleted');
     }
     public function deleteUser(array $resource): void
     {

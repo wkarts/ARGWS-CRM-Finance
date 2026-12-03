@@ -19,6 +19,19 @@ final class Resources
     {
         $this->app->db->exec('UPDATE pme_resources SET data=?,status=?,updated_at=? WHERE resource_key=?',[$this->app->vault->seal($data),$status,time(),$key]);
     }
+    /** Keep former storage outside automated cleanup and retain its encrypted connection for recovery. */
+    public function preserveDatabase(array $company, string $attempt): void
+    {
+        $previous = $this->app->vault->open($company['secrets']);
+        $resource = $this->reserve($company['organization_id'], $company['id'], 'retired_database', 'database-before-restore:'.$attempt, [
+            'host'=>$previous['connection']['host'], 'database'=>$previous['connection']['database'],
+            'prefix'=>$company['table_prefix'], 'secrets'=>$previous,
+        ]);
+        $this->update($resource['resource_key'], $resource['data'], 'preserved');
+        $this->app->db->exec("UPDATE pme_resources SET kind=CONCAT('retired_',kind),status='preserved' WHERE company_id=? AND kind IN ('database','mysql_user') AND status<>'deleted'", [$company['id']]);
+        $this->app->db->exec('DELETE FROM pme_resources WHERE resource_key=? AND company_id=?', ['table-scope:'.$company['id'],$company['id']]);
+    }
+
     public function list(string $org,?string $company=null): array
     {
         $args=[$org];$where='organization_id=?';if($company!==null){$where.=' AND company_id=?';$args[]=$company;}

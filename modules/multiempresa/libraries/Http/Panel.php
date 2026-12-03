@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace Multiempresa\Http;
 
-use Multiempresa\Application\{App,Catalog,Provisioner,Events,Updates};
+use Multiempresa\Application\{App,CompanyManager,Catalog,Provisioner,Events,Updates};
 use Multiempresa\Domain\{Failure,Id};
-use Multiempresa\Infrastructure\AdvisoryLock;
 use Multiempresa\Perfex\Adapter;
 
 final class Panel
@@ -62,26 +61,7 @@ final class Panel
             return ['Acesso revogado.',null];
         }
         if ($action === 'company_status') {
-            $c = $this->managedCompany();
-            $workflow=$this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$c['id']]);if($workflow&&$workflow['status']!=='done'){throw new Failure('onboarding_pending','Conclua todas as etapas do assistente antes de liberar a empresa.');}
-            if (str_starts_with((string) ($c['error_code'] ?? ''), 'module_')) {
-                throw new Failure('module_recovery', 'Restaure o backup anterior à instalação do módulo antes de liberar a empresa.');
-            }
-            $state = $p['status'] ?? '';
-            if (!in_array($state, ['active','suspended'], true) || !in_array($c['status'], ['active','suspended','maintenance'], true)) {
-                throw new Failure('state', 'Transição de situação não permitida.');
-            }
-            $lock = new AdvisoryLock($this->app, 'updates');
-            $gate = $this->app->db->one('SELECT * FROM pme_gate WHERE id=1');
-            if ($gate['state'] !== 'active') {
-                throw new Failure('maintenance', 'A versão global está em manutenção.');
-            }
-            if ($state === 'active') {
-                $r = $this->app->db->one('SELECT root FROM pme_releases WHERE id=?', [$gate['release_id']]);
-                (new Adapter($this->app))->verify($c, $r['root']);
-            }
-            $this->app->db->exec('UPDATE pme_companies SET status=? WHERE id=?', [$state,$c['id']]);
-            $this->app->audit->log('company.status', $a['id'], $c['id'], ['status' => $state]);
+            (new CompanyManager($this->app))->changeStatus($a, (string)($p['company_id'] ?? ''), (string)($p['status'] ?? ''));
             return ['Situação atualizada.',null];
         }
         if ($action === 'token') {
@@ -139,22 +119,11 @@ final class Panel
             $this->platform(); (new \Multiempresa\Application\Scheduler($this->app))->tick();
             return ['Ciclo executado. Consulte os estados das rotinas.',null];
         }
-        if ($action === 'restore') {
-            $c=$this->managedCompany();
-            $updateId=trim((string)($p['update_id'] ?? '')) ?: null;
-            if ($updateId) {
-                $this->platform();
-                $step=$this->app->db->one('SELECT backup FROM pme_update_steps WHERE update_id=? AND company_id=?',[$updateId,$c['id']]);
-                $backup=$step['backup'] ?? '';
-                if (!$backup) { throw new Failure('backup','Backup da etapa não encontrado.'); }
-            } else {
-                $job=$this->app->db->one("SELECT * FROM pme_jobs WHERE id=? AND type='backup' AND status='done' AND target=?",[$p['job_id'] ?? '',$c['id']]);
-                if (!$job) { throw new Failure('backup','Backup concluído não encontrado para esta empresa.'); }
-                $backup=json_decode($job['result'],true,64,JSON_THROW_ON_ERROR)['backup'];
-            }
-            $connection=['host'=>$p['host'] ?? '', 'port'=>(int)($p['port'] ?? 3306),'database'=>$p['database'] ?? '','username'=>$p['username'] ?? '','password'=>$p['db_password'] ?? ''];
-            (new \Multiempresa\Application\Recovery($this->app))->restore($c['id'],$backup,$connection,(string)($p['prefix'] ?? ''),$updateId);
-            return ['Backup restaurado em destino novo. Empresa suspensa para conferência.',null];
+        if (in_array($action, ['restore_external','restore'], true)) {
+            $jobs = new \Multiempresa\Application\RestoreJobs($this->app);
+            $job = $jobs->enqueue($a, $action === 'restore_external' ? 'external' : 'internal', $p, $_FILES['external_sql'] ?? null);
+            $jobs->launch($job['id']);
+            return ['Restauração agendada. Acompanhe o progresso pelo Histórico de backups e rotinas.',null];
         }
         throw new Failure('action', 'Ação desconhecida.');
     }
@@ -234,9 +203,9 @@ final class Panel
                 }
                 echo '<h2>'.self::e(($c['organization_name']??'').' / '.$c['name']).'</h2><div class="table-responsive"><table class="table table-striped table-hover"><tr><th>Identidade</th><th>Funcionário</th><th>Situação</th><th></th></tr>';
                 foreach ($members as $m) {
-                    echo '<tr><td>'.self::e($m['name']).'<small>'.self::e($m['email']).'</small></td><td><details><summary>Vínculo local</summary>ID '.(int)$m['staff_id'].'</details></td><td>'.((int)$m['active'] ? 'Autorizado' : 'Revogado').'</td><td>';
+                    echo '<tr><td>'.self::e($m['name']).'<small>'.self::e($m['email']).'</small></td><td><details>'.GridAction::render('Ver vínculo local','id-card-o',[],'summary').'ID '.(int)$m['staff_id'].'</details></td><td>'.((int)$m['active'] ? 'Autorizado' : 'Revogado').'</td><td>';
                     $this->form('revoke', ['company_id' => $c['id'],'user_id' => $m['user_id']]);
-                    echo '<button class="btn btn-danger" '.(!(int)$m['active']?'disabled':'').'>Revogar</button></form></td></tr>';
+                    echo GridAction::render('Revogar acesso','ban',['type'=>'submit','disabled'=>!(int)$m['active']],'button',true).'</form></td></tr>';
                 }
                 echo '</table></div>';
             }
@@ -276,7 +245,7 @@ final class Panel
             foreach ($tokens as $t) {
                 echo '<article><strong>'.self::e($t['name']).'</strong><p>Empresa: '.self::e($t['company_name']??'Empresa indisponível').'</p> '.((int)$t['revoked'] ? 'Revogado' : 'Válido até '.date('d/m/Y', (int)$t['expires_at']));
                 $this->form('revoke_token', ['id' => $t['id']]);
-                echo '<button class="btn btn-default" '.((int)$t['revoked']?'disabled':'').'>Revogar token</button></form></article>';
+                echo GridAction::render('Revogar token','ban',['type'=>'submit','disabled'=>(bool)$t['revoked']],'button',true).'</form></article>';
             }
             echo '<h2>Webhooks existentes</h2>';$endpointCount=0;
             foreach ($companies as $c) {
@@ -284,7 +253,7 @@ final class Panel
                 foreach ($endpoints as $e) {$endpointCount++;
                     echo '<article><strong>'.self::e($c['name'].' · '.$e['provider']).'</strong><small>'.self::e(Entry::url($this->app,$this->app->config['base_url'].'/hooks/'.$e['provider'].'/'.$e['id'])).'</small><p>Situação: '.((int)$e['active']?'Ativo':'Suspenso').' · Destino: '.self::e($e['processor']).'</p>';
                     $this->form('endpoint_active', ['company_id' => $c['id'],'id' => $e['id'],'active' => (int)$e['active'] ? 0 : 1]);
-                    echo '<button class="btn btn-default">'.((int)$e['active'] ? 'Suspender' : 'Reativar').'</button></form></article>';
+                    echo GridAction::render((int)$e['active']?'Suspender webhook':'Reativar webhook',(int)$e['active']?'pause':'play',['type'=>'submit']).'</form></article>';
                 }
             }
             if(!$endpointCount){echo '<p class="pme-empty">Nenhum webhook configurado. Os eventos recebidos aparecerão na guia Eventos.</p>';}
@@ -302,7 +271,7 @@ final class Panel
                     echo '<tr><td>'.self::e(date('d/m/Y H:i',(int)$r['created_at'])).'</td><td>'.self::e($r['provider_event']).'</td><td>'.self::e(self::state($r['status'])).'</td><td>'.(int)$r['attempts'].'</td><td>'.self::e($r['error_code']).'</td><td>';
                     if (in_array($r['status'], ['dead','review'], true)) {
                         $this->form('event_retry', ['id' => $r['id']]);
-                        echo '<button class="btn btn-default">Reprocessar</button></form>';
+                        echo GridAction::render('Reprocessar evento','repeat',['type'=>'submit']).'</form>';
                     }
                     echo '</td></tr>';
                 }
@@ -338,9 +307,27 @@ final class Panel
                 $this->form('register_release'); $this->input('root','Diretório absoluto da versão preparada'); echo '<button class="btn btn-primary">Validar e registrar</button></form></details>';
                 $this->form('run_jobs'); echo '<footer class="pme-form-actions"><button class="btn btn-default">Executar um ciclo de rotinas agora</button></footer></form></details>';
             }
+            if ($admin && $companies) {
+                $suspended = array_values(array_filter($companies, static fn(array $company): bool => $company['status'] === 'suspended'));
+                echo '<details><summary>Restaurar SQL externo (.sql ou .zip)</summary><p>Importe um backup do Perfex. A empresa permanece suspensa para conferência após a restauração.</p>';
+                if (!$suspended) {
+                    echo '<p class="text-muted">Suspenda a empresa de destino em Empresas para liberar a importação.</p>';
+                } else {
+                    $this->form('restore_external', [], true);
+                    $this->restoreCompanies('Empresa secundária suspensa', $suspended);
+                    echo '<label class="form-group">Backup SQL ou ZIP<input class="form-control" type="file" name="external_sql" accept=".sql,.zip" required></label>';
+                    echo '<p class="text-muted">Use um SQL com as tabelas do Perfex de uma única instalação ou um ZIP contendo apenas esse SQL. O prefixo é identificado automaticamente. Anexos que estão fora do banco exigem cópia própria.</p>';
+                    $this->restoreDestination(false);
+                    $this->input('source_encryption_key','Chave de criptografia da origem (opcional)','password',false);
+                    echo '<p class="text-muted">Informe a APP_ENC_KEY original para ler configurações cifradas. Confira integrações, módulos e anexos antes da reativação.</p>';
+                    $this->input('confirmation','Digite o nome da empresa de destino');
+                    echo '<footer class="pme-form-actions"><button type="submit" class="btn btn-primary">Restaurar SQL</button></footer></form>';
+                }
+                echo '</details>';
+            }
             if ($companies) {
-                echo '<details><summary>Restaurar backup em destino vazio</summary><p>Suspenda a empresa e informe um banco/prefixo novo. O destino anterior é preservado.</p>';
-                $this->form('restore'); $this->select('company_id','Empresa',$companies);
+                echo '<details><summary>Restaurar backup do módulo</summary><p>Suspenda a empresa antes de restaurar um backup do histórico.</p>';
+                $this->form('restore'); $this->restoreCompanies('Empresa', $companies);
                 echo '<label class="form-group">Backup concluído<select class="form-control" name="job_id" data-backup-choice><option value="">Selecione um backup</option>';
                 foreach($companies as $company){foreach($db->all("SELECT id,created_at FROM pme_jobs WHERE type='backup' AND status='done' AND target=? ORDER BY created_at DESC",[$company['id']]) as $job){echo '<option data-company="'.self::e($company['id']).'" value="'.self::e($job['id']).'">'.self::e($company['name'].' · '.date('d/m/Y H:i:s',(int)$job['created_at'])).'</option>';}}
                 echo '</select></label>';
@@ -349,17 +336,17 @@ final class Panel
                     foreach($companies as $company){foreach($db->all("SELECT s.update_id,u.created_at FROM pme_update_steps s JOIN pme_updates u ON u.id=s.update_id WHERE s.company_id=? AND s.backup IS NOT NULL AND s.backup<>'' ORDER BY u.created_at DESC",[$company['id']]) as $step){echo '<option data-company="'.self::e($company['id']).'" value="'.self::e($step['update_id']).'">'.self::e($company['name'].' · '.date('d/m/Y H:i:s',(int)$step['created_at'])).'</option>';}}
                     echo '</select></label>';
                 }
-                foreach (['host'=>'Servidor','database'=>'Banco vazio','username'=>'Usuário','prefix'=>'Prefixo no destino'] as $k=>$v) { $this->input($k,$v,'text',$k!=='prefix'); }
-                echo '<p class="text-muted">Banco exclusivo: deixe o prefixo em branco para restaurar tabelas sem prefixo. Banco compartilhado: informe um prefixo exclusivo.</p>';
-                $this->input('port','Porta','number',true,'3306'); $this->input('db_password','Senha','password');
-                echo '<button class="btn btn-primary">Restaurar e manter suspensa</button></form></details>';
+                $this->restoreDestination(true);
+                echo '<fieldset data-current-confirmation>';
+                $this->input('confirmation','Digite o nome da empresa de destino');
+                echo '</fieldset><footer class="pme-form-actions"><button class="btn btn-primary">Restaurar backup</button></footer></form></details>';
             }
             echo '<h2>Histórico de backups e rotinas</h2><p class="text-muted">Até 100 rotinas recentes nos filtros selecionados.</p>';
-            $this->filters($companies,['pending'=>'Pendente','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha']);
+            $this->filters($companies,['pending'=>'Pendente','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida']);
             $params=$admin?[]:[$a['id']];$where=$admin?'1=1':'j.actor_id=?';$where.=$this->filterSql($params,'j.target','j.type','j.status','j.created_at');
             $jobs=$db->all('SELECT j.*,c.name AS company_name FROM pme_jobs j LEFT JOIN pme_companies c ON c.id=j.target WHERE '.$where.' ORDER BY j.created_at DESC LIMIT 100',$params);
-            foreach($jobs as &$job){$job['date']=date('d/m/Y H:i:s',(int)$job['created_at']);$job['type']=self::state($job['type']);$job['company_name']=$job['company_name']??'Administração central';$job['status']=self::state($job['status']);}unset($job);
-            $this->simpleTable($jobs,['date'=>'Data','company_name'=>'Empresa','type'=>'Rotina','status'=>'Situação','error_code'=>'Diagnóstico']);
+            foreach($jobs as &$job){$job['restore_id']=$job['type']==='restore'?$job['id']:null;$job['date']=date('d/m/Y H:i:s',(int)$job['created_at']);$job['type']=self::state($job['type']);$job['company_name']=$job['company_name']??'Administração central';$job['status']=self::state($job['status']);}unset($job);
+            $this->simpleTable($jobs,['date'=>'Data','company_name'=>'Empresa','type'=>'Rotina','status'=>'Situação','error_code'=>'Diagnóstico','restore_id'=>'Andamento']);
         } elseif ($tab === 'audit') {
             echo '<h1>Auditoria</h1><p class="text-muted">Registros com assinatura de integridade e sem senhas ou tokens.</p>';
             $this->filters($companies,[],true);
@@ -369,7 +356,7 @@ final class Panel
             echo '<p class="text-muted">Até 200 registros recentes nos filtros selecionados.</p>';
             if(!$rows){echo '<p class="pme-empty">Nenhum registro de auditoria nos filtros selecionados.</p>';}
             else{echo '<div class="table-responsive"><table class="table table-striped table-hover"><thead><tr><th>Data</th><th>Responsável</th><th>Empresa</th><th>Ação</th><th>Integridade</th><th>Detalhes</th></tr></thead><tbody>';
-                foreach($rows as $row){echo '<tr><td>'.date('d/m/Y H:i:s',(int)$row['created_at']).'</td><td>'.self::e($row['actor_name']??'Sistema').'</td><td>'.self::e($row['company_name']??($row['company_id']?'Empresa indisponível':'Administração central')).'</td><td>'.self::e(self::actionName($row['action'])).'</td><td>'.($this->app->audit->verify($row)?'Válida':'Divergente').'</td><td><details><summary>Dados técnicos</summary><pre>'.self::e(json_encode(['action'=>$row['action'],'company_id'=>$row['company_id'],'actor_id'=>$row['actor_id'],'details'=>$row['details']??$row['payload']??null],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></details></td></tr>';}
+                foreach($rows as $row){echo '<tr><td>'.date('d/m/Y H:i:s',(int)$row['created_at']).'</td><td>'.self::e($row['actor_name']??'Sistema').'</td><td>'.self::e($row['company_name']??($row['company_id']?'Empresa indisponível':'Administração central')).'</td><td>'.self::e(self::actionName($row['action'])).'</td><td>'.($this->app->audit->verify($row)?'Válida':'Divergente').'</td><td><details>'.GridAction::render('Ver dados técnicos','info-circle',[],'summary').'<pre>'.self::e(json_encode(['action'=>$row['action'],'company_id'=>$row['company_id'],'actor_id'=>$row['actor_id'],'details'=>$row['details']??$row['payload']??null],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre></details></td></tr>';}
                 echo '</tbody></table></div>';
             }
         } else {
@@ -397,22 +384,48 @@ final class Panel
     }
     private static function state(string $state): string
     {
-        return ['active'=>'Ativo','suspended'=>'Suspenso','pending'=>'Pendente','running'=>'Em execução','processing'=>'Em processamento','done'=>'Concluído','failed'=>'Falha','dead'=>'Falha definitiva','review'=>'Revisão necessária','maintenance'=>'Em manutenção','planned'=>'Planejado','ready'=>'Pronto','cancelled'=>'Cancelado','backup'=>'Backup','update'=>'Atualização','restore'=>'Restauração','queued'=>'Na fila'][$state]??$state;
+        return ['active'=>'Ativo','suspended'=>'Suspenso','pending'=>'Pendente','running'=>'Em execução','processing'=>'Em processamento','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida','dead'=>'Falha definitiva','review'=>'Revisão necessária','maintenance'=>'Em manutenção','planned'=>'Planejado','ready'=>'Pronto','cancelled'=>'Cancelado','backup'=>'Backup','update'=>'Atualização','restore'=>'Restauração','module_change'=>'Alteração de módulos','queued'=>'Na fila'][$state]??$state;
     }
     private static function actionName(string $action): string
     {
-        return ['global_admin.entered'=>'Entrada administrativa global','global_admin.local_role'=>'Perfil administrativo local preparado','backup.created'=>'Backup criado','backup.restore_verified'=>'Restauração de backup verificada','certificate.accessed'=>'Certificado acessado','certificate.imported'=>'Certificado importado','certificate.removed'=>'Certificado removido','company.entered'=>'Acesso à empresa','company.onboarding_completed'=>'Provisionamento concluído','company.profile_updated'=>'Dados cadastrais atualizados','company.provision_failed'=>'Falha no provisionamento','company.restore_verified'=>'Restauração da empresa verificada','company.returned_to_installation'=>'Retorno à instalação principal','company.switched_from_installation'=>'Alternância a partir da principal','company.updated'=>'Empresa atualizada','core.company_updated'=>'Estrutura da empresa atualizada','core.retry_pending'=>'Retomada da estrutura pendente','core.rollback_completed'=>'Reversão da estrutura concluída','core.synchronization_pending'=>'Sincronização da estrutura pendente','core.synchronized'=>'Estrutura sincronizada','core.workflow_retry_pending'=>'Retomada do processo pendente','cron.failed'=>'Falha em rotina agendada','endpoint.created'=>'Webhook criado','event.failed'=>'Falha em evento','event.retried'=>'Evento reenviado à fila','installation.organization_changed'=>'Organização da principal alterada','job.failed'=>'Falha em rotina','logout.all'=>'Encerramento das sessões','module.updated'=>'Módulo atualizado','module.update_pending'=>'Atualização de módulo pendente','module.failed'=>'Falha em módulo','module.release_reviewed'=>'Versão do módulo revisada','module.review_refreshed'=>'Revisão do módulo atualizada','module.state_changed'=>'Situação do módulo alterada','module.toggle_failed'=>'Falha na ativação ou desativação','module.uninstalled'=>'Módulo desinstalado','organization.updated'=>'Organização atualizada','schema.dependencies_deferred'=>'Dependências de estrutura adiadas','schema.dependencies_verified'=>'Dependências verificadas','settings.updated'=>'Configurações atualizadas','staff.company_access_updated'=>'Empresas do colaborador atualizadas','update.failed'=>'Falha na atualização','update.planned'=>'Atualização planejada','update.published'=>'Atualização publicada','company.created'=>'Empresa criada','company.renamed'=>'Empresa renomeada','company.status'=>'Situação da empresa alterada','company.removed'=>'Empresa excluída','membership.granted'=>'Acesso concedido','membership.revoked'=>'Acesso revogado','organization.created'=>'Organização criada','organization.admin'=>'Administrador de organização autorizado','organization.admin_revoked'=>'Administração revogada','module.available'=>'Módulo disponibilizado','module.approved'=>'Módulo ativado','module.disabled'=>'Módulo desativado','company.switched'=>'Empresa alternada','installation.configured'=>'Vínculo da instalação alterado','token.issued'=>'Token de API criado','token.revoked'=>'Token revogado'][$action]??ucfirst(str_replace(['.','_'],' ',$action));
+        return ['global_admin.entered'=>'Entrada administrativa global','global_admin.local_role'=>'Perfil administrativo local preparado','backup.created'=>'Backup criado','backup.restore_verified'=>'Restauração de backup verificada','company.external_restore'=>'Restauração de SQL externo','company.external_restore_failed'=>'Falha ao restaurar SQL externo','certificate.accessed'=>'Certificado acessado','certificate.imported'=>'Certificado importado','certificate.removed'=>'Certificado removido','company.entered'=>'Acesso à empresa','company.onboarding_completed'=>'Provisionamento concluído','company.profile_updated'=>'Dados cadastrais atualizados','company.provision_failed'=>'Falha no provisionamento','company.restore_verified'=>'Restauração da empresa verificada','company.returned_to_installation'=>'Retorno à instalação principal','company.switched_from_installation'=>'Alternância a partir da principal','company.updated'=>'Empresa atualizada','core.company_updated'=>'Estrutura da empresa atualizada','core.retry_pending'=>'Retomada da estrutura pendente','core.rollback_completed'=>'Reversão da estrutura concluída','core.synchronization_pending'=>'Sincronização da estrutura pendente','core.synchronized'=>'Estrutura sincronizada','core.workflow_retry_pending'=>'Retomada do processo pendente','cron.failed'=>'Falha em rotina agendada','endpoint.created'=>'Webhook criado','event.failed'=>'Falha em evento','event.retried'=>'Evento reenviado à fila','installation.organization_changed'=>'Organização da principal alterada','job.failed'=>'Falha em rotina','logout.all'=>'Encerramento das sessões','module.updated'=>'Módulo atualizado','module.update_pending'=>'Atualização de módulo pendente','module.failed'=>'Falha em módulo','module.release_reviewed'=>'Versão do módulo revisada','module.review_refreshed'=>'Revisão do módulo atualizada','module.state_changed'=>'Situação do módulo alterada','module.toggle_failed'=>'Falha na ativação ou desativação','module.uninstalled'=>'Módulo desinstalado','organization.updated'=>'Organização atualizada','schema.dependencies_deferred'=>'Dependências de estrutura adiadas','schema.dependencies_verified'=>'Dependências verificadas','settings.updated'=>'Configurações atualizadas','staff.company_access_updated'=>'Empresas do colaborador atualizadas','update.failed'=>'Falha na atualização','update.planned'=>'Atualização planejada','update.published'=>'Atualização publicada','company.created'=>'Empresa criada','company.renamed'=>'Empresa renomeada','company.status'=>'Situação da empresa alterada','company.removed'=>'Empresa excluída','membership.granted'=>'Acesso concedido','membership.revoked'=>'Acesso revogado','organization.created'=>'Organização criada','organization.admin'=>'Administrador de organização autorizado','organization.admin_revoked'=>'Administração revogada','module.available'=>'Módulo disponibilizado','module.withdrawn'=>'Disponibilidade do módulo retirada','module.approved'=>'Módulo ativado','module.disabled'=>'Módulo desativado','company.switched'=>'Empresa alternada','installation.configured'=>'Vínculo da instalação alterado','token.issued'=>'Token de API criado','token.revoked'=>'Token revogado'][$action]??ucfirst(str_replace(['.','_'],' ',$action));
     }
-    private function form(string $action, array $hidden = []): void
+    private function form(string $action, array $hidden = [], bool $multipart = false): void
     {
-        echo form_open(current_url().'?tab='.rawurlencode((string)($_GET['tab']??'companies'))).'<input type="hidden" name="action" value="'.self::e($action).'">';
+        $url = current_url().'?tab='.rawurlencode((string)($_GET['tab']??'companies'));
+        echo ($multipart ? form_open_multipart($url) : form_open($url)).'<input type="hidden" name="action" value="'.self::e($action).'">';
         foreach ($hidden as $k => $v) {
             echo '<input type="hidden" name="'.self::e($k).'" value="'.self::e($v).'">';
         }
     }
     private function input(string $name, string $label, string $type = 'text', bool $required = true, string $value = ''): void
     {
-        echo '<label class="form-group">'.self::e($label).'<input class="form-control" name="'.self::e($name).'" type="'.$type.'" '.($required ? 'required ' : '').'value="'.self::e($value).'" '.($type === 'password' ? 'autocomplete="new-password"' : '').'></label>';
+        $example = ['database'=>'crm-empresa','username'=>'usuario-empresa'][$name] ?? '';
+        echo '<label class="form-group">'.self::e($label).'<input class="form-control" name="'.self::e($name).'" type="'.$type.'" '.($required ? 'required ' : '').'value="'.self::e($value).'" '.($type === 'password' ? 'autocomplete="new-password"' : '').($example !== '' ? ' placeholder="'.self::e($example).'"' : '').'></label>';
+    }
+    private function restoreCompanies(string $label, array $companies): void
+    {
+        echo '<label class="form-group">'.self::e($label).'<select class="form-control" name="company_id" required>';
+        foreach ($companies as $company) {
+            echo '<option value="'.self::e($company['id']).'" data-storage="'.self::e($company['mode']).'">'.self::e($company['organization_name'].' / '.$company['name']).'</option>';
+        }
+        echo '</select></label>';
+    }
+    private function restoreDestination(bool $internal): void
+    {
+        $this->selectOptions('restore_destination', 'Banco de destino', ['current'=>'Usar banco exclusivo cadastrado','new'=>'Informar outro destino vazio']);
+        echo '<p class="text-muted" data-current-restore>O módulo usa a conexão salva. Os dados atuais são preservados em um backup de segurança antes da restauração.</p>';
+        echo '<fieldset class="pme-form-grid" data-new-restore hidden disabled>';
+        $this->input('host','Servidor MySQL');
+        $this->input('port','Porta','number',true,'3306');
+        $this->input('database',$internal?'Banco de destino':'Banco exclusivo vazio');
+        $this->input('username','Usuário do banco');
+        $this->input('db_password','Senha do banco','password',false);
+        if ($internal) {
+            $this->input('prefix','Prefixo no destino','text',false);
+            echo '<p class="text-muted">No banco exclusivo, o prefixo em branco usa o padrão da instalação principal. No banco compartilhado, informe o prefixo exclusivo.</p>';
+        }
+        echo '</fieldset>';
     }
     private function select(string $name, string $label, array $rows): void
     {
@@ -444,7 +457,11 @@ final class Panel
         foreach ($rows as $r) {
             echo '<tr>';
             foreach ($columns as $key => $label) {
-                echo '<td>'.self::e($r[$key] ?? '').'</td>';
+                if ($key === 'restore_id' && !empty($r[$key])) {
+                    echo '<td><a href="?tab=updates&amp;restore='.rawurlencode($r[$key]).'" data-restore-job="'.self::e($r[$key]).'">Ver progresso</a></td>';
+                } else {
+                    echo '<td>'.self::e($r[$key] ?? '').'</td>';
+                }
             }
             echo '</tr>';
         }

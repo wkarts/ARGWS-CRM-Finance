@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'||getenv('MULTIEMPRESA_TEST_DISPOSABLE')!=='1'){exit(1);}
 require getenv('MULTIEMPRESA_HOST').'/modules/multiempresa/autoload.php';
-use Multiempresa\Application\{App,Modules};use Multiempresa\Infrastructure\Files;use Multiempresa\Domain\Failure;
+use Multiempresa\Application\{App,GlobalSettings,Modules};use Multiempresa\Infrastructure\Files;use Multiempresa\Domain\Failure;
 $app=App::environment();$c=$app->catalog->bySlug('grupo','alfa');$m=new Modules($app);$root=$app->config['root'];$name='toggle_probe';$n=0;
 function toggletest(bool $ok,string $label):void{global $n;if(!$ok){throw new RuntimeException('FAIL toggle '.$label);}$n++;echo 'PASS toggle '.$label."\n";}
 Files::write($root.'/modules/'.$name.'/'.$name.'.php',<<<'MODULE'
@@ -37,7 +37,16 @@ Version: 1.0.0
 register_activation_hook('first_activation_probe',static function(){update_option('pme_first_activation_write','must be rolled back');throw new RuntimeException('Deliberate first activation failure');});
 MODULE);
 $m->makeAvailable($c['id'],$first,true);$before=glob($app->state('backups/'.$c['id'].'/*'));
-try{$m->approve($c['id'],$first,true);throw new RuntimeException('Expected failure');}catch(Failure $e){toggletest($e->reason==='tenant_failed','failed first manual activation reports the original hook error');}
+toggletest(GlobalSettings::defaults()['modules']['backup_before_first_activation']===false,'first activation backup is opt-in');
+$settings = new GlobalSettings($app);
+$oldBackup = $settings->get()['modules']['backup_before_first_activation'];
+$actor = $app->auth->syncNative(1);
+$settings->save($actor, ['modules'=>['backup_before_first_activation'=>true]]);
+try {
+    try{$m->approve($c['id'],$first,true);throw new RuntimeException('Expected failure');}catch(Failure $e){toggletest($e->reason==='tenant_failed','failed first manual activation reports the original hook error');}
+} finally {
+    $settings->save($actor, ['modules'=>['backup_before_first_activation'=>$oldBackup]]);
+}
 toggletest($app->catalog->company($c['id'])['status']===$c['status'],'failed first manual activation restores the usable company');
 toggletest((int)$pdo->query("SELECT COUNT(*) FROM `".$prefix."options` WHERE name='pme_first_activation_write'")->fetchColumn()===0,'failed first activation rolls back installer data');
 toggletest(count(glob($app->state('backups/'.$c['id'].'/*')))===count($before)+1,'first manual activation retains its safety backup');

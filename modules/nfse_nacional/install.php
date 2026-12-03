@@ -33,6 +33,7 @@ $nfseTables = [
     'invoice_preferences' => "`invoice_id` INT NOT NULL,
         `client_id` INT NOT NULL,
         `recipient_selection` VARCHAR(64) NOT NULL,
+        `automation_json` TEXT NULL,
         `updated_by` INT NOT NULL,
         `updated_at` DATETIME NOT NULL,
         PRIMARY KEY (`invoice_id`), KEY `client_recipient` (`client_id`,`recipient_selection`)",
@@ -90,6 +91,7 @@ $nfseTables += \NfseNacional\FiscalRequestRepository::schema();
 $nfseTables += \NfseNacional\MonthlyDelivery::schema();
 $nfseTables += \NfseNacional\Automation::schema();
 $nfseTables += \NfseNacional\SyncQueue::schema();
+$nfseTables += \NfseNacional\MonthlyAutomation::schema();
 
 $nfseOriginalDebug = $CI->db->db_debug;
 $CI->db->db_debug = false;

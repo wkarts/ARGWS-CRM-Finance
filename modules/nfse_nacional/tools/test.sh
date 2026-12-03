@@ -6,7 +6,7 @@ export PHP_BIN="$php_binary"
 completed_suites=0
 for suite in "$module_root"/tests/*_test.php; do
     case "$(basename "$suite")" in
-        database_matrix_test.php|sync_queue_database_test.php|automation_concurrency_database_test.php|rates_permissions_database_test.php|sync_regression_database_test.php) continue ;;
+        database_matrix_test.php|sync_queue_database_test.php|automation_concurrency_database_test.php|rates_permissions_database_test.php|sync_regression_database_test.php|numbering_database_test.php) continue ;;
     esac
     "$php_binary" "$suite"
     completed_suites=$((completed_suites + 1))
@@ -20,6 +20,7 @@ if [ -n "${NFSE_TEST_MYSQL_PORT:-}" ]; then
     "$php_binary" "$module_root/tests/automation_concurrency_database_test.php"
     "$php_binary" "$module_root/tests/rates_permissions_database_test.php"
     "$php_binary" "$module_root/tests/sync_regression_database_test.php"
+    "$php_binary" "$module_root/tests/numbering_database_test.php"
 else
     printf 'PENDENTE nesta chamada: matriz SQL, sincronização durável e concorrência; configure uma instância local descartável e NFSE_TEST_MYSQL_PORT.\n'
 fi

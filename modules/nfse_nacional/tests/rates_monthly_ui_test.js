@@ -1,4 +1,5 @@
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs=require('fs'),path=require('path'),cp=require('child_process'),{JSDOM}=require('jsdom');
 const root=path.resolve(__dirname,'..'),php=process.env.PHP_BIN||'php';
 const fixture=String.raw`

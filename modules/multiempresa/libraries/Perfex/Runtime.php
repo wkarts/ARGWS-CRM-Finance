@@ -169,7 +169,7 @@ final class Runtime
         if (!empty($c['ssl_ca'])) {
             define('APP_DB_ENCRYPT', ['ssl_ca' => $c['ssl_ca'],'ssl_verify' => true]);
         }
-        $assign_to_config = ['cache_path' => $paths['cache'],'log_path' => $paths['logs'],'cookie_httponly' => true,'uri_protocol' => 'REQUEST_URI','modules_locations' => [$paths['public'].'modules/' => '../../public/modules/']];
+        $assign_to_config = ['cache_path' => $paths['cache'],'log_path' => $paths['logs'],'cookie_httponly' => true,'cookie_domain' => '','uri_protocol' => 'REQUEST_URI','modules_locations' => [$paths['public'].'modules/' => '../../public/modules/']];
         // URI parser strips SCRIPT_NAME's directory. Give it the virtual contextual directory,
         // preserving REQUEST_URI and query parameters for native links and callbacks.
         require_once __DIR__.'/url_bridge.php';

@@ -8,21 +8,41 @@
  /** Persistent, explicit state machine. Completion of a registration is not completion of provisioning. */
  final class Onboarding
  {
+     public const DATABASE_VALIDATOR = 2;
+
      public function __construct(private App $app) {}
-     public function normalize(array $actor,array $input,?array $existing=null): array
+     private function destination(array $actor, array $input, ?array $existing): array
      {
          if(!$existing&&!empty($input['company_id'])){throw new Failure('impact_required','Revise e confirme o impacto antes de reprovisionar.',409);}
          $registration=$existing&&$existing['status']==='draft'&&($this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$existing['id']])['status']??'')==='draft';
-         (new CoreMaintenance($this->app))->synchronize();
-         $manager=new CompanyManager($this->app);$global=(new GlobalSettings($this->app))->get();
+         $global=(new GlobalSettings($this->app))->get();
          $org=(string)($existing['organization_id']??$input['organization_id']??'');$this->app->catalog->assertManager($actor,$org);
          if(!$this->app->db->one('SELECT id FROM pme_organizations WHERE id=? AND active=1',[$org])){throw new Failure('organization_inactive','Selecione uma organização ativa.');}
-         $settings=$manager->settings(array_replace(['name'=>$existing['name']??''],$input));
-         $prefix=(string)($registration?($input['prefix']??$existing['table_prefix']):($existing['table_prefix']??$input['prefix']??''));if($prefix!==''){Id::identifier($prefix);if(strlen($prefix)>16){throw new Failure('prefix_length','Use um prefixo com até 16 caracteres.');}}
+         $prefix=(string)($registration?($input['prefix']??$existing['table_prefix']):($existing['table_prefix']??$input['prefix']??''));
          $secret=$existing?$this->app->vault->open($existing['secrets']):[];$old=$secret['connection']??[];
          $connection=['host'=>trim((string)($input['host']??$old['host']??'')),'port'=>(int)($input['port']??$old['port']??3306),'database'=>trim((string)($input['database']??$old['database']??'')),'username'=>trim((string)($input['username']??$old['username']??'')),'password'=>(string)($input['db_password']??$old['password']??'')];
          if(!empty($input['ssl_ca'])){$connection['ssl_ca']=(string)$input['ssl_ca'];}
          if($existing&&!$registration&&MySqlStorage::identity($connection)!==$existing['storage_identity']){throw new Failure('destination_change','Para mudar o destino, utilize a restauração em um destino vazio.');}
+         $mode=(string)($registration?$global['database']['isolation']:($existing['mode']??$global['database']['isolation']));$this->app->storage($mode);$adopt=!empty($input['adopt']);
+         if ($mode === 'database' && !$adopt && (!$existing || $registration)) {
+             $prefix = $this->app->config['native_prefix'];
+         }
+         try {
+             Id::prefix($prefix);
+         } catch (Failure) {
+             throw new Failure('invalid_prefix', 'Prefixo de tabelas inválido. Comece com uma letra e use letras, números e sublinhado.');
+         }
+         if (strlen($prefix) > 16) { throw new Failure('prefix_length', 'Use um prefixo com até 16 caracteres.'); }
+         $operation = ($existing && !$registration) || $adopt ? 'manual' : $global['database']['operation'];
+         return ['organization_id'=>$org,'mode'=>$mode,'prefix'=>$prefix,'connection'=>$connection,'adopt'=>$adopt,'db_operation'=>$operation,'global_snapshot'=>$global,'registration'=>$registration,'secret'=>$secret];
+     }
+     public function normalize(array $actor,array $input,?array $existing=null): array
+     {
+         (new CoreMaintenance($this->app))->synchronize();
+         $destination = $this->destination($actor, $input, $existing);
+         ['organization_id'=>$org,'mode'=>$mode,'prefix'=>$prefix,'connection'=>$connection,'adopt'=>$adopt,'db_operation'=>$operation,'global_snapshot'=>$global,'registration'=>$registration,'secret'=>$secret] = $destination;
+         $manager = new CompanyManager($this->app);
+         $settings = $manager->settings(array_replace(['name'=>$existing['name']??''], $input));
          $available=array_column($manager->modules(),null,'name');
          $defaults=array_values(array_intersect($global['modules']['defaults'],array_keys(array_filter($available,static fn($m)=>$m['compatible']))));
          $current=$existing?$this->app->db->all('SELECT name,active FROM pme_modules WHERE company_id=?',[$existing['id']]):[];
@@ -31,20 +51,22 @@
          if(array_diff($activate,$names)){throw new Failure('module_activation','Selecione para provisionar todos os módulos que deseja ativar.');}
          if($names&&empty($input['modules_reviewed'])&&empty($input['save_only'])){throw new Failure('module_review','Confirme os módulos selecionados.');}
          foreach($names as $name){if(!isset($available[$name])||!$available[$name]['compatible']){throw new Failure('module_missing','Módulo indisponível ou incompatível: '.$name);}}
-         $mode=(string)($registration?$global['database']['isolation']:($existing['mode']??$global['database']['isolation']));$this->app->storage($mode);$adopt=!empty($input['adopt']);
-         if($mode==='database'&&!$adopt&&(!$existing||$registration)){$prefix='';}
          if($adopt&&empty($input['save_only'])&&(($mode==='prefix'&&$prefix==='')||strlen((string)($input['encryption_key']??''))!==32||(int)($input['local_staff_id']??0)<1)){throw new Failure('adopt_fields','Informe o prefixo, a chave original e o administrador local.');}
          if($registration&&empty($input['admin_password'])){$saved=$this->app->db->one('SELECT payload FROM pme_onboardings WHERE company_id=?',[$existing['id']]);$initial=$saved?($this->app->vault->open($saved['payload'])['administrator']??[]):[];if(($input['admin_mode']??'new')===($initial['mode']??'')&&($input['admin_email']??'')===($initial['email']??'')){$input['admin_password']=$initial['password']??'';}}
          $administrator=$adopt?null:(($existing&&!$registration&&(int)$existing['schema_version']>0)?null:(new InitialAdministrator($this->app))->normalize($actor,array_replace($input,['organization_id'=>$org]),!empty($input['save_only']),$existing['id']??null));
-         return ['administrator'=>$administrator,'organization_id'=>$org,'name'=>$settings['name'],'slug'=>$existing['slug']??Id::slug((string)($input['slug']??'')),'mode'=>$mode,'prefix'=>$prefix,'connection'=>$connection,'settings'=>$settings,'profile'=>CompanyProfile::normalize($input['profile']??[]),'certificate_required'=>!empty($input['certificate_required']),'modules'=>$names,'activate_modules'=>$activate,'adopt'=>$adopt,'encryption_key'=>$adopt?(string)($input['encryption_key']??''):($secret['encryption_key']??''),'staff_id'=>$adopt?(int)($input['local_staff_id']??0):0,'uploads_dir'=>$adopt?(string)($input['uploads_dir']??''):'','media_dir'=>$adopt?(string)($input['media_dir']??''):'','db_operation'=>($existing&&!$registration)||$adopt?'manual':$global['database']['operation'],'global_snapshot'=>$global,'resume_authorized'=>(bool)$existing];
+         unset($global['acme']);
+         return ['administrator'=>$administrator,'organization_id'=>$org,'name'=>$settings['name'],'slug'=>$existing['slug']??Id::slug((string)($input['slug']??'')),'mode'=>$mode,'prefix'=>$prefix,'connection'=>$connection,'settings'=>$settings,'profile'=>CompanyProfile::normalize($input['profile']??[]),'certificate_required'=>!empty($input['certificate_required']),'modules'=>$names,'activate_modules'=>$activate,'adopt'=>$adopt,'encryption_key'=>$adopt?(string)($input['encryption_key']??''):($secret['encryption_key']??''),'staff_id'=>$adopt?(int)($input['local_staff_id']??0):0,'uploads_dir'=>$adopt?(string)($input['uploads_dir']??''):'','media_dir'=>$adopt?(string)($input['media_dir']??''):'','db_operation'=>$operation,'global_snapshot'=>$global,'resume_authorized'=>(bool)$existing];
      }
      public function check(array $actor,array $input): array
      {
          $existing=null;if(!empty($input['company_id'])){$existing=(new CompanyManager($this->app))->managed($actor,(string)$input['company_id']);if($existing['status']!=='draft'||($this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$existing['id']])['status']??'')!=='draft'){throw new Failure('impact_required','Use a revisão de impacto para retomar esta empresa.',409);}}
-         $p=$this->normalize($actor,$input,$existing);
+         $p = $this->destination($actor, $input, $existing);
+         $slug = $existing['slug'] ?? (string)($input['slug'] ?? '');
+         $p['slug'] = $slug === '' ? '' : Id::slug($slug);
+         $p['modules'] = [];
          try{$this->preflight($p,$existing['id']??null,true);}catch(\PDOException $e){
              $code=(int)($e->errorInfo[1]??0);
-             $message=match($code){1045,1698=>'Não foi possível autenticar no MySQL. Confira usuário, senha e a origem autorizada para essa credencial.',1049=>'O banco de dados informado não foi encontrado. Confira o nome do banco.',2002,2003=>'Não foi possível alcançar o servidor MySQL. Confira servidor, porta e disponibilidade.',2026=>'Não foi possível validar a conexão TLS. Confira o certificado CA e as exigências do servidor.',default=>'Não foi possível validar a conexão MySQL. Confira os dados e as permissões da credencial.'};
+             $message=match($code){1044=>'O usuário MySQL não tem acesso ao banco informado. Confira as permissões da credencial para esse banco.',1045,1698=>'Não foi possível autenticar no MySQL. Confira usuário, senha e a origem autorizada para essa credencial.',1049=>'O banco de dados informado não foi encontrado. Confira o nome do banco.',2002,2003=>'Não foi possível alcançar o servidor MySQL. Confira servidor, porta e disponibilidade.',2026=>'Não foi possível validar a conexão TLS. Confira o certificado CA e as exigências do servidor.',default=>'Não foi possível validar a conexão MySQL. Confira os dados e as permissões da credencial.'};
              throw new Failure('database_connection',$message,400);
          }
          return ['connected'=>true,'message'=>$p['db_operation']==='automatic'?'Acesso à conexão administrativa validado. O banco e a credencial da empresa serão criados durante o provisionamento.':'Conexão, permissões e disponibilidade do destino validadas.','database_operation'=>$p['db_operation'],'isolation'=>$p['mode'],'dns_enabled'=>$p['global_snapshot']['dns']['enabled']];
@@ -53,11 +75,21 @@
      {
          if(($this->app->db->one('SELECT state FROM pme_gate WHERE id=1')['state']??'')!=='active'){throw new Failure('maintenance','O ambiente está em manutenção.',409);}
          // DNS is optional and is validated in its own stage, never in database preflight.
-         if(!$exclude&&$this->app->db->one('SELECT id FROM pme_companies WHERE organization_id=? AND slug=?',[$p['organization_id'],$p['slug']])){throw new Failure('existing_registration','Já existe um cadastro com este identificador. Use Retomar ou Reprovisionar no cadastro existente.',409);}
+         if(!$exclude&&$p['slug']!==''&&$this->app->db->one('SELECT id FROM pme_companies WHERE organization_id=? AND slug=?',[$p['organization_id'],$p['slug']])){throw new Failure('existing_registration','Já existe um cadastro com este identificador. Use Retomar ou Reprovisionar no cadastro existente.',409);}
          if($p['db_operation']==='automatic'){(new DatabaseProvisioning($this->app))->check($p['global_snapshot']['database']);return;}
          if($p['mode']==='prefix'&&$p['prefix']===''){throw new Failure('manual_prefix','No modo manual com banco compartilhado, informe o prefixo já autorizado para a credencial.');}
-         $prefix=$p['prefix'];$driver=$this->app->storage($p['mode']);$driver->validate($p['connection'],$prefix);$pdo=$driver->connect($p['connection']);$tables=$driver->tables($pdo,$prefix);
-         if(empty($p['automatic_user'])){$dbService=new DatabaseProvisioning($this->app);$dbService->validateApplicationPermissions($pdo,$p['mode'],$p['connection']['database'],$prefix,$dbService->requiredTables($p['modules'],(new CompanyManager($this->app))->release()['root']));}
+         $prefix=$p['prefix'];$driver=$this->app->storage($p['mode']);$pdo=$driver->connect($p['connection']);
+         if ($p['mode']==='database' && MySqlStorage::isSameDatabase($pdo, $this->app->db->pdo)) {
+             throw new Failure('primary_protected', 'A empresa precisa de um banco diferente do banco da instalação principal.', 403);
+         }
+         $driver->validate($p['connection'],$prefix);$tables=$driver->tables($pdo,$prefix);
+         if (empty($p['automatic_user'])) {
+             $provisioning = new DatabaseProvisioning($this->app);
+             $provisioning->validateApplicationPermissions(
+                 $pdo, $p['mode'], $p['connection']['database'], $prefix,
+                 fn() => $provisioning->requiredTables($p['modules'], (new CompanyManager($this->app))->release()['root'])
+             );
+         }
          if((!$exclude||$initial)&&!$p['adopt']&&$tables){throw new Failure('storage_not_empty','O prefixo informado já contém tabelas. Use um destino vazio ou vincule uma instalação existente.');}
          if($p['adopt']&&!$tables){throw new Failure('adopt_empty','Não há tabelas para vincular.');}
          if($p['adopt']){
@@ -75,10 +107,10 @@
          if(!empty($p['certificate_required'])){$s[]=['type'=>'certificate','label'=>'Validar certificado A1 da empresa','status'=>'pending'];}
          $s[]=['type'=>'dns','label'=>GlobalSettings::customDns($p['global_snapshot']['dns'])?'Aplicar endereços personalizados':'Usar endereço atual da aplicação','status'=>'pending'];$s[]=['type'=>'verify','label'=>'Verificar recursos e liberar acesso','status'=>'pending'];return $s;
      }
-     public function begin(array $actor,array $input): array
+     public function begin(array $actor,array $input,bool $keepSuspended=false): array
      {
          $key=(string)($input['request_key']??'');if(!preg_match('/\A[a-f0-9]{32,64}\z/',$key)){throw new Failure('request_key','Abra novamente o assistente para iniciar uma solicitação válida.');}
-         $p=$this->normalize($actor,$input);$digest=$this->app->vault->mac(json_encode($p,JSON_THROW_ON_ERROR));$lock=new AdvisoryLock($this->app,'onboarding-request:'.$key);
+         $p=$this->normalize($actor,$input);if($keepSuspended){if($p['mode']!=='database'){throw new Failure('restore_exclusive','A criação por backup exige banco exclusivo.');}$p['keep_suspended']=true;}$digest=$this->app->vault->mac(json_encode($p,JSON_THROW_ON_ERROR));$lock=new AdvisoryLock($this->app,'onboarding-request:'.$key);
          $existing=$this->app->db->one('SELECT * FROM pme_onboardings WHERE request_key=?',[$key]);if($existing){if($existing['actor_id']!==$actor['id']||!hash_equals($existing['digest'],$digest)){throw new Failure('request_conflict','Solicitação já utilizada com outros dados.',409);}return $this->status($actor,$existing['id']);}
          $orgLock=new AdvisoryLock($this->app,'organization:'.$p['organization_id']);
          if(!$this->app->db->one('SELECT id FROM pme_organizations WHERE id=? AND active=1',[$p['organization_id']])){throw new Failure('organization_inactive','Organização inativa.');}
@@ -136,6 +168,7 @@
                  $admin=(new DatabaseProvisioning($this->app))->administrativeConnection($c);
                  if($admin&&isset($p['runtime_connection'])){$p['connection']=$admin;}
              }
+             unset($currentGlobal['acme']);
              $p['global_snapshot']=$currentGlobal;$p['resume_authorized']=true;
              if((int)$c['schema_version']===0&&!$p['adopt']&&isset($changes['admin_mode'])){if(empty($changes['admin_password'])&&($changes['admin_email']??'')===($p['administrator']['email']??'')){$changes['admin_password']=$p['administrator']['password']??'';}$p['administrator']=(new InitialAdministrator($this->app))->normalize($actor,array_replace($changes,['organization_id'=>$c['organization_id']]),false,$company);}
              if(isset($changes['db_password'])){$p['connection']['password']=(string)$changes['db_password'];}
@@ -255,7 +288,7 @@
                  }
              }
              $steps[$index]['status']='done';$steps[$index]['duration_ms']=(int)((microtime(true)-$started)*1000);$next=$index+1;$done=$next===count($steps);
-             $this->app->db->transaction(function()use($done,$company,$steps,$next,$p,$id){if($done){$this->app->db->exec("UPDATE pme_companies SET status='active',error_code=NULL WHERE id=?",[$company]);}$this->app->db->exec('UPDATE pme_onboardings SET status=?,steps=?,step_index=?,payload=?,updated_at=? WHERE id=?',[$done?'done':'pending',json_encode($steps,JSON_THROW_ON_ERROR),$next,$this->app->vault->seal($done?[]:$p),time(),$id]);});
+             $this->app->db->transaction(function()use($done,$company,$steps,$next,$p,$id){if($done){$this->app->db->exec('UPDATE pme_companies SET status=?,error_code=NULL WHERE id=?',[empty($p['keep_suspended'])?'active':'suspended',$company]);}$this->app->db->exec('UPDATE pme_onboardings SET status=?,steps=?,step_index=?,payload=?,updated_at=? WHERE id=?',[$done?'done':'pending',json_encode($steps,JSON_THROW_ON_ERROR),$next,$this->app->vault->seal($done?[]:$p),time(),$id]);});
              (new ExecutionLog($this->app))->record('provision.'.$step['type'],'done',$actor['id'],$company,$r['organization_id'],$id,['step'=>$index,'module'=>$step['name']??null,'result'=>$steps[$index]['result']??null],$steps[$index]['duration_ms']);
              if($done){$this->app->audit->log('company.onboarding_completed',$actor['id'],$company,['execution_id'=>$id]);}
          }catch(\Throwable $e){$this->fail($r,$steps,$index,$e,(int)((microtime(true)-$started)*1000));}

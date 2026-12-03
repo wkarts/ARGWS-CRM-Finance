@@ -7,7 +7,7 @@ $context = $nfseArray($record['context'] ?? []);
 $filters = is_array($filters ?? null) ? $filters : [];
 $operations = is_array($operations ?? null) ? $operations : [];
 $query = [];
-foreach (['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id', 'page'] as $key) {
+foreach (['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id', 'page', 'error_category'] as $key) {
     if (isset($filters[$key]) && is_scalar($filters[$key]) && (string) $filters[$key] !== '') { $query[$key] = (string) $filters[$key]; }
 }
 $backUrl = admin_url('nfse_nacional/logs') . ($query ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '');
@@ -34,7 +34,7 @@ $json = static function ($value): string {
 };
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root">
+<div id="wrapper"><div class="content nfse-root nfse-documents-page">
 <div class="row"><div class="col-md-12">
     <div class="row mbot15">
         <div class="col-sm-8"><h4 class="no-mtop">Detalhes do log da NFS-e</h4><p class="text-muted">Diagnóstico da operação registrada nesta empresa.</p></div>
@@ -42,10 +42,11 @@ init_head();
     </div>
     <div class="panel_s"><div class="panel-body">
         <div class="alert <?php echo $e($alertClass); ?>" role="status" style="overflow-wrap:anywhere"><strong><?php echo $e($levelLabels[$level] ?? $level); ?>:</strong> <?php echo $e($record['message'] ?? ''); ?></div>
+        <?php if (isset($context['error_category'])): ?><?php $diagnostic = ['category' => $context['error_category']] + $context; $diagnosticHeading = 'Classificação da ocorrência'; require __DIR__ . '/_api_diagnostic.php'; ?><?php endif; ?>
         <div class="row">
             <div class="col-sm-6 col-md-3"><p class="text-muted mbot5">Data e hora</p><p><?php echo $e($logDate($record['created_at'] ?? '')); ?><span class="small text-muted"> · <?php echo $e(date_default_timezone_get()); ?></span></p></div>
             <div class="col-sm-6 col-md-3"><p class="text-muted mbot5">Operação</p><p style="overflow-wrap:anywhere"><?php echo $e($operations[$operation] ?? $operation); ?></p><?php if (isset($operationStatusLabels[$operationStatus])): ?><p><span class="label <?php echo $e($operationStatusClasses[$operationStatus]); ?>"><?php echo $e($operationStatusLabels[$operationStatus]); ?></span></p><?php endif; ?></div>
-            <div class="col-sm-6 col-md-3"><p class="text-muted mbot5">Ambiente</p><p><?php echo $environment === '1' ? 'Produção' : ($environment === '2' ? 'Testes' : 'Não se aplica'); ?></p></div>
+            <?php if (in_array($environment, ['1', '2'], true) && $nfseEnvironmentText($environment) !== ''): ?><div class="col-sm-6 col-md-3"><p class="text-muted mbot5">Ambiente</p><p><?php echo $nfseEnvironmentBadge($environment); ?></p></div><?php endif; ?>
             <div class="col-sm-6 col-md-3"><p class="text-muted mbot5">HTTP / duração</p><p><?php echo $httpStatus > 0 ? $httpStatus : '—'; ?><?php if (is_numeric($duration)): ?> · <?php echo $e(number_format(max(0, (float) $duration), 0, ',', '.')); ?> ms<?php endif; ?></p></div>
         </div>
         <div class="row">

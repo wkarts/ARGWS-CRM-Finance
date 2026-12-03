@@ -53,8 +53,7 @@ final class Validator
         if (!in_array($p['simple_status'] ?? '', ['1', '2', '3'], true)) { $e[] = 'Informe a opção correta pelo Simples Nacional.'; }
         if (($p['simple_status'] ?? '') === '3' && !in_array($p['simple_apportionment'] ?? '', ['1', '2', '3'], true)) { $e[] = 'Informe o regime de apuração do optante pelo Simples Nacional.'; }
         if (!in_array($p['special_regime'] ?? '', ['0', '1', '2', '3', '4', '5', '6', '9'], true)) { $e[] = 'Regime especial de tributação inválido.'; }
-        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($d['competence'] ?? ''));
-        if (!$date || $date->format('Y-m-d') !== ($d['competence'] ?? '') || $date->format('Y-m-d') > date('Y-m-d')) { $e[] = 'Informe uma competência válida, não futura.'; }
+        if (!DraftCompetence::valid((string) ($d['competence'] ?? ''))) { $e[] = 'Informe uma competência válida, não futura.'; }
         if (!preg_match('/^\d{6}$/D', (string) ($s['national_code'] ?? ''))) { $e[] = 'Selecione o serviço no catálogo nacional da NFS-e.'; }
         elseif (!ServiceCatalog::has((string) $s['national_code'])) { $e[] = 'O código do serviço não consta no catálogo nacional da NFS-e. Revise o serviço selecionado.'; }
         elseif (in_array((string) ($d['environment'] ?? ''), ['1', '2'], true)

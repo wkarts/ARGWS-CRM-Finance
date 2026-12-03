@@ -82,7 +82,7 @@ final class InvoiceContextModel extends Nfse_nacional_model {
     }
     public function client(int $id): object {
         if ($id !== 7) { throw new RuntimeException('Cliente não autorizado.'); }
-        return (object) ['userid' => 7, 'company' => 'Cliente atual'];
+        return (object) ['userid' => 7, 'company' => 'Cliente atual', 'active' => 1];
     }
     public function settings(): array { return $this->configuration; }
     public function lock(string $name, callable $operation) { return $operation(); }
@@ -130,4 +130,17 @@ $invoicePermissions['view'] = false;
 $noFiscalAccess = new InvoiceContextModel([$testDraft]);
 refuses(fn() => $noFiscalAccess->invoiceContext(41), 'Permissão nativa da fatura não substitui a permissão fiscal de visualização');
 check($noFiscalAccess->db->reads === 0, 'Acesso fiscal negado não consulta o histórico');
+$invoicePermissions['view'] = true;
+$gridModel = new InvoiceContextModel([$testDraft,$production,$foreign], '1');
+check($gridModel->invoiceGridDocument(41)['id'] === 20, 'Grade escolhe nota oficial da empresa, fatura e ambiente atuais');
+$gridModel->configuration['environment'] = '2';
+check($gridModel->invoiceGridDocument(41)['status'] === 'draft', 'Em testes, a grade oferece o rascunho local e não a nota emitida em produção');
+$cancelled = array_replace($production, ['status'=>'cancelled']);
+check((new InvoiceContextModel([$cancelled], '1'))->invoiceGridDocument(41)['status'] === 'cancelled', 'Documento cancelado preserva acesso ao DANFSe com sua situação');
+check(empty((new InvoiceContextModel([array_replace($production,['access_key'=>null])], '1'))->invoiceGridDocument(41)['access_key']), 'Autorização sem chave não disponibiliza atalhos de documento oficial');
+$gridHidden = new InvoiceContextModel([$production], '1');$gridHidden->invoiceAllowed=false;
+refuses(fn() => $gridHidden->invoiceGridDocument(41), 'Grade revalida acesso à fatura antes de ler notas');
+check($gridHidden->db->reads===0, 'Nota inacessível não provoca leitura fiscal');
+$invoicePermissions['view'] = false;
+refuses(fn() => $gridModel->invoiceGridDocument(41), 'Grade exige permissão fiscal própria');
 echo PHP_EOL . $checks . " verificações aprovadas. Model real, dependências de leitura simuladas; sem rede ou banco real.\n";

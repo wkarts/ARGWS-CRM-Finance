@@ -1,12 +1,36 @@
 <?php
 defined('BASEPATH') or exit('No direct script access allowed');
+require_once dirname(__DIR__).'/autoload.php';
 
 $e = static function ($value): string {
     return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
+$nfseEnvironmentText = static function ($environment) use (&$settings): string {
+    static $displaySettings = null;
+    if ($displaySettings === null) {
+        $displaySettings = is_array($settings ?? null) ? $settings : [];
+        if (!$displaySettings && function_exists('get_instance')) {
+            $ci = &get_instance();
+            if (isset($ci->nfse_nacional_model)) { $displaySettings = $ci->nfse_nacional_model->settings(); }
+        }
+    }
+    return \NfseNacional\EnvironmentDisplay::label((string) $environment, $displaySettings);
+};
+$nfseEnvironmentBadge = static function ($environment) use ($nfseEnvironmentText, $e): string {
+    $label = $nfseEnvironmentText($environment);
+    return $label === '' ? '' : '<span class="label nfse-environment '.((string)$environment === '1' ? 'label-success nfse-production' : 'label-warning nfse-test').'">'.$e($label).'</span>';
+};
 $nfseArray = static function ($value): array {
     if (is_object($value)) { return (array) $value; }
     return is_array($value) ? $value : [];
+};
+// A table has an environment column only when at least one visible row has a label.
+$nfseEnvironmentColumn = static function (array $rows, string $fallback = '') use ($nfseEnvironmentText, $nfseArray): bool {
+    foreach ($rows as $row) {
+        $row = $nfseArray($row);
+        if ($nfseEnvironmentText((string) ($row['environment'] ?? '')) !== '') { return true; }
+    }
+    return !$rows && in_array($fallback, ['1', '2'], true) && $nfseEnvironmentText($fallback) !== '';
 };
 $nfseValue = static function (array $data, string $key, $default = '') {
     return array_key_exists($key, $data) ? $data[$key] : $default;
@@ -127,7 +151,8 @@ $nfseNbsSelect = static function (string $name, string $label, $selected = '') u
 };
 $nfseTextArea = static function (string $name, string $label, $value = '', array $attributes = []) use ($e): void {
     $id = 'nfse_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $name);
-    echo '<div class="form-group"><label for="' . $e($id) . '">' . $e($label) . '</label><textarea class="form-control" rows="3" id="' . $e($id) . '" name="' . $e($name) . '"';
+    $rows = max(2, min(20, (int) ($attributes['rows'] ?? 3))); unset($attributes['rows']);
+    echo '<div class="form-group"><label for="' . $e($id) . '">' . $e($label) . '</label><textarea class="form-control" rows="' . $rows . '" id="' . $e($id) . '" name="' . $e($name) . '"';
     foreach ($attributes as $key => $attribute) {
         if ($attribute === true) { echo ' ' . $e($key); }
         elseif ($attribute !== false && $attribute !== null) { echo ' ' . $e($key) . '="' . $e($attribute) . '"'; }
@@ -167,7 +192,21 @@ $nfseAddress = static function (string $prefix, array $data) use ($nfseInput, $n
     echo '</div>';
     $nfseInput($prefix . '[complement]', 'Complemento', $nfseValue($data, 'complement'), ['maxlength' => 156]);
 };
-$nfseServiceFields = static function (string $prefix, array $data, bool $defaults = false) use ($nfseInput, $nfseServiceSelect, $nfseNbsSelect, $nfseTextArea, $nfseValue): void {
+$nfseServiceFields = static function (string $prefix, array $data, bool $defaults = false, bool $compact = false) use ($nfseInput, $nfseServiceSelect, $nfseNbsSelect, $nfseTextArea, $nfseValue): void {
+    if ($compact) {
+        echo '<div class="row nfse-service-fields-row"><div class="col-sm-12 col-md-6">';
+        $nfseServiceSelect($prefix . '[national_code]', 'Serviço — código de tributação nacional', $nfseValue($data, 'national_code'));
+        echo '</div><div class="col-sm-6 col-md-3">';
+        $nfseInput($prefix . '[municipal_code]', 'Código municipal', $nfseValue($data, 'municipal_code'), ['maxlength' => 3]);
+        echo '</div><div class="col-sm-6 col-md-3">';
+        $nfseInput($prefix . '[municipality_code]', 'IBGE da prestação', $nfseValue($data, 'municipality_code'), ['maxlength' => 7, 'inputmode' => 'numeric', 'pattern' => '[0-9]{7}']);
+        echo '</div></div><div class="row nfse-service-fields-row"><div class="col-sm-12 col-md-4">';
+        $nfseNbsSelect($prefix . '[nbs]', 'NBS', $nfseValue($data, 'nbs'));
+        echo '</div><div class="col-sm-12 col-md-8">';
+        $nfseTextArea($prefix . '[description]', 'Descrição da prestação do serviço na nota', $nfseValue($data, 'description'), ['maxlength' => 2000, 'rows' => 2]);
+        echo '<p class="help-block">Descreva a prestação realizada. Este texto será utilizado na NFS-e e pode ser diferente da descrição oficial do catálogo.</p></div></div>';
+        return;
+    }
     $nfseServiceSelect($prefix . '[national_code]', $defaults ? 'Serviço padrão — código de tributação nacional' : 'Serviço — código de tributação nacional', $nfseValue($data, 'national_code'));
     echo '<div class="row">';
     echo '<div class="col-sm-4">'; $nfseInput($prefix . '[municipal_code]', 'Código municipal', $nfseValue($data, 'municipal_code'), ['maxlength' => 3]); echo '</div>';

@@ -21,7 +21,7 @@ $logDate = static function ($value) use ($nfseDate): string {
     catch (Throwable $error) { return '—'; }
     return $nfseDate($value, true);
 };
-$filterKeys = ['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id'];
+$filterKeys = ['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id', 'error_category'];
 $query = [];
 foreach ($filterKeys as $key) {
     if (isset($filters[$key]) && is_scalar($filters[$key]) && (string) $filters[$key] !== '') { $query[$key] = (string) $filters[$key]; }
@@ -37,7 +37,7 @@ foreach ($operations as $key => $label) {
 if (!empty($query['operation']) && !array_key_exists($query['operation'], $operationOptions)) { $operationOptions[$query['operation']] = $query['operation']; }
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root">
+<div id="wrapper"><div class="content nfse-root nfse-documents-page">
 <div class="row"><div class="col-md-12">
     <div class="row mbot15">
         <div class="col-sm-7">
@@ -45,13 +45,21 @@ init_head();
             <p class="text-muted">Histórico das operações desta empresa, com diagnóstico e referência para acompanhamento.</p>
         </div>
         <div class="col-sm-5 text-right">
-            <a class="btn btn-default mbot5" href="<?php echo $e($logUrl('logs', ['page' => $page])); ?>"><i class="fa fa-refresh" aria-hidden="true"></i> Atualizar</a>
-            <a class="btn btn-default mbot5" href="<?php echo $e($logUrl('logs_download')); ?>"><i class="fa fa-download" aria-hidden="true"></i> Baixar logs filtrados</a>
-            <a class="btn btn-default mbot5" href="<?php echo $e($logUrl('logs_diagnostic')); ?>"><i class="fa fa-file-code-o" aria-hidden="true"></i> Baixar diagnóstico detalhado (JSON)</a>
+            <a class="btn btn-default btn-sm mbot5" href="<?php echo $e($logUrl('logs', ['page' => $page])); ?>"><i class="fa fa-refresh" aria-hidden="true"></i> Atualizar</a>
+            <a class="btn btn-default btn-sm mbot5" href="<?php echo $e($logUrl('logs_download')); ?>"><i class="fa fa-download" aria-hidden="true"></i> Baixar logs filtrados</a>
+            <a class="btn btn-default btn-sm mbot5" href="<?php echo $e($logUrl('logs_diagnostic')); ?>"><i class="fa fa-file-code" aria-hidden="true"></i> Baixar diagnóstico detalhado (JSON)</a>
         </div>
     </div>
     <div class="panel_s"><div class="panel-body">
         <form action="<?php echo $e(admin_url('nfse_nacional/logs')); ?>" method="get" aria-label="Filtros dos logs da NFS-e">
+            <?php $logFiltersOpen=count(array_diff_key($query,['search'=>true]))>0; ?>
+            <div class="nfse-doc-toolbar">
+                <div class="input-group input-group-sm nfse-doc-search"><label class="sr-only" for="nfse-log-search">Pesquisar no diagnóstico</label><span class="input-group-btn"><button type="submit" class="btn btn-default" title="Pesquisar logs" aria-label="Pesquisar logs"><i class="fa fa-search" aria-hidden="true"></i></button></span><input type="search" id="nfse-log-search" name="search" class="form-control" placeholder="Procurar:" value="<?php echo $e($query['search']??''); ?>" maxlength="120"></div>
+                <button type="button" class="btn btn-default btn-sm" data-toggle="collapse" data-target="#nfse-log-filter-fields" aria-controls="nfse-log-filter-fields" aria-expanded="<?php echo $logFiltersOpen?'true':'false'; ?>"><i class="fa fa-filter" aria-hidden="true"></i> Filtros</button>
+                <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/logs')); ?>" title="Limpar filtros" aria-label="Limpar filtros"><i class="fa fa-times" aria-hidden="true"></i></a>
+            </div>
+            <div id="nfse-log-filter-fields" class="collapse<?php echo $logFiltersOpen?' in':''; ?>">
+
             <div class="row">
                 <div class="col-sm-6 col-md-3"><?php $nfseInput('date_from', 'Data inicial', $query['date_from'] ?? '', ['type' => 'date']); ?></div>
                 <div class="col-sm-6 col-md-3"><?php $nfseInput('date_to', 'Data final', $query['date_to'] ?? '', ['type' => 'date']); ?></div>
@@ -61,15 +69,16 @@ init_head();
             <div class="row">
                 <div class="col-sm-6 col-md-4"><?php $nfseSelect('operation', 'Operação', $query['operation'] ?? '', $operationOptions); ?></div>
                 <div class="col-sm-6 col-md-2"><?php $nfseInput('http_status', 'Status HTTP', $query['http_status'] ?? '', ['maxlength' => 3, 'inputmode' => 'numeric', 'pattern' => '[0-9]{3}', 'placeholder' => 'Ex.: 404']); ?></div>
-                <div class="col-sm-6 col-md-3"><?php $nfseInput('search', 'Pesquisar no diagnóstico', $query['search'] ?? '', ['maxlength' => 120]); ?></div>
+
                 <div class="col-sm-6 col-md-3"><?php $nfseInput('correlation_id', 'Referência da operação', $query['correlation_id'] ?? '', ['maxlength' => 64]); ?></div>
             </div>
+            <div class="row"><div class="col-sm-6 col-md-4"><?php $nfseSelect('error_category', 'Categoria do diagnóstico', $query['error_category'] ?? '', ['' => 'Todas'] + \NfseNacional\ApiErrorCatalog::options()); ?></div></div>
             <div class="text-right">
-                <button type="submit" class="btn btn-primary"><i class="fa fa-search" aria-hidden="true"></i> Filtrar</button>
+                <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search" aria-hidden="true"></i> Filtrar</button>
                 <a class="btn btn-link" href="<?php echo $e(admin_url('nfse_nacional/logs')); ?>">Limpar filtros</a>
             </div>
+            </div>
         </form>
-        <hr>
         <?php if (!$storageAvailable): ?>
         <div class="alert alert-warning" role="alert">Não foi possível ler o histórico de operações. Verifique a permissão de armazenamento do módulo no servidor. A falha no registro de diagnóstico não deve interromper a emissão.</div>
         <?php endif; ?>
@@ -106,7 +115,7 @@ init_head();
                         <td class="text-nowrap"><?php echo $e($logDate($item['created_at'] ?? '')); ?></td>
                         <td style="min-width:150px;max-width:240px;overflow-wrap:anywhere">
                             <strong><?php echo $e($operationOptions[$operation] ?? $operation); ?></strong>
-                            <?php if (in_array($environment, ['1', '2'], true)): ?><div class="small text-muted mtop5"><?php echo $environment === '1' ? 'Produção' : 'Testes'; ?></div><?php endif; ?>
+                            <?php if (in_array($environment, ['1', '2'], true) && $nfseEnvironmentText($environment) !== ''): ?><div class="small text-muted mtop5"><?php echo $nfseEnvironmentBadge($environment); ?></div><?php endif; ?>
                             <?php if (!empty($item['document_id'])): ?><div class="small text-muted">Documento #<?php echo (int) $item['document_id']; ?></div><?php endif; ?>
                             <?php if (!empty($item['invoice_id'])): ?><div class="small text-muted">Fatura #<?php echo (int) $item['invoice_id']; ?></div><?php endif; ?>
                         </td>
@@ -114,6 +123,9 @@ init_head();
                             <span class="label <?php echo $e($levelClasses[$level] ?? 'label-default'); ?>"><?php echo $e($levelLabels[$level] ?? $level); ?></span>
                             <?php if (isset($operationStatusLabels[$operationStatus])): ?> <span class="label <?php echo $e($operationStatusClasses[$operationStatus]); ?>"><?php echo $e($operationStatusLabels[$operationStatus]); ?></span><?php endif; ?>
                             <p class="mtop5 no-mbot"><?php echo $e($item['message'] ?? ''); ?></p>
+                            <?php $errorEntry = isset($context['error_category']) ? \NfseNacional\ApiErrorCatalog::entry((string) $context['error_category']) : []; ?>
+                            <?php if ($errorEntry): ?><p class="small mtop5"><strong>Categoria:</strong> <?php echo $e($errorEntry['title']); ?></p><?php endif; ?>
+                            <?php if (is_array($context['error_codes'] ?? null) && $context['error_codes']): ?><p class="small"><strong>Códigos:</strong> <?php echo $e(implode(', ', array_filter($context['error_codes'], 'is_string'))); ?></p><?php endif; ?>
                         </td>
                         <td class="text-nowrap">
                             <?php if ($httpStatus > 0): ?><span class="label <?php echo $httpStatus >= 400 ? 'label-danger' : 'label-default'; ?>"><?php echo $httpStatus; ?></span><?php else: ?><span class="text-muted">—</span><?php endif; ?>

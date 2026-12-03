@@ -11,6 +11,10 @@ final class ImpactPlans
     public function __construct(private App $app) {}
     private function inventory(array $c,bool $data=false,bool $files=false,bool $backups=false): array
     {
+        ExternalRestoreTarget::assertIdle($this->app, $c['id']);
+        if ((new RestoreJobs($this->app))->activeFor($c['id'])) {
+            throw new Failure('restore_pending', 'Aguarde o fim da restauração antes de alterar os recursos da empresa.', 409);
+        }
         $r=['id'=>$c['id'],'name'=>$c['name'],'status'=>$c['status'],'schema_version'=>(int)$c['schema_version'],'prefix'=>$c['table_prefix'],'mode'=>$c['mode'],'resources'=>(new Resources($this->app))->publicList($c['organization_id'],$c['id']),'tables'=>[],'files'=>[],'backups'=>[],'data_requested'=>$data,'files_requested'=>$files];
         $r['certificate']=(new Certificates($this->app))->metadata($c['id']);
         $r['workflow']=$this->app->db->one('SELECT id,status,step_index,updated_at FROM pme_onboardings WHERE company_id=?',[$c['id']]);
@@ -66,14 +70,30 @@ final class ImpactPlans
         $moduleHashes=[];
         if(in_array($operation,['dns','retry','reprovision'],true)){
             $dnsConfig=$organizationService->effectiveDns($organizationData,$global['dns'],$operation==='dns');
-            $impact['dns_records']=[];if(GlobalSettings::customDns($dnsConfig)){
-            $impact['dns_records']=[['scope'=>'organization','name'=>$organizationService->hostname($dnsConfig,$organizationData['slug']),'type'=>$dnsConfig['type'],'target'=>$dnsConfig['target'],'action'=>$dnsConfig['enabled']?'create_or_update':'manual_routing']];
-            foreach($companies as $company){if($dnsConfig['address_mode']==='company'){$impact['dns_records'][]=['scope'=>'company','company_id'=>$company['id'],'name'=>$organizationService->hostname($dnsConfig,$organizationData['slug'],$company['slug']),'type'=>$dnsConfig['type'],'target'=>$dnsConfig['target'],'action'=>$dnsConfig['enabled']?'create_or_update':'manual_routing'];}}
-            }else{$impact['warnings'][]='DNS personalizado desativado: nenhum registro será criado ou alterado. Será usado o endereço atual da aplicação.';}
-            if($operation==='dns'&&!GlobalSettings::customDns($dnsConfig)){throw new Failure('dns_disabled','Ative endereços personalizados nas configurações globais para aplicar DNS. O acesso pelo endereço atual continua disponível.');}
-            if(!empty($dnsConfig['enabled'])&&!empty($dnsConfig['managed_wildcard_dns'])){$impact['dns_records']=[['scope'=>'installation','name'=>'*.'.$dnsConfig['base_domain'],'type'=>$dnsConfig['type'],'target'=>$dnsConfig['managed_wildcard_target']?:$dnsConfig['target'],'action'=>'create_or_update']];$impact['warnings'][]='Um único wildcard atenderá os endereços cadastrados. Hostnames desconhecidos não terão acesso à aplicação.';}
-            if(!empty($dnsConfig['enabled'])&&!empty($dnsConfig['dry_run'])){$impact['warnings'][]='Simulação ativa: nenhum DNS, certificado ou endereço de acesso será alterado.';}
-            if($operation==='dns'){$impact['warnings'][]='Os endereços abaixo serão aplicados. Registros anteriores serão preservados até uma exclusão explicitamente confirmada. O novo endereço exige apontamento e HTTPS no servidor.';}
+            $impact['dns_records']=[];
+            if (GlobalSettings::customDns($dnsConfig)) {
+                $wildcard = $dnsConfig['enabled'] && !empty($dnsConfig['managed_wildcard_dns']);
+                if ($wildcard) {
+                    $impact['dns_records'][] = ['scope'=>'installation','name'=>'*.'.$dnsConfig['base_domain'],'type'=>$dnsConfig['type'],'target'=>$dnsConfig['managed_wildcard_target']?:$dnsConfig['target'],'action'=>'create_or_update'];
+                    $impact['warnings'][] = 'O wildcard é compartilhado. Somente os nomes cadastrados e validados serão roteados.';
+                }
+                foreach ($organizationService->dnsAddresses($organizationData, $dnsConfig, $companies) as $address) {
+                    $verifyOnly = $wildcard || !$dnsConfig['enabled'] || !empty($dnsConfig['company_domains'][$address['company'] ?? '']);
+                    $impact['dns_records'][] = [
+                        'scope'=>$address['company'] === null ? 'organization' : 'company',
+                        'company_id'=>$address['company'],'name'=>$address['host'],
+                        'type'=>$verifyOnly ? '' : $dnsConfig['type'],
+                        'target'=>$verifyOnly ? '' : $dnsConfig['target'],
+                        'action'=>$verifyOnly ? 'validate_https' : 'create_or_update',
+                    ];
+                }
+            } elseif ($operation === 'dns') {
+                throw new Failure('dns_disabled','Configure o domínio da organização ou ative endereços personalizados nas configurações globais.');
+            } else {
+                $impact['warnings'][] = 'DNS personalizado desativado. Será usado o endereço atual da aplicação.';
+            }
+            if(!empty($dnsConfig['dry_run'])){$impact['warnings'][]='Simulação ativa: nenhum DNS, certificado ou endereço de acesso será alterado.';}
+            if($operation==='dns'){$impact['warnings'][]='Os endereços abaixo serão aplicados. Registros anteriores serão preservados até uma exclusão explicitamente confirmada. O endereço anterior continua em uso enquanto o substituto não passa na validação HTTPS.';}
         }
         if(in_array($operation,['retry','reprovision'],true)){
             $workflow=$this->app->db->one('SELECT payload,steps,step_index FROM pme_onboardings WHERE company_id=?',[$target]);$pending=$workflow?$this->app->vault->open($workflow['payload']):[];
@@ -110,7 +130,7 @@ final class ImpactPlans
         $log->record('impact.confirmed','running',$actor['id'],$r['company_id'],$r['organization_id'],$id,['operation'=>$r['operation'],'impact'=>$impact]);
         try{
             if(in_array($r['operation'],['retry','reprovision'],true)){$result=(new Onboarding($this->app))->restart($actor,$r['company_id'],$r['operation'],$p['options']);}
-            elseif($r['operation']==='dns'){$org=new Organizations($this->app);$result=$org->provisionDns($actor,$r['organization_id'],null,$id,null,true);foreach($this->app->db->all("SELECT id FROM pme_companies WHERE organization_id=? AND status IN ('active','suspended')",[$r['organization_id']]) as $c){$org->provisionDns($actor,$r['organization_id'],$c['id'],$id,null,true);}}
+            elseif($r['operation']==='dns'){$result=(new Organizations($this->app))->provisionDns($actor,$r['organization_id'],null,$id,null,true);}
             else{
                 if($r['operation']==='delete_organization'){$this->app->db->exec('UPDATE pme_organizations SET active=0 WHERE id=?',[$r['organization_id']]);}
                 foreach($impact['companies'] as $c){$this->deleteCompany($actor,$c,$impact,$id);}
@@ -135,7 +155,7 @@ final class ImpactPlans
     private function organizationHash(string $org): string
     {
         $configuration=$this->app->db->one('SELECT data,status FROM pme_organization_config WHERE organization_id=?',[$org]);
-        if($configuration){$data=json_decode($configuration['data'],true);unset($data['readiness_cursor']);$configuration['data']=$data;}
+        if($configuration){$data=json_decode($configuration['data'],true);unset($data['readiness_cursor'],$data['domain_checks'],$data['recheck_hosts']);$configuration=['data'=>$data];}
         $installation=(new Installation($this->app))->get();
         return $this->app->vault->mac(json_encode([$this->app->db->one('SELECT name,slug,active FROM pme_organizations WHERE id=?',[$org]),$configuration,array_values(array_filter((new Resources($this->app))->publicList($org),static fn($r)=>$r['company_id']===null)),($installation['organization_id']===$org?$installation:null)],JSON_THROW_ON_ERROR));
     }

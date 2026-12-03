@@ -4,10 +4,124 @@
     if (window.__nfseNacionalUiInitialized) { return; }
     window.__nfseNacionalUiInitialized = true;
 
+    var pendingConfirmation = null;
+    // One reusable confirmation flow, rendered with the application's Bootstrap modal components.
+    function confirmInModule(origin, message) {
+        if (pendingConfirmation || !origin || !origin.isConnected) { return Promise.resolve(false); }
+        return new Promise(function (resolve) {
+            var modal = document.createElement('div');
+            modal.id = 'nfse-confirm-modal'; modal.className = 'modal fade nfse-root nfse-confirm-modal'; modal.tabIndex = -1;
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'nfse-confirm-title'); modal.setAttribute('aria-describedby', 'nfse-confirm-message');
+            var dialog = document.createElement('div'); dialog.className = 'modal-dialog'; dialog.setAttribute('role', 'document');
+            var content = document.createElement('div'); content.className = 'modal-content';
+            var header = document.createElement('div'); header.className = 'modal-header';
+            var close = document.createElement('button'); close.type = 'button'; close.className = 'close'; close.setAttribute('aria-label', 'Fechar'); close.textContent = '×';
+            var title = document.createElement('h4'); title.id = 'nfse-confirm-title'; title.className = 'modal-title'; title.textContent = 'Confirmar operação';
+            header.appendChild(close); header.appendChild(title);
+            var body = document.createElement('div'); body.className = 'modal-body';
+            var text = document.createElement('p'); text.id = 'nfse-confirm-message'; text.className = 'no-margin nfse-preserve-text'; text.textContent = message; body.appendChild(text);
+            var footer = document.createElement('div'); footer.className = 'modal-footer';
+            var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-default'; cancel.textContent = 'Cancelar'; cancel.dataset.nfseConfirmCancel = '1';
+            var approve = document.createElement('button'); approve.type = 'button'; approve.className = 'btn btn-primary'; approve.textContent = 'Confirmar'; approve.dataset.nfseConfirmAccept = '1';
+            if (/exclu|remover|cancelar pendência/i.test(message)) { approve.className = 'btn btn-danger'; }
+            footer.appendChild(cancel); footer.appendChild(approve); content.appendChild(header); content.appendChild(body); content.appendChild(footer); dialog.appendChild(content); modal.appendChild(dialog);
+            var settled = false, answer = false, fallbackBackdrop = null, ownedBackdrop = null, layerObserver = null;
+            var backdropsBefore = new Set(document.querySelectorAll('.modal-backdrop'));
+            function captureBackdrop() {
+                if (ownedBackdrop && ownedBackdrop.isConnected) { return; }
+                document.querySelectorAll('.modal-backdrop').forEach(function (element) {
+                    if (!backdropsBefore.has(element)) { ownedBackdrop = element; }
+                });
+                if (ownedBackdrop) { ownedBackdrop.classList.add('nfse-confirm-backdrop'); }
+            }
+            function elevateConfirmation() {
+                if (settled || !modal.isConnected) { return; }
+                captureBackdrop();
+                var highest = 1050;
+                document.querySelectorAll('.modal, .modal-backdrop, [role="dialog"], [role="alertdialog"]').forEach(function (element) {
+                    if (element === modal || element === ownedBackdrop || modal.contains(element)) { return; }
+                    var style = window.getComputedStyle(element);
+                    if (style.display === 'none' || style.visibility === 'hidden') { return; }
+                    var layer = parseInt(style.zIndex, 10);
+                    if (Number.isFinite(layer)) { highest = Math.max(highest, layer); }
+                });
+                [[ownedBackdrop, highest + 10], [modal, highest + 20]].forEach(function (pair) {
+                    if (!pair[0]) { return; }
+                    if (pair[0].style.getPropertyValue('z-index') !== String(pair[1]) || pair[0].style.getPropertyPriority('z-index') !== 'important') {
+                        pair[0].style.setProperty('z-index', String(pair[1]), 'important');
+                    }
+                });
+            }
+            function focusConfirmation(event) {
+                if (settled || !modal.isConnected || modal.contains(event.target)) { return; }
+                event.stopImmediatePropagation(); cancel.focus();
+            }
+            function confirmationKey(event) {
+                if (settled || !modal.isConnected) { return; }
+                if (event.key === 'Escape' || event.keyCode === 27) {
+                    event.preventDefault(); event.stopImmediatePropagation(); finish(false);
+                }
+            }
+            var bootstrap = window.jQuery && window.jQuery.fn && typeof window.jQuery.fn.modal === 'function';
+            function cleanup() {
+                if (settled) { return; } settled = true;
+                if (layerObserver) { layerObserver.disconnect(); }
+                document.removeEventListener('focusin', focusConfirmation, true);
+                document.removeEventListener('keydown', confirmationKey, true);
+                if (bootstrap) { window.jQuery(modal).off('.nfseConfirm'); }
+                modal.remove(); if (ownedBackdrop) { ownedBackdrop.remove(); }
+                if (fallbackBackdrop) { fallbackBackdrop.remove(); }
+                var another = document.querySelector('.modal.in, .modal.show');
+                if (another) { document.body.classList.add('modal-open'); }
+                else { document.body.classList.remove('modal-open'); }
+                pendingConfirmation = null;
+                if (origin.isConnected && typeof origin.focus === 'function') { origin.focus(); }
+                resolve(answer && origin.isConnected);
+            }
+            function finish(value) {
+                if (settled) { return; } answer = value; approve.disabled = true;
+                if (bootstrap) { window.jQuery(modal).modal('hide'); } else { cleanup(); }
+            }
+            pendingConfirmation = modal;
+            close.addEventListener('click', function () { finish(false); }); cancel.addEventListener('click', function () { finish(false); }); approve.addEventListener('click', function () { finish(true); });
+            modal.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' || event.keyCode === 27) { event.preventDefault(); event.stopPropagation(); finish(false); }
+                if (event.key === 'Tab') {
+                    var controls = [close,cancel,approve], first=controls[0], last=controls[2];
+                    if (event.shiftKey && document.activeElement===first) { event.preventDefault(); last.focus(); }
+                    else if (!event.shiftKey && document.activeElement===last) { event.preventDefault(); first.focus(); }
+                }
+            });
+            document.body.appendChild(modal);
+            elevateConfirmation();
+            document.addEventListener('focusin', focusConfirmation, true);
+            document.addEventListener('keydown', confirmationKey, true);
+            if (window.MutationObserver) {
+                layerObserver = new MutationObserver(elevateConfirmation);
+                layerObserver.observe(document.body, {subtree:true, childList:true, attributes:true, attributeFilter:['style','class']});
+            }
+            if (bootstrap) {
+                window.jQuery(modal).on('hidden.bs.modal.nfseConfirm', cleanup).on('shown.bs.modal.nfseConfirm', function () {
+                    elevateConfirmation(); cancel.focus();
+                    Promise.resolve().then(elevateConfirmation);
+                }).modal({show:true,keyboard:true,backdrop:'static'});
+            } else {
+                // Local component fallback, never a browser/OS dialog.
+                fallbackBackdrop=document.createElement('div'); fallbackBackdrop.className='modal-backdrop fade in nfse-confirm-backdrop'; ownedBackdrop=fallbackBackdrop; document.body.appendChild(fallbackBackdrop);
+                document.body.classList.add('modal-open'); modal.style.display='block'; modal.classList.add('in'); cancel.focus();
+            }
+            elevateConfirmation();
+            // Perfex and theme handlers may assign modal layers after Bootstrap's own events.
+            Promise.resolve().then(elevateConfirmation);
+        });
+    }
+
     var activeRequests = new WeakSet();
     var initializedRoots = new WeakSet();
     var bridgedValidators = new WeakMap();
     var invoiceRecipientForms = new WeakMap();
+    var nativeInvoiceTabStates = new WeakMap();
+    var invoicePanelInstance = 0;
     var emissionProfileStates = new WeakMap();
     var ibptDisplayStates = new WeakMap();
     var ibptManagerStates = new WeakMap();
@@ -33,7 +147,7 @@
             if (typeof value === 'string') { if (value.trim()) { result.push(value); } return; }
             if (Array.isArray(value)) { value.forEach(collect); return; }
             if (typeof value === 'object') {
-                if (typeof value.message === 'string') { result.push((value.field ? value.field + ': ' : '') + value.message); }
+                if (typeof value.message === 'string') { result.push((value.field ? value.field + ': ' : '') + (typeof value.code === 'string' && value.code && value.message.indexOf(value.code + ':') !== 0 ? value.code + ': ' : '') + value.message); }
                 else { Object.keys(value).forEach(function (key) { collect(value[key]); }); }
             }
         }
@@ -49,7 +163,7 @@
         var text = document.createElement('p');
         text.textContent = message || (type === 'error' ? 'Não foi possível concluir a operação.' : 'Operação concluída.');
         area.appendChild(text);
-        var details = errorTexts(errors);
+        var details = errorTexts(errors).filter(function (detail) { return !message || message.indexOf(detail) === -1; });
         if (details.length) {
             var list = document.createElement('ul');
             details.forEach(function (detail) { var li = document.createElement('li'); li.textContent = detail; list.appendChild(li); });
@@ -79,6 +193,7 @@
         if (input && doc.draft_hash) { input.value = doc.draft_hash; }
         if (knownStatuses.indexOf(doc.status) !== -1) {
             root.querySelectorAll('.nfse-title-line .nfse-status').forEach(function (badge) { badge.className = 'label ' + statusClasses[doc.status] + ' nfse-status nfse-status-' + doc.status; badge.textContent = statusLabels[doc.status]; });
+            root.querySelectorAll('[data-nfse-fiscal-label].label').forEach(function (badge) { badge.className = 'label ' + statusClasses[doc.status]; });
         }
         var fiscal = doc.fiscal_status;
         if (fiscal && typeof fiscal === 'object') {
@@ -143,11 +258,27 @@
     }
     function displayFailure(node, error, transmitting) {
         var message = error.name === 'AbortError' ? 'A consulta demorou além do esperado. Reabra o documento para conferir a situação.' : error.message;
-        if (transmitting && (!error.payload || error.httpStatus >= 500)) { message += ' O resultado da transmissão pode estar pendente; consulte a DPS antes de emitir novamente.'; }
-        notify(node, 'error', message, error.errors);
         var data = error.payload && error.payload.data;
+        var diagnostic = data && plainObject(data.diagnostic) ? data.diagnostic : null;
+        if (transmitting && !diagnostic && (!error.payload || error.httpStatus >= 500)) { message += ' O resultado da transmissão pode estar pendente; consulte a DPS antes de emitir novamente.'; }
+        notify(node, 'error', message, diagnostic && (diagnostic.submission || diagnostic.lookup) ? [] : error.errors);
         var logUrl = data && safeUrl(data.log_url);
         var area = feedbackOf(node);
+        if (area && diagnostic) {
+            var heading = document.createElement('strong');
+            heading.textContent = typeof diagnostic.title === 'string' ? diagnostic.title : 'Diagnóstico da API';
+            area.appendChild(heading);
+            if (typeof diagnostic.action === 'string') { var guidance = document.createElement('p'); guidance.textContent = diagnostic.action; area.appendChild(guidance); }
+            if (Array.isArray(diagnostic.suggestions)) { diagnostic.suggestions.forEach(function (text) { if (typeof text === 'string') { var suggestion = document.createElement('p'); suggestion.textContent = 'Sugestão de correção: ' + text; area.appendChild(suggestion); } }); }
+            [['submission', 'Envio da DPS'], ['lookup', 'Consulta posterior da DPS']].forEach(function (stage) {
+                var part = diagnostic[stage[0]];
+                if (!plainObject(part)) { return; }
+                var label = document.createElement('p');
+                label.textContent = stage[1] + ': ' + (Number(part.http_status) > 0 ? 'HTTP ' + part.http_status : 'sem resposta HTTP conclusiva');
+                area.appendChild(label);
+                errorTexts(part.errors).forEach(function (detail) { var line = document.createElement('p'); line.textContent = detail; area.appendChild(line); });
+            });
+        }
         if (area && logUrl && /\/nfse_nacional\/logs\?/.test(logUrl)) {
             var link = document.createElement('a');
             link.className = 'btn btn-default btn-sm';
@@ -155,6 +286,18 @@
             link.textContent = 'Ver detalhes no log';
             area.appendChild(link);
         }
+    }
+    function documentOriginUrl(url, node) {
+        var safe = safeUrl(url); if (!safe) { return url; }
+        var target = new URL(safe), match = target.pathname.match(/^(.*\/admin\/)nfse_nacional\/document\/[1-9][0-9]*$/);
+        if (!match) { return url; }
+        var root = node && node.closest('[data-nfse-return-url]');
+        var source = safeUrl(root ? root.dataset.nfseReturnUrl : window.location.href);
+        if (!source) { return url; }
+        var origin = new URL(source), route = origin.pathname.slice(match[1].length);
+        if (!origin.pathname.startsWith(match[1]) || !/^(?:invoices(?:\/(?:recurring|list_invoices\/[1-9][0-9]*|invoice(?:\/[1-9][0-9]*)?))?|clients(?:\/client\/[1-9][0-9]*)?|nfse_nacional(?:\/(?:reports|national(?:\/(?:issued|received))?|accounting|logs|log_detail|competence_rates|automation))?|settings)\/?$/.test(route)) { return url; }
+        target.searchParams.set('return_to', origin.href);
+        return target.href;
     }
     async function navigateResponse(node, payload) {
         var panel = node.closest('.nfse-invoice-panel[data-nfse-context-url]');
@@ -167,7 +310,7 @@
             return true;
         }
         var url = payload.data && safeUrl(payload.data.url);
-        if (node.dataset.nfseNavigate === '1' && url) { window.location.assign(url); return true; }
+        if (node.dataset.nfseNavigate === '1' && url) { window.location.assign(documentOriginUrl(url, node)); return true; }
         if (node.dataset.reload === '1') { window.setTimeout(function () { window.location.reload(); }, 500); return true; }
         return false;
     }
@@ -392,6 +535,7 @@
         refreshIbptManager(panel);
     }
     async function refreshIbptTable(button) {
+        if (!await confirmInModule(button, 'Confirmar a atualização da tabela IBPT?')) { return; }
         var panel = button.closest('[data-nfse-ibpt-manager]');
         var root = rootOf(button), form = root && root.closest('form');
         var state = panel && ibptManagerStates.get(panel);
@@ -424,6 +568,7 @@
         }
     }
     async function importIbptTable(button) {
+        if (!await confirmInModule(button, 'Importar a tabela IBPT selecionada?')) { return; }
         var panel = button.closest('[data-nfse-ibpt-manager]');
         var root = rootOf(button), form = root && root.closest('form');
         var state = panel && ibptManagerStates.get(panel);
@@ -476,7 +621,8 @@
                     var response = await fetch(endpoint, {method: 'POST', body: body, credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: controller.signal});
                     var csrfName = response.headers.get('X-NFSe-CSRF-Name'), csrfHash = response.headers.get('X-NFSe-CSRF-Hash');
                     if (csrfName && csrfHash) { updateCsrf({name: csrfName, hash: csrfHash}); }
-                    if (!response.ok || (response.headers.get('Content-Type') || '').indexOf('application/zip') === -1) {
+                    var reportDownload = form.dataset.downloadKind === 'pdf';
+                    if (!response.ok || (response.headers.get('Content-Type') || '').indexOf(reportDownload ? 'application/pdf' : 'application/zip') === -1) {
                         var payload;
                         try { payload = await response.json(); } catch (parseError) {
                             if (parseError.name === 'AbortError') { throw parseError; }
@@ -485,13 +631,13 @@
                         updateCsrf(payload.csrf);
                         var problem = new Error(payload.message || 'O pacote não foi gerado.'); problem.payload = payload; throw problem;
                     }
-                    var nameMatch = /filename="([A-Za-z0-9._-]+\.zip)"/.exec(response.headers.get('Content-Disposition') || '');
+                    var nameMatch = (reportDownload ? /filename="([A-Za-z0-9._-]+\.pdf)"/ : /filename="([A-Za-z0-9._-]+\.zip)"/).exec(response.headers.get('Content-Disposition') || '');
                     var blob = await response.blob(), download = document.createElement('a');
                     var objectUrl = URL.createObjectURL(blob);
-                    download.href = objectUrl; download.download = nameMatch ? nameMatch[1] : 'NFSe_pacote_mensal.zip';
+                    download.href = objectUrl; download.download = nameMatch ? nameMatch[1] : (reportDownload ? 'Fechamento_NFSe.pdf' : 'NFSe_pacote_mensal.zip');
                     document.body.appendChild(download); download.click(); download.remove();
                     window.setTimeout(function () { URL.revokeObjectURL(objectUrl); }, 1000);
-                    notify(form, 'success', 'Pacote gerado. O download foi iniciado.');
+                    notify(form, 'success', reportDownload ? 'Relatório de fechamento gerado. O download foi iniciado.' : 'Pacote gerado. O download foi iniciado.');
                 } finally { window.clearTimeout(timer); }
             });
         } catch (error) {
@@ -502,8 +648,8 @@
     }
     async function submitForm(form) {
         if (activeRequests.has(form) || (form.dataset.nfseForm !== 'document' && !validForm(form))) { return; }
-        var confirmation = form.dataset.nfseConfirm || form.dataset.confirm;
-        if (confirmation && !window.confirm(confirmation)) { return; }
+        var confirmation = form.dataset.nfseConfirm || form.dataset.confirm || ({'target':'Criar esta automação para o cliente e tomador selecionados?', 'target-remove':'Remover esta seleção de automação?', 'automation-cancel':'Cancelar esta pendência de emissão?', 'automation-action':'Retomar esta pendência? A situação fiscal será revalidada antes de qualquer emissão.', 'document':'Salvar as alterações deste rascunho?'})[form.dataset.nfseForm] || 'Salvar os dados informados?';
+        if (!await confirmInModule(form, confirmation) || activeRequests.has(form) || (form.dataset.nfseForm !== 'document' && !validForm(form))) { return; }
         if (form.id === 'nfse-recipient-form') { rememberClientTab(form.closest('.nfse-client-tab'), '#nfse-client-recipients'); }
         activeRequests.add(form);
         var body = new FormData(form);
@@ -518,7 +664,8 @@
     }
     async function action(button) {
         if (activeRequests.has(button)) { return; }
-        if (button.dataset.nfseConfirm && !window.confirm(button.dataset.nfseConfirm)) { return; }
+        var confirmation = button.dataset.nfseConfirm || (button.dataset.nfseEmission === '1' ? 'Emitir NFS-e? Os dados serão validados e a DPS será transmitida ao ambiente configurado.' : 'Confirmar esta operação?');
+        if (!await confirmInModule(button, confirmation) || activeRequests.has(button)) { return; }
         if ((button.dataset.nfseUrl || '').indexOf('/delete_recipient/') !== -1) { rememberClientTab(button.closest('.nfse-client-tab'), '#nfse-client-recipients'); }
         var preparation = button.hasAttribute('data-nfse-use-recipient') && button.closest('.nfse-invoice-panel');
         var recipientChoice = preparation && preparation.querySelector('[data-nfse-prepare-recipient]');
@@ -527,6 +674,17 @@
             if (recipientChoice.disabled || !validRecipientSelection(recipientChoice.value)) { return; }
             preparationBody = new FormData();
             preparationBody.set('recipient_selection', recipientChoice.value);
+        }
+        var competencePanel = button.hasAttribute('data-nfse-use-competence') && button.closest('.nfse-invoice-panel');
+        var competenceChoice = competencePanel && competencePanel.querySelector('[data-nfse-prepare-competence]');
+        if (competenceChoice && !competenceChoice.disabled && !competenceChoice.checkValidity()) {
+            competenceChoice.reportValidity();
+            return;
+        }
+        var explicitCompetence = button.dataset.nfseCompetence || (competenceChoice && !competenceChoice.disabled ? competenceChoice.value : '');
+        if (explicitCompetence) {
+            preparationBody = preparationBody || new FormData();
+            preparationBody.set('fiscal_competence', explicitCompetence);
         }
         activeRequests.add(button);
         busy(button, true);
@@ -557,6 +715,7 @@
                     review.type = 'button'; review.classList.add('nfse-action'); review.textContent = 'Abrir rascunho e conferir situação';
                     review.dataset.nfseUrl = button.dataset.nfseUrl.replace('/emit_invoice/', '/prepare/'); review.dataset.nfseNavigate = '1';
                     if (button.hasAttribute('data-nfse-use-recipient')) { review.dataset.nfseUseRecipient = '1'; }
+                    if (explicitCompetence) { review.dataset.nfseCompetence = explicitCompetence; }
                 }
                 if (area) { area.appendChild(review); }
             }
@@ -567,6 +726,7 @@
         var form = document.getElementById('nfse-document-form');
         if (!form || activeRequests.has(form) || !validForm(form)) { return; }
         var transmitting = button.dataset.nfseDocumentAction === 'transmit';
+        if (!await confirmInModule(button, transmitting ? 'Emitir NFS-e? As alterações serão salvas, os dados validados e a DPS será transmitida ao ambiente configurado.' : 'Salvar e validar os dados deste rascunho?') || activeRequests.has(form) || !validForm(form)) { return; }
         var body = new FormData(form);
         activeRequests.add(form);
         busy(form, true);
@@ -932,6 +1092,7 @@
         return true;
     }
     async function submitSettings(root) {
+        if (!await confirmInModule(root, 'Salvar as configurações da NFS-e?')) { return; }
         if (activeRequests.has(root) || !validScope(root)) { return; }
         activeRequests.add(root);
         var body = scopedFormData(root);
@@ -968,6 +1129,27 @@
         link.href = url; link.className = 'btn btn-default btn-sm'; link.textContent = label;
         area.appendChild(link);
     }
+    function isolateInvoicePanel(panel, instance) {
+        instance = instance || 'modal-' + (++invoicePanelInstance);
+        var ids = new Map(), elements = [panel].concat(Array.from(panel.querySelectorAll('*')));
+        elements.forEach(function (element) {
+            if (element.id) { ids.set(element.id, element.id + '-' + instance); }
+        });
+        elements.forEach(function (element) {
+            if (element.id) { element.id = ids.get(element.id); }
+            ['for', 'aria-controls', 'aria-labelledby', 'aria-describedby', 'aria-owns', 'aria-activedescendant'].forEach(function (attribute) {
+                if (element.hasAttribute(attribute)) {
+                    element.setAttribute(attribute, element.getAttribute(attribute).split(/\s+/).map(function (id) { return ids.get(id) || id; }).join(' '));
+                }
+            });
+            ['href', 'data-target'].forEach(function (attribute) {
+                var target = element.getAttribute(attribute);
+                if (target && target.charAt(0) === '#' && ids.has(target.slice(1))) { element.setAttribute(attribute, '#' + ids.get(target.slice(1))); }
+            });
+        });
+        panel.dataset.nfseContextInstance = instance;
+        return panel;
+    }
     function invoiceContext(url) {
         return queueRequest(async function () {
             var endpoint = safeUrl(url);
@@ -991,14 +1173,81 @@
             } finally { window.clearTimeout(timer); }
         });
     }
+    async function loadDeferredInvoicePanel(panel) {
+        if (!panel.isConnected || activeRequests.has(panel)) { return; }
+        activeRequests.add(panel);
+        var status = panel.querySelector('[data-nfse-invoice-loading]');
+        var retry = panel.querySelector('[data-nfse-retry-invoice]');
+        if (status) { status.textContent = 'Carregando os dados da NFS-e. A fatura permanece disponível.'; }
+        if (retry) { retry.hidden = true; }
+        try {
+            var replacement = await invoiceContext(panel.dataset.nfseContextUrl);
+            if (!panel.isConnected) { return; }
+            if (replacement.dataset.nfseInvoiceId !== panel.dataset.nfseInvoiceId || replacement.hasAttribute('data-nfse-invoice-deferred')) {
+                throw new Error('O painel retornado não corresponde à fatura.');
+            }
+            panel.replaceWith(replacement);
+            initializeRoot(replacement);
+        } catch (error) {
+            if (!panel.isConnected) { return; }
+            if (status) { status.textContent = 'Não foi possível carregar a NFS-e. Os dados financeiros da fatura permanecem disponíveis. Tente novamente.'; }
+            if (retry) { retry.hidden = false; }
+        } finally { activeRequests.delete(panel); }
+    }
     async function refreshInvoicePanel(panel, message) {
         var replacement = await invoiceContext(panel.dataset.nfseContextUrl);
         if (replacement.dataset.nfseInvoiceId !== panel.dataset.nfseInvoiceId) { throw new Error('A fatura foi alterada. Reabra seu painel.'); }
         if (!panel.isConnected) { return null; }
+        if (panel.dataset.nfseContextInstance) { isolateInvoicePanel(replacement, panel.dataset.nfseContextInstance); }
         panel.replaceWith(replacement);
         initializeRoot(replacement);
         if (message) { notify(replacement, 'success', message); }
         return replacement;
+    }
+    function initializeNativeInvoiceTab() {
+        var invoice = document.getElementById('invoice');
+        if (!invoice) { return; }
+        var nativeTab = invoice.querySelector('a[data-toggle="tab"][href="#tab_invoice"]');
+        var nativePane = invoice.querySelector('#tab_invoice');
+        var source = invoice.querySelector('a[data-nfse-open-invoice][data-nfse-context-url]');
+        if (!nativeTab || !nativePane || !source || !/^[1-9][0-9]*$/.test(source.dataset.nfseOpenInvoice || '') || !safeUrl(source.dataset.nfseContextUrl)) { return; }
+        var bar = nativeTab.closest('ul[role="tablist"]'), content = nativePane.parentElement;
+        if (!bar || !content || !content.classList.contains('tab-content') || invoice.querySelector('[data-nfse-native-tab]')) { return; }
+        var id = source.dataset.nfseOpenInvoice, paneId = 'nfse-native-invoice-' + id;
+        var item = document.createElement('li'); item.setAttribute('role', 'presentation');
+        var link = document.createElement('a'); link.href = '#' + paneId; link.textContent = 'NFS-e';
+        link.id = paneId + '-tab'; link.dataset.toggle = 'tab'; link.dataset.nfseNativeTab = id;
+        link.setAttribute('role', 'tab'); link.setAttribute('aria-controls', paneId); link.setAttribute('aria-expanded', 'false');
+        item.appendChild(link); nativeTab.closest('li').after(item);
+        var pane = document.createElement('div'); pane.id = paneId; pane.className = 'tab-pane';
+        pane.dataset.nfseNativePane = id; pane.setAttribute('role', 'tabpanel'); pane.setAttribute('aria-labelledby', link.id);
+        var toolbar = document.createElement('div'); toolbar.className = 'text-right mbot10';
+        var refresh = document.createElement('button'); refresh.type = 'button'; refresh.className = 'btn btn-default btn-sm';
+        refresh.dataset.nfseRefreshNative = ''; refresh.textContent = 'Atualizar NFS-e'; toolbar.appendChild(refresh);
+        var host = document.createElement('div'); host.dataset.nfseNativeHost = '';
+        var hint = document.createElement('p'); hint.className = 'help-block'; hint.textContent = 'Abra esta guia para consultar a NFS-e vinculada à fatura.';
+        host.appendChild(hint); pane.append(toolbar, host); content.appendChild(pane);
+        nativeInvoiceTabStates.set(pane, {id: id, url: source.dataset.nfseContextUrl, host: host, loaded: false, pending: false});
+    }
+    async function loadNativeInvoiceTab(link, refresh) {
+        var pane = document.getElementById(link.getAttribute('aria-controls'));
+        var state = pane && nativeInvoiceTabStates.get(pane);
+        if (!state || !pane.isConnected || state.pending || (state.loaded && !refresh)) { return; }
+        state.pending = true;
+        var toolbar = pane.querySelector('[data-nfse-refresh-native]'); if (toolbar) { toolbar.disabled = true; }
+        var status = document.createElement('p'); status.className = 'help-block'; status.setAttribute('role', 'status');
+        status.textContent = 'Consultando a NFS-e desta fatura…'; state.host.replaceChildren(status);
+        try {
+            var panel = await invoiceContext(state.url);
+            if (!pane.isConnected) { return; }
+            if (panel.dataset.nfseInvoiceId !== state.id || panel.hasAttribute('data-nfse-invoice-deferred')) { throw new Error('A NFS-e retornada não corresponde à fatura.'); }
+            state.host.replaceChildren(panel); initializeRoot(panel); state.loaded = true;
+        } catch (error) {
+            if (!pane.isConnected) { return; }
+            state.loaded = false; status.className = 'alert alert-warning';
+            status.textContent = 'Não foi possível consultar a NFS-e desta fatura. Use Atualizar NFS-e para tentar novamente. As outras guias permanecem disponíveis.';
+            state.host.replaceChildren(status);
+        } finally { state.pending = false; if (toolbar) { toolbar.disabled = false; } }
     }
     function invoiceModal() {
         var modal = document.getElementById('nfse-invoice-modal');
@@ -1022,11 +1271,25 @@
         }
         return modal;
     }
+    function invoiceContextVisible(element) {
+        if (!element || !element.isConnected || !element.getClientRects().length) { return false; }
+        for (var node = element; node && node.nodeType === 1; node = node.parentElement) {
+            var style = window.getComputedStyle(node);
+            if (node.hidden || style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') { return false; }
+        }
+        return true;
+    }
     async function openInvoiceContext(button) {
         var id = button.dataset.nfseOpenInvoice;
         if (!/^[1-9][0-9]*$/.test(id || '') || activeRequests.has(button)) { return; }
+        initializeNativeInvoiceTab();
+        var nativeLink = document.querySelector('#invoice [data-nfse-native-tab="' + id + '"]');
+        if (nativeLink && invoiceContextVisible(nativeLink.closest('#invoice')) && window.jQuery && window.jQuery.fn && typeof window.jQuery.fn.tab === 'function') {
+            window.jQuery(nativeLink).tab('show'); loadNativeInvoiceTab(nativeLink, false); return;
+        }
         var existing = document.getElementById('nfse-invoice-panel-' + id);
-        if (existing) {
+        if (existing && (existing.closest('.modal') || invoiceContextVisible(existing))) {
+            if (existing.hasAttribute('data-nfse-invoice-deferred')) { loadDeferredInvoicePanel(existing); }
             var parentModal = existing.closest('.modal');
             if (parentModal && window.jQuery) { window.jQuery(parentModal).modal({show: true, keyboard: true}); }
             existing.scrollIntoView({behavior: 'smooth', block: 'center'});
@@ -1045,6 +1308,7 @@
             if (panel.dataset.nfseInvoiceId !== id) { throw new Error('A fatura retornada não corresponde à seleção. Reabra a página.'); }
             if (modal.dataset.requestedInvoice !== id) { return; }
             modal.querySelector('.nfse-feedback').hidden = true;
+            isolateInvoicePanel(panel);
             host.replaceChildren(panel);
             initializeRoot(panel);
         } catch (error) { if (modal.dataset.requestedInvoice === id) { displayFailure(modal, error, false); } }
@@ -1069,18 +1333,78 @@
         var summary = field.querySelector('[data-nfse-automation-summary]'); if (!summary) { return; }
         var selected = select.options[select.selectedIndex];
         var message = selected ? selected.dataset.automationSummary || '' : '';
+        var trigger = field.querySelector('[data-nfse-invoice-trigger]');
+        if (trigger) {
+            var events = JSON.parse(selected && selected.dataset.automationEvents || '[]');
+            var only = field.querySelector('[data-nfse-only]');
+            var invalidPaid=only&&only.checked&&(trigger.value==='paid'||(trigger.value==='inherit'&&events.indexOf('paid')!==-1));
+            if(invalidPaid){trigger.setCustomValidity('Somente NFS-e não possui recebimento. Escolha após criação ou emissão manual.');summary.textContent='Somente NFS-e: selecione após criação ou não emitir automaticamente.';return;}
+            var conflict = trigger.value === 'inherit' && events.length > 1;
+            trigger.setCustomValidity(conflict ? 'Escolha após criação ou após pagamento integral para esta fatura.' : '');
+            if (trigger.value === '' || conflict) { summary.textContent = 'Revise a escolha: selecione criação ou pagamento integral. A emissão automática ficará bloqueada até definir um único momento.'; return; }
+            if (trigger.value === 'disabled') { summary.textContent = 'Emissão automática desabilitada para esta fatura.'; return; }
+            if (trigger.value === 'inherit') { summary.textContent = message || 'Nenhuma automação aplicável ao cliente/tomador selecionado.'; return; }
+            summary.textContent = (trigger.value === 'created' ? 'Emissão após criar a fatura. Prazo: ' + trigger.dataset.createdDelay : 'Emissão após pagamento integral. Prazo: ' + trigger.dataset.paidDelay) + ' minutos.';
+            return;
+        }
         var explicit = field.querySelector('[name="nfse_nacional_automatic"]');
         summary.textContent = (message || 'Nenhuma emissão automática selecionada para este tomador.') + (explicit && explicit.checked ? ' Emissão antecipada selecionada para esta fatura.' : '');
+        field.querySelectorAll('[data-nfse-invoice-automation]').forEach(function (input) {
+            if (input.value !== 'inherit') { summary.textContent += ' ' + (input.dataset.nfseInvoiceAutomation === 'paid' ? 'Após pagamento integral' : 'Após criação') + ': ' + (input.value === 'enabled' ? 'habilitada nesta fatura.' : 'desabilitada nesta fatura.'); }
+        });
     }
     document.addEventListener('change', function (event) {
         var field = event.target.closest('[data-nfse-invoice-recipient-field]');
         if (field) { var select = field.querySelector('[data-nfse-invoice-recipient]'); if (select) { updateAutomationSummary(select); } }
+    });
+    function syncInvoiceBilling(state, fromCheckbox) {
+        var form=state.client.closest('form'), field=state.select.closest('[data-nfse-invoice-recipient-field]');
+        var check=field.querySelector('[data-nfse-only]'), modes=form.querySelector('select[name="allowed_payment_modes[]"]');
+        if (!check || !modes || !state.fiscalModeId || state.billingBusy) { return; }
+        state.billingBusy=true;
+        try {
+            var selected=Array.from(modes.selectedOptions).map(function(o){return o.value;});
+            if (fromCheckbox) {
+                if (check.checked) { state.billingModesBefore=selected.filter(function(v){return v!==state.fiscalModeId;}); selected=[state.fiscalModeId]; }
+                else { selected=state.billingModesBefore || []; }
+                Array.from(modes.options).forEach(function(o){o.selected=selected.indexOf(o.value)!==-1;});
+                refreshRecipientPicker(modes);
+            } else { check.checked=selected.indexOf(state.fiscalModeId)!==-1; if(check.checked&&selected.length>1){state.billingModesBefore=selected.filter(function(v){return v!==state.fiscalModeId;});Array.from(modes.options).forEach(function(o){o.selected=o.value===state.fiscalModeId;});refreshRecipientPicker(modes);} }
+            var active=check.checked;
+            var get=function(name){return form.querySelector('[name="'+name+'"]');};
+            if (active && !state.billingBefore) {
+                state.billingBefore={discount_type:get('discount_type')&&get('discount_type').value||'',discount_percent:get('discount_percent')&&get('discount_percent').value||'0',adjustment:get('adjustment')&&get('adjustment').value||'0'};
+                if (state.invoiceId!=='0' && state.billingBefore.discount_percent==='100') { state.billingBefore.discount_type=''; state.billingBefore.discount_percent='0'; }
+            }
+            var values=active?{discount_type:'after_tax',discount_percent:'100',adjustment:'0'}:state.billingBefore;
+            if (values) {
+                Object.keys(values).forEach(function(name){var input=get(name);if(input){input.value=values[name];input.dispatchEvent(new Event('change',{bubbles:true}));}});
+                if (!active) { state.billingBefore=null; }
+            }
+            ['discount_percent','adjustment'].forEach(function(name){var input=get(name);if(input){input.readOnly=active;}});
+            var reminders=get('cancel_overdue_reminders'); if(active&&reminders){reminders.checked=true;}
+            var hint=field.querySelector('[data-nfse-only-hint]');if(hint){hint.hidden=!active;}
+            var trigger=field.querySelector('[data-nfse-invoice-trigger]'), paid=trigger&&Array.from(trigger.options).find(function(o){return o.value==='paid';});
+            if(paid){if(!paid.dataset.originalDisabled){paid.dataset.originalDisabled=paid.disabled?'1':'0';}paid.disabled=active||paid.dataset.originalDisabled==='1';}
+            if(active&&trigger&&trigger.value==='paid'){trigger.value='disabled';}
+            updateAutomationSummary(state.select);
+        } finally {state.billingBusy=false;}
+    }
+    document.addEventListener('change',function(event){
+        var form=event.target.closest('form#invoice-form'),state=form&&invoiceRecipientForms.get(form);
+        if(!state){return;}
+        if(event.target.matches('[data-nfse-only]')){syncInvoiceBilling(state,true);}
+        else if(event.target.matches('select[name="allowed_payment_modes[]"]')){syncInvoiceBilling(state,false);}
     });
     function resetInvoiceRecipient(state) {
         state.select.replaceChildren(new Option('Usar padrão do cliente', ''));
         state.select.value = '';
         state.select.disabled = true;
         state.scopeInput.disabled = true;
+        state.select.closest('[data-nfse-invoice-recipient-field]').querySelectorAll('[data-nfse-only],[data-nfse-only-hidden]').forEach(function(e){e.disabled=true;});
+        state.select.closest('[data-nfse-invoice-recipient-field]').querySelectorAll('[data-nfse-invoice-automation]').forEach(function (input) { input.disabled = true; input.value = 'inherit'; });
+        var trigger = state.select.closest('[data-nfse-invoice-recipient-field]').querySelector('[data-nfse-invoice-trigger]');
+        if (trigger) { trigger.disabled = true; trigger.value = 'inherit'; trigger.setCustomValidity(''); }
         refreshRecipientPicker(state.select);
     }
     async function loadInvoiceRecipientOptions(form, force) {
@@ -1121,7 +1445,9 @@
                     throw new Error('A lista de tomadores não pôde ser exibida. Reabra a fatura.');
                 }
                 values.push(item.value);
-                var option = new Option(item.label, item.value); option.dataset.automationSummary = item.automation_summary || ''; fragment.appendChild(option);
+                var option = new Option(item.label, item.value); option.dataset.automationSummary = item.automation_summary || '';
+                if (item.automation_events && (!Array.isArray(item.automation_events) || item.automation_events.some(function (event) { return ['created', 'paid'].indexOf(event) === -1; }))) { throw new Error('As regras do tomador precisam ser revisadas.'); }
+                option.dataset.automationEvents = JSON.stringify(item.automation_events || []); fragment.appendChild(option);
             });
             if (values.indexOf('') === -1 || values.indexOf(data.selection) === -1) { throw new Error('O tomador salvo não está disponível. Revise o cadastro do cliente antes de emitir.'); }
             state.select.replaceChildren(fragment);
@@ -1129,6 +1455,35 @@
             state.select.disabled = false;
             state.scopeInput.value = state.scope;
             state.scopeInput.disabled = false;
+            var trigger = state.select.closest('[data-nfse-invoice-recipient-field]').querySelector('[data-nfse-invoice-trigger]');
+            if (trigger) {
+                var choice = data.automation_trigger;
+                if (choice === undefined) {
+                    var modes = data.automation_modes || {created: 'inherit', paid: 'inherit'};
+                    var enabled = ['created', 'paid'].filter(function (event) { return modes[event] === 'enabled'; });
+                    choice = enabled.length === 1 ? enabled[0] : (modes.created === 'inherit' && modes.paid === 'inherit' ? 'inherit' : (modes.created === 'disabled' && modes.paid === 'disabled' ? 'disabled' : ''));
+                }
+                if (['', 'inherit', 'created', 'paid', 'disabled'].indexOf(choice) === -1) { throw new Error('A escolha de emissão precisa ser revisada.'); }
+                var chosenOption = Array.from(trigger.options).find(function (option) { return option.value === choice; });
+                if (choice && chosenOption && chosenOption.disabled) { choice = ''; }
+                trigger.value = choice; trigger.disabled = false;
+            }
+            state.select.closest('[data-nfse-invoice-recipient-field]').querySelectorAll('[data-nfse-invoice-automation]').forEach(function (input) {
+                var mode = data.automation_modes && data.automation_modes[input.dataset.nfseInvoiceAutomation] || 'inherit';
+                if (['inherit', 'enabled', 'disabled'].indexOf(mode) === -1) { throw new Error('As regras desta fatura precisam ser revisadas.'); }
+                input.value = mode; input.disabled = false;
+            });
+            var billingCheck=state.select.closest('[data-nfse-invoice-recipient-field]').querySelector('[data-nfse-only]');
+            if(billingCheck && data.fiscal_only_mode_id){
+                state.fiscalModeId=String(data.fiscal_only_mode_id);
+                billingCheck.disabled=false; var hidden=state.select.closest('[data-nfse-invoice-recipient-field]').querySelector('[data-nfse-only-hidden]'); if(hidden){hidden.disabled=false;}
+                var payment=form.querySelector('select[name="allowed_payment_modes[]"]');
+                if(payment && state.invoiceId==='0'){
+                    var preferred=data.default_payment_mode?[String(data.default_payment_mode)]:state.billingGlobalModes||[];
+                    if(preferred.every(function(v){return Array.from(payment.options).some(function(o){return o.value===v;});})){state.billingModesBefore=state.billingGlobalModes||[];Array.from(payment.options).forEach(function(o){o.selected=preferred.indexOf(o.value)!==-1;});refreshRecipientPicker(payment);}
+                }
+                syncInvoiceBilling(state,false);
+            }
             refreshRecipientPicker(state.select);
             updateAutomationSummary(state.select);
             recipientFormStatus(state, 'Esta escolha será usada nas novas NFS-e desta fatura. O cliente responsável pela cobrança permanece o mesmo.', false);
@@ -1155,10 +1510,10 @@
             var match = action && new URL(action).pathname.match(/(?:^|\/)invoices\/invoice(?:\/([1-9][0-9]*))?\/?$/);
             if (!match || String(form.method).toLowerCase() !== 'post') { return; }
             var field = template.content.firstElementChild.cloneNode(true);
-            if (match[1]) { field.querySelectorAll('[data-nfse-auto-create-option]').forEach(function (node) { node.remove(); }); }
             anchor.insertAdjacentElement('afterend', field);
             var state = {client: client, clientId: null, select: field.querySelector('[data-nfse-invoice-recipient]'), scopeInput: field.querySelector('[data-nfse-invoice-recipient-scope]'),
                 status: field.querySelector('[data-nfse-invoice-recipient-status]'), endpoint: endpoint, invoiceId: match[1] || '0', scope: companyScope, generation: 0, controller: null};
+            var initialModes=form.querySelector('select[name="allowed_payment_modes[]"]');state.billingGlobalModes=initialModes?Array.from(initialModes.selectedOptions).map(function(o){return o.value;}):[];
             invoiceRecipientForms.set(form, state);
             loadInvoiceRecipientOptions(form, true);
         });
@@ -1178,6 +1533,7 @@
     function initializeRoot(root) {
         if (!root || initializedRoots.has(root)) { return; }
         initializedRoots.add(root);
+        if (root.hasAttribute('data-nfse-invoice-deferred')) { loadDeferredInvoicePanel(root); return; }
         initializeEmissionProfiles(root);
         initializeIbptManagers(root);
         sourceVisibility(root);
@@ -1195,6 +1551,52 @@
             }
         }
     }
+    function positionInvoiceGrid(table) {
+        if (!window.jQuery || !window.jQuery.fn || !window.jQuery.fn.DataTable) { return; }
+        var api = window.jQuery(table).DataTable(), headers = api.columns().header().toArray();
+        var column = headers.find(function (header) { return header.hasAttribute('data-nfse-invoice-column'); });
+        if (!column) { return; }
+        var originals = headers.filter(function (header) { return header !== column; });
+        var choice = column.dataset.nfseColumnPosition || 'last';
+        var match = /^after:(0|[1-9][0-9]{0,2})$/.exec(choice);
+        var position = match && originals[Number(match[1])] ? Number(match[1]) : originals.length - 1;
+        var last = !match || !originals[Number(match[1])];
+        var target = null;
+        for (var index = position; index >= 0; --index) {
+            if (originals[index].parentElement === column.parentElement) { target = originals[index]; break; }
+        }
+        function place(cell, anchor) {
+            if (!cell) { return; }
+            if (last) { cell.dataset.nfsePositionLast = '1'; } else { delete cell.dataset.nfsePositionLast; }
+            if (anchor && cell.parentElement === anchor.parentElement && anchor.nextElementSibling !== cell) { anchor.after(cell); }
+        }
+        place(column, target);
+        var columnIndex = headers.indexOf(column), targetIndex = headers.indexOf(target);
+        api.rows({page: 'current'}).every(function () {
+            var cell = api.cell(this.index(), columnIndex).node();
+            place(cell, targetIndex >= 0 ? api.cell(this.index(), targetIndex).node() : null);
+        });
+    }
+    function initializeInvoiceGrid() {
+        if (typeof document === 'undefined') { return; }
+        document.querySelectorAll('table.table-invoices.dataTable').forEach(function (table) {
+            if (!table.querySelector('[data-nfse-invoice-column]')) { return; }
+            var scroll = table.closest('.table-responsive');
+            if (scroll) {
+                var temporary = scroll.closest('[data-nfse-grid-scroll]');
+                if (temporary && temporary !== scroll) { temporary.replaceWith.apply(temporary, Array.from(temporary.childNodes)); }
+            } else {
+                scroll = table.closest('[data-nfse-grid-scroll]');
+                if (!scroll) {
+                    scroll = document.createElement('div'); scroll.dataset.nfseGridScroll = '1';
+                    table.before(scroll); scroll.appendChild(table);
+                }
+            }
+            scroll.classList.add('nfse-invoice-grid-scroll');
+            table.querySelectorAll('td [data-nfse-grid-cell]').forEach(function (group) { group.closest('td').classList.add('nfse-grid-column'); });
+            positionInvoiceGrid(table);
+        });
+    }
     function initializeRoots(scope) {
         if (scope.matches && scope.matches('.nfse-root')) { initializeRoot(scope); }
         scope.querySelectorAll('.nfse-root').forEach(initializeRoot);
@@ -1202,6 +1604,25 @@
     function init() {
         initializeRoots(document);
         initializeInvoiceRecipientForms(document);
+        initializeNativeInvoiceTab();
+        initializeInvoiceGrid();
+        document.addEventListener('click', function (event) {
+            var link = event.target.closest('a[href]');
+            if (link && !link.hasAttribute('data-nfse-open-invoice')) {
+                var destination = documentOriginUrl(link.href, link);
+                if (destination !== link.href) { link.href = destination; }
+            }
+        }, true);
+        document.addEventListener('click', function (event) {
+            var link = event.target.closest('[data-nfse-native-tab]');
+            if (link) { event.preventDefault(); loadNativeInvoiceTab(link, false); return; }
+            var refresh = event.target.closest('[data-nfse-refresh-native]');
+            if (!refresh) { return; }
+            event.preventDefault();
+            var pane = refresh.closest('[data-nfse-native-pane]');
+            var control = pane && document.getElementById(pane.getAttribute('aria-labelledby'));
+            if (control) { loadNativeInvoiceTab(control, true); }
+        });
         document.addEventListener('submit', function (event) {
             if (event.target.matches('form.nfse-accounting-download')) { event.preventDefault(); downloadAccounting(event.target); return; }
             var settings = nativeSettingsRoot(event.target);
@@ -1209,6 +1630,13 @@
             var form = event.target.closest('form[data-nfse-form]');
             if (form) { event.preventDefault(); submitForm(form); }
         }, true);
+        document.addEventListener('click', function (event) {
+            var retry = event.target.closest('[data-nfse-retry-invoice]');
+            if (!retry) { return; }
+            event.preventDefault();
+            var panel = retry.closest('[data-nfse-invoice-deferred]');
+            if (panel) { loadDeferredInvoicePanel(panel); }
+        });
         document.addEventListener('click', function (event) {
             var gridAction = event.target.closest('[data-nfse-grid-action]');
             if (!gridAction || gridAction.disabled || gridAction.getAttribute('aria-disabled') === 'true') { return; }
@@ -1272,19 +1700,25 @@
         }, true);
         if (window.jQuery) { window.jQuery(document).on('shown.bs.modal.nfseNacional', '#nfse-recipient-modal', function () { refreshServiceCatalogs(this); var input = this.querySelector('input[name="recipient[label]"]'); if (input) { input.focus(); } }); }
         if (window.jQuery) {
+            window.jQuery(document).on('init.dt.nfseGrid draw.dt.nfseGrid column-visibility.dt.nfseGrid', '.table-invoices', initializeInvoiceGrid);
             window.jQuery(document).on('change.nfseInvoiceRecipient changed.bs.select.nfseInvoiceRecipient', '#invoice-form select#clientid[name="clientid"]', function () { loadInvoiceRecipientOptions(this.closest('form'), false); });
             window.jQuery(document).on('shown.bs.tab.nfseClientTabs', '[data-nfse-client-tabs] a[data-toggle="tab"]', function () { rememberClientTab(this.closest('.nfse-client-tab'), this.getAttribute('href')); });
+            window.jQuery(document).on('shown.bs.tab.nfseInvoiceTab', '[data-nfse-native-tab]', function () { loadNativeInvoiceTab(this, false); });
         }
         if (window.jQuery) { window.jQuery(function () { document.querySelectorAll('[data-nfse-settings]').forEach(bridgeSettingsValidator); }); }
         if (window.MutationObserver) {
             var observer = new MutationObserver(function (mutations) {
+                var invoiceChanged = false;
                 mutations.forEach(function (mutation) {
                     mutation.addedNodes.forEach(function (node) {
                         if (node.nodeType !== 1) { return; }
+                        if (node.id === 'invoice' || node.closest('#invoice') || node.querySelector('#invoice')) { invoiceChanged = true; }
                         if (node.matches('.nfse-root') || node.querySelector('.nfse-root')) { initializeRoots(node); }
                         if (node.matches('form#invoice-form') || node.querySelector('form#invoice-form')) { initializeInvoiceRecipientForms(node); }
                     });
                 });
+                if (invoiceChanged) { initializeNativeInvoiceTab(); }
+                initializeInvoiceGrid();
             });
             observer.observe(document.getElementById('wrapper') || document.body, {childList: true, subtree: true});
         }
@@ -1309,6 +1743,19 @@
         var body = grid.querySelector('[data-nfse-email-body]'); body.textContent = '';
         rows.forEach(function (row) { body.appendChild(emailRow(row.id, row.name, row.email)); });
         grid.querySelector('[data-nfse-email-count]').textContent = rows.length + ' destinatários cadastrados. Alterações salvas individualmente.';
+        var picker = document.querySelector('[data-nfse-monthly-recipients]');
+        if (picker) {
+            var selected = Array.from(picker.querySelectorAll('input:checked')).map(function (input) { return input.value; });
+            picker.textContent = '';
+            rows.forEach(function (row) {
+                var col = document.createElement('div'); col.className = 'col-sm-6';
+                var box = document.createElement('div'); box.className = 'checkbox';
+                var input = document.createElement('input'); input.type = 'checkbox'; input.name = 'settings[monthly_closing][recipient_ids][]';
+                input.id = 'nfse_monthly_recipient_' + row.id; input.value = row.id; input.checked = selected.indexOf(row.id) !== -1;
+                var label = document.createElement('label'); label.htmlFor = input.id; label.textContent = row.name + ' — ' + row.email;
+                box.append(input, label); col.appendChild(box); picker.appendChild(col);
+            });
+        }
         emailGridFilter(grid);
     }
     function emailGridFilter(grid) {
@@ -1415,14 +1862,38 @@
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('[data-nfse-settings]').forEach(variableRateControls); }); }
     else { document.querySelectorAll('[data-nfse-settings]').forEach(variableRateControls); }
     function initializeExtraGrids() {
+        document.querySelectorAll('[data-nfse-recovery-url]').forEach(function (panel) {
+            if (['uncertain', 'processing'].indexOf(panel.dataset.nfseRecoveryState) === -1) { return; }
+            var attempts = 0;
+            async function recover() {
+                if (!panel.isConnected || attempts >= 10) { return; }
+                attempts++;
+                try {
+                    var payload = await request(panel, panel.dataset.nfseRecoveryUrl);
+                    var doc = payload.data && payload.data.document;
+                    if (doc && ['authorized', 'cancelled'].indexOf(doc.status) !== -1) { window.location.reload(); return; }
+                    if (doc && ['uncertain', 'processing'].indexOf(doc.status) === -1) { return; }
+                } catch (_) { /* Native cron continues GET-only recovery with the screen closed. */ }
+                if (attempts < 10 && panel.isConnected) { window.setTimeout(recover, Math.min(60000, 3000 * Math.pow(2, attempts))); }
+            }
+            window.setTimeout(recover, 1500);
+        });
         document.querySelectorAll('[data-nfse-email-grid]').forEach(emailGridFilter);
         // Competence rates are rendered and paginated on the server, without DataTables defaults or AJAX.
         document.querySelectorAll('[data-nfse-sync-progress]').forEach(function (panel) {
+            var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');
+            var selectionEdited = false;
+            if (syncForm) { syncForm.addEventListener('input', function () { selectionEdited = true; }); syncForm.addEventListener('change', function () { selectionEdited = true; }); }
             var labels = {pending: 'Agendada', running: 'Em andamento', waiting: 'Aguardando próxima consulta', completed: 'Concluída', failed: 'Falha — retomar'};
             var active = ['pending', 'running', 'waiting']; var latest = {}, mayProcess = false;
             function timestamp(value) { return typeof value === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? Date.parse(value.replace(' ', 'T') + 'Z') : NaN; }
             function displayDate(value) { var time = timestamp(value); return Number.isFinite(time) ? new Date(time).toLocaleString('pt-BR') : '—'; }
             function show(run) {
+                if (syncForm && !selectionEdited && run.mode === 'period' && run.date_from && run.date_to) {
+                    syncForm.elements.namedItem('sync_mode').value = run.mode;
+                    syncForm.elements.namedItem('sync_date_from').value = run.date_from;
+                    syncForm.elements.namedItem('sync_date_to').value = run.date_to;
+                }
                 var previousStatus = panel.dataset.status;
                 latest = run; panel.dataset.status = run.status || '';
                 panel.querySelector('[data-sync-status]').textContent = labels[run.status] || 'Não iniciada';

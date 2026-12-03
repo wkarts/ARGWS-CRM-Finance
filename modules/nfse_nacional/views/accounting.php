@@ -38,7 +38,7 @@ $historyClasses = ['pending' => 'label-default', 'sending' => 'label-info', 'sen
 $confirmation = 'Enviar os arquivos fiscais da competência ' . $monthLabel($month) . ', ambiente ' . $environmentLabel . ', aos destinatários selecionados?';
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root"<?php echo $nfseCsrfAttributes(); ?>>
+<div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>>
 <div class="row"><div class="col-md-12">
     <h4 class="no-mtop">Documentos</h4>
     <p class="text-muted mbot20">Prepare o pacote mensal de NFS-e para a contabilidade.</p>
@@ -46,24 +46,24 @@ init_head();
     <div class="nfse-feedback" role="status" aria-live="polite" hidden></div>
     <?php if (!empty($page_error)): ?><div class="alert alert-warning"><?php echo $e($page_error); ?></div><?php endif; ?>
     <div class="panel_s"><div class="panel-body">
-        <h4 class="no-mtop">Selecionar documentos</h4>
-        <form action="<?php echo $e(admin_url('nfse_nacional/accounting')); ?>" method="get" aria-label="Seleção do pacote mensal">
+        <h5 class="no-mtop">Selecionar documentos</h5>
+        <form action="<?php echo $e(admin_url('nfse_nacional/accounting')); ?>" method="get" aria-label="Seleção do pacote mensal" class="nfse-document-filters">
             <div class="row">
                 <div class="col-sm-6 col-md-3"><?php $nfseInput('month', 'Competência', $month, ['type' => 'month', 'required' => true]); ?></div>
                 <div class="col-sm-6 col-md-3"><?php $nfseSelect('environment', 'Ambiente', $environment, ['2' => 'Produção restrita (homologação)', '1' => 'Produção']); ?></div>
                 <div class="col-sm-6 col-md-3"><?php $nfseSelect('direction', 'Documentos', $direction, $directionLabels); ?></div>
                 <div class="col-sm-6 col-md-3"><?php $nfseSelect('format', 'Arquivos do pacote', $format, $formatLabels); ?></div>
             </div>
-            <div class="text-right"><button type="submit" class="btn btn-primary"><i class="fa fa-search" aria-hidden="true"></i> Conferir documentos</button></div>
+            <div class="text-right"><button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search" aria-hidden="true"></i> Conferir documentos</button></div>
         </form>
-        <p class="help-block mtop15 no-mbot">A competência seleciona os documentos do pacote e não bloqueia lançamentos. Rascunhos não entram no pacote.</p>
-        <p class="help-block no-mbot">Sincronize as notas nacionais antes de preparar o pacote para incluir os documentos disponíveis. <a href="<?php echo $e(admin_url('nfse_nacional/national/issued') . '?environment=' . $environment); ?>">Consultar sincronização</a>.</p>
+        <p class="help-block small mtop10 no-mbot">A competência seleciona os documentos do pacote e não bloqueia lançamentos. Rascunhos não entram no pacote. Todo pacote inclui o relatório de fechamento em PDF, junto aos arquivos selecionados.</p>
+        <p class="help-block small no-mbot">Sincronize as notas nacionais antes de preparar o pacote para incluir os documentos disponíveis. <a href="<?php echo $e(admin_url('nfse_nacional/national/issued') . '?environment=' . $environment); ?>">Consultar sincronização</a>.</p>
     </div></div>
 
     <?php if ($hasReport): ?>
     <div class="panel_s"><div class="panel-body">
-        <h4 class="no-mtop">Conferência do pacote — <?php echo $e($monthLabel($month)); ?></h4>
-        <p class="text-muted"><?php echo $e($environmentLabel); ?> · <?php echo $e($directionLabels[$direction]); ?> · <?php echo $e($formatLabels[$format]); ?></p>
+        <h5 class="no-mtop">Conferência do pacote — <?php echo $e($monthLabel($month)); ?></h5>
+        <p class="text-muted"><?php if ($nfseEnvironmentText($environment) !== ''): ?><?php echo $e($nfseEnvironmentText($environment)); ?> ·<?php endif; ?> <?php echo $e($directionLabels[$direction]); ?> · <?php echo $e($formatLabels[$format]); ?></p>
         <div class="row">
             <?php foreach (['total' => 'Documentos no pacote', 'issued' => 'Emitidas', 'received' => 'Recebidas', 'cancelled' => 'Canceladas'] as $summaryKey => $summaryLabel): ?>
             <div class="col-xs-6 col-sm-3"><dl class="mbot15"><dt class="text-muted"><?php echo $e($summaryLabel); ?></dt><dd><strong><?php echo max(0, (int) ($report[$summaryKey] ?? 0)); ?></strong></dd></dl></div>
@@ -77,9 +77,14 @@ init_head();
             <button type="submit" class="btn btn-default"<?php echo $packageReady && nfse_nacional_can('report_export') ? '' : ' disabled aria-disabled="true"'; ?>><i class="fa fa-download" aria-hidden="true"></i> Baixar pacote</button>
         <?php echo form_close(); ?>
 
+        <?php echo form_open(admin_url('nfse_nacional/accounting_closing'), ['class' => 'nfse-accounting-download mtop10', 'data-download-kind' => 'pdf', 'aria-label' => 'Relatório de fechamento mensal']); ?>
+            <?php $hiddenPackageFields(); ?>
+            <button type="submit" class="btn btn-default"<?php echo !empty($report['fingerprint']) && nfse_nacional_can('report_export') ? '' : ' disabled aria-disabled="true"'; ?>><i class="fa fa-file-pdf-o" aria-hidden="true"></i> Baixar relatório de fechamento</button>
+        <?php echo form_close(); ?>
+
         <?php if ($canSend): ?>
         <hr>
-        <h4 class="no-mtop">Enviar à contabilidade</h4>
+        <h5 class="no-mtop">Enviar à contabilidade</h5>
         <?php if (!$recipients): ?>
         <p class="text-muted">Cadastre os destinatários da contabilidade nas configurações da NFS-e para habilitar o envio.<?php if (nfse_nacional_can('settings')): ?> <a href="<?php echo $e(nfse_nacional_settings_url()); ?>">Abrir configurações da NFS-e</a>.<?php endif; ?></p>
         <?php else: ?>
@@ -109,7 +114,7 @@ init_head();
     <?php endif; ?>
 
     <div class="panel_s"><div class="panel-body">
-        <h4 class="no-mtop">Histórico de envio</h4>
+        <h5 class="no-mtop">Histórico de envio</h5>
         <?php if (!$history): ?><p class="text-muted no-mbot">Nenhum envio registrado para esta consulta.</p><?php else: ?>
         <div class="table-responsive"><table class="table table-hover" aria-label="Histórico de envio à contabilidade">
             <thead><tr><th>Competência</th><th>Documentos / arquivos</th><th>Destinatários</th><th>Situação</th><th>Data e hora</th></tr></thead>

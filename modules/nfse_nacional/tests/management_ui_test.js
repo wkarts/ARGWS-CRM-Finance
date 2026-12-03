@@ -1,4 +1,5 @@
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs=require('fs'),path=require('path'),cp=require('child_process');
 const {JSDOM}=require('jsdom');
 const root=path.resolve(__dirname,'..');
@@ -27,4 +28,6 @@ const visible=()=>d.querySelectorAll('[data-nfse-email-body] tr:not([hidden])').
 check(visible()===25,'first e-mail page has 25 recipients');d.querySelector('[data-email-page-next]').click();check(visible()===25&&d.querySelector('[data-email-page-status]').textContent.includes('Página 2'),'second page has next 25');d.querySelector('[data-email-page-next]').click();check(visible()===11,'last page preserves remaining 11');
 let search=d.querySelector('[data-nfse-email-search]');search.value='p60@example.test';search.dispatchEvent(new w.Event('input',{bubbles:true}));check(visible()===1,'search spans all pages');
 check(d.querySelector('[data-nfse-email-body] tr:not([hidden])').textContent.includes('Contato 60'),'search returns correct recipient beyond first page');
+check(d.querySelector('[name="settings[national_sync_schedule][enabled]"]').value==='0','automatic sync is initially disabled');
+const interval=d.querySelector('[name="settings[national_sync_schedule][interval_minutes]"]');check(interval.value==='60'&&interval.min==='1'&&interval.max==='10080','administrator can determine sync interval in minutes');
 console.log(`OK: ${n} verificações DOM de configuração única, automações independentes e 61 e-mails paginados.`);w.close();

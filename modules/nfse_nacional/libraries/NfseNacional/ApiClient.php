@@ -37,8 +37,8 @@ final class ApiClient
         $this->certificate->assertUsable($provider);
         $zip = gzencode($signedXml, 9);
         if ($zip === false) { throw new \RuntimeException('Falha ao compactar a DPS.'); }
-        return $this->request('POST', '/nfse', ['dpsXmlGZipB64' => base64_encode($zip)], false, function (array $result) use ($id): void {
-            if (($result['idDps'] ?? '') !== $id) {
+        return $this->request('POST', '/nfse', ['dpsXmlGZipB64' => base64_encode($zip)], false, function (array $result) use ($id, $signedXml): void {
+            if (array_key_exists('idDps', $result) && $result['idDps'] !== $id) {
                 throw new ApiException('A resposta não confirma o identificador da DPS enviada. Consulte a situação antes de qualquer nova transmissão.', 200, true);
             }
             $this->assertNfseResult($result);
@@ -49,6 +49,8 @@ final class ApiClient
             if ($ax->evaluate('string(/n:NFSe/n:infNFSe/n:DPS/n:infDPS/@Id)') !== $id) {
                 throw new ApiException('O XML retornado não corresponde à DPS enviada. O resultado precisa ser conciliado.', 200, true);
             }
+            try { DpsCorrelation::assertMatches($signedXml, $authorizedXml); }
+            catch (\Throwable $error) { throw new ApiException(DpsCorrelation::MISMATCH, 200, true, [], $error); }
         });
     }
 
@@ -59,7 +61,7 @@ final class ApiClient
         }
         try {
             return $this->request('GET', '/dps/' . rawurlencode($dpsId), null, false, function (array $result) use ($dpsId): void {
-                if (($result['idDps'] ?? '') !== $dpsId || !self::validAccessKey((string) ($result['chaveAcesso'] ?? ''))) {
+                if ((array_key_exists('idDps', $result) && $result['idDps'] !== $dpsId) || !self::validAccessKey((string) ($result['chaveAcesso'] ?? ''))) {
                     throw new ApiException('A consulta da DPS retornou identificação inconsistente. Tente consultar novamente.', 200, true);
                 }
                 $this->assertEnvironment($result);
@@ -235,7 +237,7 @@ final class ApiClient
     {
         $environment = $result['tipoAmbiente'] ?? '';
         if ((!is_string($environment) && !is_int($environment)) || (string) $environment !== $this->environment) {
-            throw new ApiException('A resposta da SEFIN pertence a outro ambiente ou não identifica o ambiente.', 200, true);
+            throw new ApiException('A resposta da SEFIN pertence a outro ambiente ou não identifica o ambiente.', 200, true, [], null, 'environment_mismatch');
         }
     }
 
@@ -297,15 +299,25 @@ final class ApiClient
             if (!is_array($data) || $event['response_type'] !== 'json_object') {
                 throw new ApiException('Formato inesperado na resposta ' . $origin . ' (HTTP ' . $status . ').' . $hint, $status, true);
             }
+            if (array_key_exists('tipoAmbiente', $data)) {
+                $reported = $data['tipoAmbiente'];
+                if ((is_int($reported) || is_string($reported)) && in_array((string) $reported, ['0', '1', '2'], true)) {
+                    $event['response_environment'] = (int) $reported;
+                }
+                $event['response_environment_status'] = isset($event['response_environment'])
+                    ? ($event['response_environment'] === 0 ? 'unspecified' : ((string) $reported === $this->environment ? 'matches' : 'mismatch')) : 'invalid';
+            } else { $event['response_environment_status'] = 'missing'; }
+            $parsedErrors = ApiResponseErrors::parse($data);
+            $event['response_error_format'] = $parsedErrors['format'];
             if ($status >= 200 && $status < 300) {
-                if (!empty($data['erros']) || !empty($data['erro'])) {
+                if ($parsedErrors['present'] && array_intersect(['erros', 'Erros', 'erro', 'Erro', 'errors'], array_keys($data))) {
                     throw new ApiException('A resposta ' . $origin . ' combina sucesso HTTP com erro.' . $hint, $status, true, self::messages($data, $parameters));
                 }
                 if ($validate !== null) { $validate($data); }
                 $event['operation_status'] = 'success';
                 return $data;
             }
-            $errors = self::messages($data, $parameters);
+            $errors = $parsedErrors['errors'];
             $detail = $errors ? implode(' | ', array_column($errors, 'message')) : '';
             // Absence must also belong to this environment, even on HTTP 404.
             if ($eventsRequest && $status === 404) {
@@ -314,7 +326,27 @@ final class ApiClient
                     throw new ApiException('A resposta de ausência de eventos não identifica o ambiente consultado. A consulta permanece inconclusiva.', 404, true, [], $error);
                 }
             }
-            $notFound = $status === 404 && !$parameters && $method === 'GET' && self::isDocumentNotFound($path, $errors);
+            $notFound = $status === 404 && !$parameters && $method === 'GET' && $parsedErrors['complete']
+                && $parsedErrors['canonical'] && self::isDocumentNotFound($path, $errors);
+            if ($notFound && in_array('E2404', array_column($errors, 'code'), true)) {
+                $rawErrors = $data['erros'] ?? (isset($data['erro']) ? [$data['erro']] : []);
+                // Do not let truncation or an unreadable companion rejection
+                // turn a mixed error collection into E2404-only absence.
+                $notFound = is_array($rawErrors) && count($rawErrors) === count($errors)
+                    && array_values(array_unique(array_column($errors, 'code'))) === ['E2404'];
+            }
+            if (!$parameters && $method === 'GET' && strpos($path, '/dps/') === 0 && $status === 404
+                && array_key_exists('tipoAmbiente', $data)) {
+                // Some SEFIN error envelopes carry default 0, not the XML's
+                // fiscal tpAmb. Accept it only for an explicit E2404 absence on
+                // this fixed, authenticated DPS route. Positive results stay strict.
+                $unspecifiedAbsence = $notFound && $event['response_environment_status'] === 'unspecified'
+                    && array_unique(array_column($errors, 'code')) === ['E2404'];
+                try { if (!$unspecifiedAbsence) { $this->assertEnvironment($data); } }
+                catch (ApiException $error) {
+                    throw new ApiException('A resposta da consulta DPS identifica ambiente divergente ou inválido. A DPS original foi preservada; confira o diagnóstico antes de reenviar.', 404, true, $errors, $error, 'environment_mismatch');
+                }
+            }
             $message = $parameters
                 ? 'Não foi possível concluir a consulta do convênio no ADN (HTTP ' . $status . ').'
                 : 'A SEFIN retornou HTTP ' . $status . '.';
@@ -322,7 +354,10 @@ final class ApiClient
             $uncertain = $status === 0 || $status >= 500 || in_array($status, [408, 409, 429], true)
                 || ($status === 404 && !$notFound)
                 || ($eventsRequest && $status === 405)
-                || ($method === 'POST' && (!$errors || preg_match('/duplic|j[aá]\s+(?:foi|existe|emitida|gerada|convertida)/iu', $detail)));
+                || ($method === 'POST' && (!$parsedErrors['complete'] || preg_match('/duplic|j[aá]\s+(?:foi|existe|emitida|gerada|convertida)|numera[cç][aã]o.*utilizad/iu', $detail)));
+            if (!$errors && $status === 400) {
+                $message .= ' O serviço não forneceu um motivo reconhecível neste retorno. Não há evidência para atribuir a falha à numeração.';
+            }
             if ($parameters && $status === 404) {
                 $message .= ' O HTTP 404, isoladamente, não confirma a ausência de convênio no município.';
             } elseif ($uncertain) { $message .= $hint; }
@@ -332,6 +367,7 @@ final class ApiClient
             $event['operation_status'] = $e->isUncertain() ? 'uncertain' : ($e->httpStatus() === 404 ? 'not_found' : 'error');
             $event['errors'] = $e->errors() ?: [['code' => '', 'message' => $e->getMessage()]];
             $event['error_codes'] = array_values(array_unique(array_filter(array_column($event['errors'], 'code'))));
+            $event['error_category'] = ApiErrorCatalog::describe($e, $operation)['category'];
             throw $e;
         } finally {
             $event['duration_ms'] = (int) round((hrtime(true) - $started) / 1000000);
@@ -411,6 +447,15 @@ final class ApiClient
         foreach ($errors as $error) {
             $text = (string) ($error['message'] ?? '');
             if (preg_match('/\b(?:rota|route|endpoint|URL|gateway|proxy|recurso|resource|servi[cç]o|certificado|permiss[aã]o)\b|inv[aá]lid/iu', $text)) { return false; }
+            // SEFIN's concrete DPS absence uses "não foi gerada", which the
+            // generic not-found vocabulary below does not match. Limit this
+            // fiscal result to the DPS GET, its code AND its explicit message;
+            // it must not turn arbitrary 404s or other operations into absence.
+            if (!$events && strpos($path, '/dps/') === 0 && ($error['code'] ?? '') === 'E2404'
+                && preg_match('/\bn[aã]o\s+foi\s+gerada\s+uma\s+NFS-e\s+com\s+o\s+identificador\s+de\s+DPS\s+informado(?:\s*[.!])?\s*$/iu', $text)) {
+                $found = true;
+                continue;
+            }
             if (preg_match($subject, $text) && (preg_match('/n[aã]o\s+(?:(?:foi|foram)\s+)?(?:encontrad|localizad|exist)|inexistente/iu', $text)
                 || ($events && preg_match('/nenhum\s+evento\s+(?:encontrado|localizado|registrado)/iu', $text)))) {
                 $found = true;
@@ -440,33 +485,6 @@ final class ApiClient
 
     private static function messages(array $data, bool $parameters = false): array
     {
-        $raw = $data['erros'] ?? (isset($data['erro']) ? [$data['erro']] : []);
-        if (!is_array($raw)) { $raw = []; }
-        $messages = [];
-        foreach (array_slice($raw, 0, 10) as $error) {
-            if (!is_array($error)) { continue; }
-            $code = self::messageText($error['codigo'] ?? '', 30);
-            $message = self::messageText($error['descricao'] ?? $error['mensagem'] ?? '');
-            $complement = self::messageText($error['complemento'] ?? '');
-            if ($complement !== '') { $message .= ' ' . $complement; }
-            if ($message !== '') { $messages[] = ['code' => substr($code, 0, 30), 'message' => ($code !== '' ? $code . ': ' : '') . mb_substr($message, 0, 1500)]; }
-        }
-        // ADN parameter responses use `mensagem`, not the SEFIN `erros` envelope.
-        if ($parameters && count($messages) < 10) {
-            $message = self::messageText($data['mensagem'] ?? '');
-            if ($message !== '') { $messages[] = ['code' => '', 'message' => $message]; }
-        }
-        return $messages;
-    }
-
-    private static function messageText($value, int $limit = 1500): string
-    {
-        if (!is_string($value) && !is_numeric($value)) { return ''; }
-        // Do not strip the XML marker first: that would turn an echoed payload into unlabelled personal text.
-        $decoded = html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        if (preg_match('/<\??(?:xml|DPS|NFSe|infDPS|infNFSe|Signature|X509Certificate|xNome|CPF|CNPJ|endNac|xLgr|email|fone)\b/i', $decoded)) {
-            return '[Detalhes XML omitidos]';
-        }
-        return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]/', ' ', strip_tags((string) $value)) ?? ''), 0, $limit);
+        return ApiResponseErrors::parse($data)['errors'];
     }
 }

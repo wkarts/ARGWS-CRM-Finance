@@ -63,6 +63,8 @@ final class HooksModel
     public $db;
     public function __construct() { $this->db = new class { public function __call($method, $args) { return false; } }; }
     public array $context = [];
+    public ?array $gridDocument = null;
+    public function invoiceGridDocument(int $id): ?array { return $this->gridDocument; }
     public array $calls = [];
     public int $settingsCalls = 0;
     public array $recipientValidated = [];
@@ -82,12 +84,21 @@ final class HooksModel
 final class HooksLoader
 {
     public array $views = [];
-    public function view(string $name, array $data = []): void
+    public array $variables = ['native_marker' => 'preserved'];
+    public bool $failPartial = false;
+    public function get_vars(): array { return $this->variables; }
+    public function clear_vars(): self { $this->variables = []; return $this; }
+    public function vars(array $data): self { $this->variables = array_replace($this->variables, $data); return $this; }
+    public function view(string $name, array $data = [], bool $return = false)
     {
         $this->views[] = $name;
         if ($name === 'nfse_nacional/settings') { echo '<div data-native-settings-partial="1"></div>'; return; }
+        $this->variables = array_replace($this->variables, $data);
+        if ($return) { ob_start(); }
+        if ($this->failPartial) { echo '<broken-private-partial>'; throw new RuntimeException('synthetic view failure'); }
         extract($data, EXTR_SKIP);
         require dirname(__DIR__) . '/views/' . basename($name) . '.php';
+        if ($return) { return ob_get_clean(); }
     }
 }
 final class HooksSecurity
@@ -122,7 +133,11 @@ function register_staff_capabilities($feature, $caps, $name): void { $GLOBALS['r
 function is_staff_logged_in(): bool { return $GLOBALS['hooksState']['logged']; }
 function is_admin(): bool { return $GLOBALS['hooksState']['admin']; }
 function get_staff_user_id(): int { return 7; }
-function staff_can($action, $feature): bool { return in_array($action, $GLOBALS['hooksState']['permissions'][$feature] ?? [], true); }
+function staff_can($action, $feature): bool
+{
+    if (!empty($GLOBALS['hooksState']['permission_failure'])) { throw new RuntimeException('synthetic permission failure'); }
+    return in_array($action, $GLOBALS['hooksState']['permissions'][$feature] ?? [], true);
+}
 function get_option($key): string { return ''; }
 function db_prefix(): string { return $GLOBALS['hooksState']['prefix']; }
 function admin_url($path = ''): string { return ($GLOBALS['hooksState']['admin_base'] ?? 'https://crm.example.invalid/admin/') . $path; }
@@ -152,10 +167,29 @@ function hookPanel(array $documents, string $environment = '1', ?array $capabili
         'history_conflict' => $historyConflict,
         'can' => $capabilities ?? ['view' => true, 'create' => true, 'edit' => true, 'transmit' => true],
     ];
-    return hookOutput(static fn() => hooks()->run('after_invoice_preview_template_rendered', (object) ['id' => 101, 'clientid' => 999]));
+    return hookOutput(static fn() => nfse_nacional_render_invoice_panel((object) ['id' => 101, 'clientid' => 999]));
 }
 
-hookCheck(isset($hooksRegistry->actions['after_invoice_preview_template_rendered'], $hooksRegistry->actions['after_invoice_view_as_client_link']), 'painel e atalho usam hooks administrativos identificados');
+hookCheck(!isset($hooksRegistry->actions['after_invoice_preview_template_rendered']) && isset($hooksRegistry->actions['after_invoice_view_as_client_link']), 'preview financeiro não injeta painel fiscal; menu mantém ação explícita');
+$beforeContextCalls = $hooksCi->nfse_nacional_model->calls;
+$beforeViews = $hooksCi->load->views;
+$deferred = hookOutput(static function () {
+    echo '<div id="native-financial">Fatura e pagamentos</div>';
+    hooks()->run('after_invoice_preview_template_rendered', (object) ['id' => 101]);
+    echo '<script>native_invoice_ready();</script>';
+});
+hookCheck(str_contains($deferred, 'id="native-financial"') && str_contains($deferred, 'native_invoice_ready();'), 'hook conserva o HTML financeiro e a inicialização nativa');
+hookCheck($deferred === '<div id="native-financial">Fatura e pagamentos</div><script>native_invoice_ready();</script>', 'preview financeiro permanece integralmente nativo, sem parâmetros ou consulta fiscal automática');
+hookCheck($beforeContextCalls === $hooksCi->nfse_nacional_model->calls && $beforeViews === $hooksCi->load->views, 'hook financeiro não executa contexto fiscal nem views aninhadas');
+$hooksState['permission_failure'] = true;
+$safeNative = hookOutput(static function () {
+    echo 'native-before';
+    hooks()->run('after_invoice_preview_template_rendered', (object) ['id' => 101]);
+    hooks()->run('after_invoice_view_as_client_link', (object) ['id' => 101]);
+    echo 'native-after';
+});
+hookCheck($safeNative === 'native-beforenative-after', 'erro de permissão fiscal não interrompe os dois hooks financeiros nem revela dados');
+unset($hooksState['permission_failure']);
 hookCheck(!isset($hooksRegistry->actions['after_total_summary_invoicehtml']), 'nenhum controle fiscal registrado no HTML público da fatura');
 $existingMenus = ['sales' => ['name' => 'Vendas', 'collapse' => true, 'icon' => 'fa fa-bolt'], 'finance' => ['name' => 'Financeiro', 'icon' => 'fa fa-bank']];
 $hooksCi->app_menu->items = $existingMenus;
@@ -284,35 +318,54 @@ $hooksState['logged'] = true; $hooksState['uri'] = $savedUri; $hooksState['query
 hookCheck(($hooksRegistry->filters['invoices_table_row_data'][0][2] ?? null) === 2, 'filtro da grade recebe célula e registro SQL separadamente');
 $nativeCells = ['<a href="' . admin_url('invoices/list_invoices/101') . '" onclick="init_invoice(101); return false;">FAT-101</a><div class="row-options"><a href="#">Ver</a></div>', 'R$ 250,00', 'Cliente', 'DT_RowClass' => 'invoice-row'];
 $rawInvoice = ['id' => 101, 'clientid' => 999, 'status' => 1];
+$headers = ['Fatura', 'Valor', 'Cliente', 'Campo personalizado'];
+$columns = hooks()->apply_filters('invoices_table_columns', $headers);
+hookCheck(count($columns) === 5 && array_slice($columns, 0, 4) === $headers && $columns[4]['name'] === 'NFS-e', 'coluna fiscal é adicionada sem deslocar os índices financeiros ou campos personalizados');
+hookCheck(str_contains($columns[4]['th_attrs']['class'], 'not-sortable') && str_contains($columns[4]['th_attrs']['class'], 'not-export'), 'ações não são ordenáveis nem exportadas');
+hookCheck(hooks()->apply_filters('invoices_table_columns', $columns) === $columns, 'cabeçalho repetido não duplica a coluna');
 $grid = hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice);
-hookCheck(count($grid) === count($nativeCells) && $grid[1] === $nativeCells[1] && $grid['DT_RowClass'] === 'invoice-row', 'ação preserva colunas, ordenação e metadados da grade');
-hookCheck(str_contains($grid[0], 'data-nfse-grid-action="101"') && str_contains($grid[0], '> Emitir NFS-e</a>') && str_contains($grid[0], 'invoice_context/101'), 'cada linha elegível contém ação com ID da própria fatura');
-hookCheck(str_contains($grid[0], '</div><div class="nfse-invoice-grid-action-wrap">') && !str_contains($grid[0], 'emit_invoice/'), 'botão é visível fora row-options e abrir painel não transmite');
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $grid, $rawInvoice) === $grid, 'filtro repetido não duplica o botão');
+hookCheck(count($grid) === count($nativeCells)+1 && $grid[0] === $nativeCells[0] && $grid[1] === $nativeCells[1] && $grid['DT_RowClass'] === 'invoice-row', 'ação ocupa célula própria e preserva campos, ordenação e metadados');
+hookCheck(str_contains($grid[3], 'data-nfse-grid-action="101"') && str_contains($grid[3], 'title="Emitir NFS-e"') && str_contains($grid[3], 'invoice_context/101'), 'cada linha contém ícone com dica e ID da própria fatura');
+hookCheck(!str_contains($grid[0], 'nfse-grid') && !str_contains($grid[3], 'emit_invoice/') && !str_contains($grid[3], '> Emitir NFS-e</a>'), 'sem botão sob o número e sem transmissão no clique de consulta');
+hookCheck(hooks()->apply_filters('invoices_table_row_data', $grid, $rawInvoice) === $grid, 'filtro repetido não duplica a coluna');
 $selected = ['<input type="checkbox" value="101">', $nativeCells[0], 'R$ 250,00'];
 $selectedGrid = hooks()->apply_filters('invoices_table_row_data', $selected, $rawInvoice);
-hookCheck($selectedGrid[0] === $selected[0] && str_contains($selectedGrid[1], 'data-nfse-grid-action'), 'tema com seleção de linhas mantém checkbox e ação na célula da fatura');
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, ['id' => 201]) === $nativeCells, 'linha estrangeira não obtém ação usando ID de outra empresa');
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, ['id' => '101 OR 1=1']) === $nativeCells, 'ID malformado da grade é recusado');
+hookCheck(array_slice($selectedGrid,0,3) === $selected && str_contains($selectedGrid[3], 'data-nfse-grid-action'), 'tema com checkbox preserva todas as células e acrescenta somente uma');
+$blankGrid = static function ($row): bool { return count($row) === count($GLOBALS['nativeCells'])+1 && !str_contains(implode('', $row), 'data-nfse-grid-action'); };
+hookCheck($blankGrid(hooks()->apply_filters('invoices_table_row_data', $nativeCells, ['id' => 201])), 'linha estrangeira mantém célula vazia para alinhamento, sem ações');
+hookCheck($blankGrid(hooks()->apply_filters('invoices_table_row_data', $nativeCells, ['id' => '101 OR 1=1'])), 'ID malformado mantém alinhamento sem revelar dados');
 $cancelled = $rawInvoice; $cancelled['status'] = 5;
 $cancelledGrid = hooks()->apply_filters('invoices_table_row_data', $nativeCells, $cancelled);
-hookCheck(str_contains($cancelledGrid[0], '> Consultar NFS-e</a>') && !str_contains($cancelledGrid[0], '> Emitir NFS-e</a>'), 'fatura cancelada oferece consulta em vez de nova emissão');
+hookCheck(str_contains($cancelledGrid[3], 'title="Consultar NFS-e"') && !str_contains($cancelledGrid[3], 'title="Emitir NFS-e"'), 'fatura cancelada oferece consulta');
+$hooksCi->nfse_nacional_model->gridDocument = ['id'=>77,'invoice_id'=>101,'status'=>'authorized','access_key'=>'synthetic'];
+$issuedGrid = hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice);
+hookCheck(str_contains($issuedGrid[3], 'preview/77') && str_contains($issuedGrid[3], 'download/77/pdf') && str_contains($issuedGrid[3], 'print_document/77') && substr_count($issuedGrid[3], 'aria-label=') === 5, 'autorizada oferece visualizar, baixar e imprimir por ícones acessíveis');
+$hooksCi->nfse_nacional_model->gridDocument['status'] = 'draft';
+$draftGrid = hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice);
+hookCheck(!str_contains($draftGrid[3], 'download/') && !str_contains($draftGrid[3], 'print_document/') && str_contains($draftGrid[3], 'document/77') && str_contains($draftGrid[3], 'Continuar rascunho') && str_contains($draftGrid[3], 'fa fa-pen-to-square') && !str_contains($draftGrid[3], 'fa-pencil-square-o'), 'rascunho recebe continuação, sem atalhos de documento oficial');
+$hooksCi->nfse_nacional_model->gridDocument = null;
 $savedFiscalPermissions = $hooksState['permissions']['nfse_nacional'];
 $hooksState['permissions']['nfse_nacional'] = ['view'];
 $readGrid = hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice);
-hookCheck(str_contains($readGrid[0], '> Consultar NFS-e</a>'), 'visualizador da grade abre somente contexto de consulta');
+hookCheck(str_contains($readGrid[3], 'title="Consultar NFS-e"'), 'visualizador abre somente consulta');
 $hooksState['permissions']['nfse_nacional'] = [];
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice) === $nativeCells, 'sem permissão fiscal a grade nativa permanece intacta');
+hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice) === $nativeCells && hooks()->apply_filters('invoices_table_columns', $headers) === $headers, 'sem acesso fiscal cabeçalho e linhas nativos permanecem intactos');
 $hooksState['permissions']['nfse_nacional'] = $savedFiscalPermissions;
 
 $empty = hookPanel([]);
+hookCheck($hooksCi->load->variables === ['native_marker'=>'preserved'], 'painel fiscal restaura as variáveis da view nativa');
+$nativeBufferLevel=ob_get_level();$hooksCi->load->failPartial=true;
+$failedPartial=hookOutput(static function(){echo 'native-before';nfse_nacional_render_invoice_panel((object)['id'=>101]);echo 'native-after';});
+hookCheck(ob_get_level()===$nativeBufferLevel && !str_contains($failedPartial,'broken-private-partial') && str_contains($failedPartial,'native-before') && str_ends_with($failedPartial,'native-after'), 'falha após abrir buffer fiscal preserva o HTML e os buffers do painel financeiro');
+hookCheck($hooksCi->load->variables === ['native_marker'=>'preserved'], 'falha parcial não deixa variáveis fiscais na view nativa');
+$hooksCi->load->failPartial=false;
 hookCheck(str_contains($empty, 'emit_invoice/101') && str_contains($empty, '> Emitir NFS-e</button>'), 'ação direta de emissão aparece na fatura sem nota');
 hookCheck(str_contains($empty, 'prepare/101') && str_contains($empty, 'data-csrf-name="csrf_test"') && str_contains($empty, 'data-csrf-hash="csrf-hash-offline"'), 'rascunho e mutações carregam token CSRF nativo');
 hookCheck(!preg_match('~<a[^>]+href="[^"]*(?:emit_invoice|prepare|transmit|reconcile)/~', $empty), 'nenhuma mutação fiscal é link GET');
 $testDoc = ['id' => 901, 'invoice_id' => 101, 'client_id' => 10, 'environment' => '2', 'status' => 'authorized', 'nfse_number' => '123'];
 $prodDoc = ['id' => 902, 'invoice_id' => 101, 'client_id' => 10, 'environment' => '1', 'status' => 'authorized', 'nfse_number' => '124'];
 $testOnly = hookPanel([$testDoc]);
-hookCheck(str_contains($testOnly, 'document/901') && str_contains($testOnly, 'emit_invoice/101') && str_contains($testOnly, 'Sem validade fiscal'), 'nota de testes permanece visível e não bloqueia primeira emissão em produção');
+hookCheck(str_contains($testOnly, 'document/901') && str_contains($testOnly, 'emit_invoice/101') && str_contains(mb_strtolower($testOnly), 'sem validade fiscal'), 'nota de testes permanece visível e não bloqueia primeira emissão em produção');
 $both = hookPanel([$prodDoc, $testDoc]);
 hookCheck(str_contains($both, 'document/901') && str_contains($both, 'document/902') && !str_contains($both, 'emit_invoice/101'), 'histórico dos dois ambientes permanece e nota atual impede nova preparação');
 $draft = $prodDoc; $draft['status'] = 'draft'; $draft['nfse_number'] = null;
@@ -342,11 +395,11 @@ foreach ([101, ['id' => 101], (object) ['id' => '101 OR 1=1'], (object) ['id' =>
 hookCheck(count($hooksCi->nfse_nacional_model->calls) === $before, 'payload inválido não chega ao modelo fiscal');
 $hooksState['permissions']['customers'] = [];
 hookCheck(hookPanel([]) === '', 'permissão de faturas não substitui acesso ao cliente');
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice) === $nativeCells, 'filtro da grade também exige acesso ao cliente');
+hookCheck($blankGrid(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice)), 'filtro da grade também exige acesso ao cliente');
 $hooksState['permissions']['customers'] = ['view'];
 $hooksState['prefix'] = 'b_'; $hooksCi->db->database = 'tenant_b';
 hookCheck(hookPanel([]) === '', 'troca de empresa não carrega ID existente só no banco anterior');
-hookCheck(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice) === $nativeCells, 'redraw após trocar empresa não reaproveita acesso da empresa anterior');
+hookCheck($blankGrid(hooks()->apply_filters('invoices_table_row_data', $nativeCells, $rawInvoice)), 'redraw após trocar empresa não reaproveita acesso da empresa anterior');
 $hooksState['logged'] = false;
 hookCheck(hookOutput(static fn() => hooks()->run('after_invoice_view_as_client_link', (object) ['id' => 201])) === '', 'atalho nunca aparece em sessão não autenticada');
 

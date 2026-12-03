@@ -38,10 +38,10 @@ if (!empty($sync['next_allowed_at']) && is_scalar($sync['next_allowed_at'])) {
 $waiting = $nextAllowed !== null && $nextAllowed->getTimestamp() > time();
 $syncEnabled = $canSync && $configurationReady && !$waiting;
 $lastSuccess = isset($sync['last_success_at']) && is_scalar($sync['last_success_at']) && trim((string) $sync['last_success_at']) !== '';
-$counterpartyLabel = $direction === 'issued' ? 'Tomador' : 'Prestador';
+$counterpartyLabel = $direction === 'issued' ? 'Tomador' : 'Tomador / prestador';
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root"<?php echo $nfseCsrfAttributes(); ?>>
+<div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>>
 <div class="row"><div class="col-md-12">
     <?php if (nfse_nacional_can('logs')): ?><a class="btn btn-default pull-right" href="<?php echo $e(admin_url('nfse_nacional/logs')); ?>">Ver logs</a><?php endif; ?>
     <h4 class="no-mtop">Documentos</h4>
@@ -49,10 +49,14 @@ init_head();
     <?php require __DIR__ . '/_document_tabs.php'; ?>
     <div class="nfse-feedback" role="status" aria-live="polite" hidden></div>
     <div class="panel_s"><div class="panel-body">
+        <details class="nfse-sync-details"<?php echo !$configurationReady || !empty($sync['last_error']) || in_array($run['status'] ?? '', ['pending', 'running', 'waiting', 'failed'], true) ? ' open' : ''; ?>>
+        <summary><i class="fa fa-chevron-right" aria-hidden="true"></i><span>Sincronização dos documentos</span> <span class="text-muted small"><?php if ($nfseEnvironmentText($environment) !== ''): ?><?php echo $e($nfseEnvironmentText($environment)); ?> ·<?php endif; ?> <?php echo $lastSuccess ? $e($nationalDate($sync['last_success_at'], true)) : 'Ainda não realizada'; ?></span></summary>
+        <div class="mtop15">
+
         <div class="row">
             <div class="col-sm-8">
                 <h4 class="no-mtop">Sincronização dos documentos</h4>
-                <p><span class="label <?php echo $environment === '1' ? 'label-success' : 'label-default'; ?>"><?php echo $e($environmentLabel); ?></span></p>
+                <?php if ($nfseEnvironmentText($environment) !== ''): ?><p><?php echo $nfseEnvironmentBadge($environment); ?></p><?php endif; ?>
                 <p class="text-muted mbot5">Última sincronização concluída: <strong><?php echo $lastSuccess ? $e($nationalDate($sync['last_success_at'], true)) : 'Ainda não realizada'; ?></strong></p>
                 <?php if (!empty($sync['last_attempt_at'])): ?><p class="text-muted small mbot5">Última tentativa: <?php echo $e($nationalDate($sync['last_attempt_at'], true)); ?></p><?php endif; ?>
                 <p class="help-block no-mbot">A sincronização atualiza as notas emitidas e recebidas da empresa no ambiente selecionado.</p>
@@ -80,22 +84,19 @@ init_head();
         <?php if (!$configurationReady): ?><div class="alert alert-warning mtop15 no-mbot" role="status">Configure os dados do emitente e um certificado A1 válido para sincronizar os documentos desta empresa.<?php if (nfse_nacional_can('settings')): ?> <a href="<?php echo $e(nfse_nacional_settings_url()); ?>">Abrir configurações da NFS-e</a>.<?php endif; ?></div><?php endif; ?>
         <?php if (!empty($sync['last_error']) && is_scalar($sync['last_error'])): ?><div class="alert alert-warning mtop15 no-mbot" role="status"><strong>A última sincronização não foi concluída.</strong> <?php echo $e($sync['last_error']); ?> Os documentos já sincronizados permanecem disponíveis.</div><?php endif; ?>
         <?php if (!empty($sync['has_more'])): ?><p class="text-info mtop15 no-mbot">O último lote recebido permite continuar a consulta. A busca só termina quando o ADN confirmar que não há novos documentos; a data das notas não encerra o histórico.</p><?php endif; ?>
+        </div></details>
     </div></div>
     <div class="panel_s"><div class="panel-body">
-        <form action="<?php echo $e(admin_url('nfse_nacional/national/' . $direction)); ?>" method="get" aria-label="Filtros dos documentos nacionais">
-            <div class="row">
-                <div class="col-sm-6 col-md-4"><?php $nfseSelect('environment', 'Ambiente', $environment, ['2' => 'Produção restrita (homologação)', '1' => 'Produção']); ?></div>
-                <div class="col-sm-6 col-md-4"><?php $nfseInput('date_from', 'Emissão a partir de', $query['date_from'] ?? '', ['type' => 'date']); ?></div>
-                <div class="col-sm-6 col-md-4"><?php $nfseInput('date_to', 'Emissão até', $query['date_to'] ?? '', ['type' => 'date']); ?></div>
-            </div>
-            <div class="row">
-                <div class="col-sm-8"><?php $nfseInput('search', 'Pesquisar por nome, CPF/CNPJ, número ou chave', $query['search'] ?? '', ['maxlength' => 150]); ?></div>
-                <div class="col-sm-4"><?php $nfseSelect('status', 'Situação', $query['status'] ?? '', ['' => 'Todas', 'authorized' => 'Autorizada', 'cancelled' => 'Cancelada']); ?></div>
-            </div>
-            <div class="text-right"><button type="submit" class="btn btn-default"><i class="fa fa-search" aria-hidden="true"></i> Filtrar</button> <a class="btn btn-link" href="<?php echo $e(admin_url('nfse_nacional/national/' . $direction) . '?environment=' . $environment); ?>">Limpar filtros</a></div>
-        </form>
-        <hr>
-        <p class="text-muted"><?php echo count($rows); ?> <?php echo count($rows) === 1 ? 'registro exibido' : 'registros exibidos'; ?> de <?php echo $total; ?> no histórico sincronizado · Página <?php echo $page; ?> de <?php echo $pages; ?></p>
+        <?php
+        $documentFilterAction = admin_url('nfse_nacional/national/' . $direction);
+        $documentFilterReset = $documentFilterAction . '?environment=' . $environment;
+        $documentFilterLabel = 'Filtros dos documentos nacionais';
+        $documentSearchLabel = 'Pesquisar por tomador, prestador, CPF/CNPJ, número ou chave';
+        $documentNationalFilters = true;
+        $documentStatusOptions = ['' => 'Todas', 'authorized' => 'Autorizada', 'cancelled' => 'Cancelada'];
+        require __DIR__ . '/_document_filters.php';
+        ?>
+        <p class="text-muted small nfse-document-count"><?php echo count($rows); ?> <?php echo count($rows) === 1 ? 'registro exibido' : 'registros exibidos'; ?> de <?php echo $total; ?> no histórico sincronizado · Página <?php echo $page; ?> de <?php echo $pages; ?></p>
         <?php if (!$rows): ?>
         <div class="text-center mtop20 mbot20">
             <h4><?php echo $lastSuccess ? 'Nenhum documento sincronizado corresponde aos filtros' : 'Documentos ainda não sincronizados'; ?></h4>
@@ -113,16 +114,16 @@ init_head();
                 $counterparty = $direction === 'issued' ? 'recipient' : 'provider';
                 ?>
                 <tr>
-                    <td style="min-width:160px;max-width:260px;overflow-wrap:anywhere"><strong>NFS-e <?php echo $e($row['nfse_number'] ?? ''); ?></strong><div class="small text-muted mtop5">Chave: <?php echo $e($row['access_key'] ?? ''); ?></div></td>
-                    <td style="min-width:180px;max-width:300px;overflow-wrap:anywhere"><?php echo $e($row[$counterparty . '_name'] ?? ''); ?><div class="small text-muted mtop5"><?php echo $e($row[$counterparty . '_tax_id'] ?? ''); ?></div></td>
+                    <td style="min-width:160px;max-width:260px;overflow-wrap:anywhere"><strong>NFS-e <?php echo $e($row['nfse_number'] ?? ''); ?></strong><div class="small text-muted nfse-document-key" title="Chave: <?php echo $e($row['access_key'] ?? ''); ?>">Chave: <?php echo $e($row['access_key'] ?? ''); ?></div></td>
+                    <td class="nfse-document-parties" style="min-width:180px;max-width:300px"><div data-nfse-document-recipient><strong><?php echo $e(trim((string) ($row['recipient_name'] ?? '')) ?: 'Tomador não registrado'); ?></strong></div><div class="small text-muted"><?php echo $e($row['recipient_tax_id'] ?? ''); ?></div><?php if ($direction === 'received'): ?><div class="small text-muted">Prestador: <?php echo $e($row['provider_name'] ?? ''); ?></div><div class="small text-muted"><?php echo $e($row['provider_tax_id'] ?? ''); ?></div><?php endif; ?></td>
                     <td class="text-nowrap"><?php echo $e($nationalDate($row['issued_at'] ?? '', true)); ?><div class="small text-muted mtop5">Competência: <?php echo $e($nationalDate($row['competence'] ?? '')); ?></div></td>
                     <td><span class="label <?php echo $e($nfseStatusClass($rowStatus)); ?>"><?php echo $e($rowStatusLabel); ?></span></td>
                     <td class="text-right text-nowrap"><?php echo $e($nfseMoney($row['service_amount'] ?? '0.00')); ?></td>
-                    <td class="text-right"><?php if ($rowId > 0 && nfse_nacional_can('report_export')): ?><div class="nfse-actions">
-                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_preview/' . $rowId)); ?>" target="_blank" rel="noopener noreferrer"><i class="fa fa-eye" aria-hidden="true"></i> Ver DANFSe</a>
-                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_download/' . $rowId . '/pdf')); ?>" aria-label="Baixar DANFSe PDF"><i class="fa fa-download" aria-hidden="true"></i> PDF</a>
-                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_download/' . $rowId . '/xml')); ?>" aria-label="Baixar XML da NFS-e">XML</a>
-                        <?php if (nfse_nacional_can('view') && in_array($rowStatus, ['authorized', 'cancelled'], true)): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/fiscal_events/national/' . $rowId)); ?>">Eventos fiscais</a><?php endif; ?>
+                    <td class="text-right"><?php if ($rowId > 0 && nfse_nacional_can('report_export')): ?><div class="nfse-actions nfse-document-actions">
+                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_preview/' . $rowId)); ?>" target="_blank" rel="noopener noreferrer" title="Visualizar DANFSe" aria-label="Visualizar DANFSe"><i class="fa fa-eye" aria-hidden="true"></i></a>
+                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_download/' . $rowId . '/pdf')); ?>" aria-label="Baixar DANFSe PDF" title="Baixar DANFSe PDF"><i class="fa fa-download" aria-hidden="true"></i></a>
+                        <a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/national_download/' . $rowId . '/xml')); ?>" aria-label="Baixar XML da NFS-e" title="Baixar XML da NFS-e"><i class="fa fa-file-code" aria-hidden="true"></i></a>
+                        <?php if (nfse_nacional_can('view') && in_array($rowStatus, ['authorized', 'cancelled'], true)): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/fiscal_events/national/' . $rowId)); ?>" title="Eventos fiscais" aria-label="Eventos fiscais"><i class="fa fa-clock-rotate-left" aria-hidden="true"></i></a><?php endif; ?>
                     </div><?php endif; ?></td>
                 </tr>
             <?php endforeach; ?>

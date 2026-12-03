@@ -11,10 +11,19 @@ $connection=['host'=>getenv('MULTIEMPRESA_TEST_MYSQL_HOST'),'port'=>(int)getenv(
 $app->db->pdo->exec('CREATE DATABASE `'.$connection['database'].'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
 $input=['organization_id'=>$org,'name'=>'Sem prefixo','slug'=>'sem-prefixo-'.$run,'mode'=>'database','prefix'=>'ignored_','connection'=>$connection,'admin_mode'=>'new','admin_name'=>'Admin isolado','admin_email'=>$email,'admin_password'=>'Bare-private-password-26'];
 $id=(new Provisioner($app))->create($actor,$input);$c=$app->catalog->company($id);$pdo=$app->storage('database')->connect($connection);
-bareTest($c['table_prefix']==='', 'direct provisioning ignores a prefix for a new exclusive database');
-$tables=$app->storage('database')->tables($pdo,'');
-bareTest(in_array('staff',$tables,true)&&in_array('clients',$tables,true)&&!array_filter($tables,fn($t)=>str_starts_with($t,'ignored_')||str_starts_with($t,'tbl')||str_starts_with($t,'core_')), 'physical core tables have bare names');
-bareTest($pdo->query('SELECT email FROM staff')->fetchColumn()===$email,'initial administrator uses unprefixed staff table');
+$native=$app->config['native_prefix'];
+bareTest($c['table_prefix']===$native, 'new exclusive database uses the installation prefix');
+$tables=$app->storage('database')->tables($pdo,$native);
+bareTest(in_array($native.'staff',$tables,true)&&in_array($native.'clients',$tables,true)&&!in_array('ignored_staff',$tables,true), 'physical core tables match native names');
+bareTest($pdo->query('SELECT email FROM `'.$native.'staff`')->fetchColumn()===$email,'initial administrator is inserted in the matching native table');
+$app->db->exec("UPDATE pme_companies SET status='suspended' WHERE id=?",[$id]);
+$nativeBackup=(new Backups($app))->create($id);
+$legacy=$connection;$legacy['database'].='_legacy';
+$app->db->pdo->exec('CREATE DATABASE `'.$legacy['database'].'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+(new Recovery($app))->restore($id,$nativeBackup,$legacy,'');
+$connection=$legacy;$pdo=$app->storage('database')->connect($connection);
+$app->db->exec("UPDATE pme_companies SET status='active' WHERE id=?",[$id]);
+bareTest($app->catalog->company($id)['table_prefix']===''&&$pdo->query('SELECT email FROM staff')->fetchColumn()===$email,'existing unprefixed companies remain valid');
 try{$app->storage('prefix')->tables($pdo,'');throw new RuntimeException('Expected invalid_identifier');}catch(Failure $e){bareTest($e->reason==='invalid_identifier','shared storage cannot enumerate a whole database with an empty prefix');}
 (new Modules($app))->approve($id,'isolation_probe',true);
 $pdo->exec('INSERT INTO probe(id) VALUES(125)');

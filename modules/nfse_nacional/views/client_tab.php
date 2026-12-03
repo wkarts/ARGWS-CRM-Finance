@@ -27,6 +27,7 @@ $recipients = $recipients ?? [];
 $contacts = $contacts ?? [];
 $invoices = $invoices ?? [];
 $documents = $documents ?? [];
+$nfseShowEnvironmentColumn = $nfseEnvironmentColumn($documents);
 $nfseClientDanfeStatus = is_array($danfe_status ?? null) ? $danfe_status : null;
 $emission_environment = (string) ($emission_environment ?? '2');
 $clientRow = $nfseArray($client);
@@ -63,6 +64,9 @@ $editProfile = nfse_nacional_can('edit');
             <?php $nfseInput('profile[complement]', 'Complemento', $profile['complement'] ?? '', ['maxlength' => 156]); ?>
             <p class="help-block">Esses campos complementam o endereço do cliente ou do contato principal. O tomador cadastrado usa seu próprio endereço.</p>
         </div></div>
+        <hr><h5>Preferência de cobrança</h5>
+        <?php $nfseSelect('profile[default_payment_mode]', 'Modo de pagamento padrão para novas faturas', $profile['default_payment_mode'] ?? '', \NfseNacional\InvoiceBilling::paymentChoices()); ?>
+        <p class="help-block">A seleção preenche novas faturas e pode ser alterada antes de salvar. Somente NFS-e mantém o valor fiscal e zera o saldo a cobrar com desconto financeiro de 100%. Não registra recebimento. A recorrência conserva o modo da fatura de origem.</p>
         <hr><h4>Perfil de emissão do cliente</h4>
         <?php
             $nfseProfilePrefix = 'profile';
@@ -84,7 +88,7 @@ $editProfile = nfse_nacional_can('edit');
     </div>
 
     <div role="tabpanel" class="tab-pane" id="nfse-client-documents" aria-labelledby="nfse-client-documents-tab">
-    <h4 class="no-margin">Faturas para emissão</h4><p class="mtop10"><span class="label nfse-environment <?php echo $emission_environment === '1' ? 'label-success nfse-production' : 'label-default nfse-test'; ?>"><?php echo $emission_environment === '1' ? 'Produção — validade fiscal' : 'Testes — sem validade fiscal'; ?></span></p><p class="text-muted">Com os dados fiscais completos, clique em Emitir NFS-e. Use Rascunho para revisar a operação antes da transmissão.</p>
+    <h4 class="no-margin">Faturas para emissão</h4><?php if ($nfseEnvironmentText($emission_environment) !== ''): ?><p class="mtop10"><?php echo $nfseEnvironmentBadge($emission_environment); ?></p><?php endif; ?><p class="text-muted">Com os dados fiscais completos, clique em Emitir NFS-e. Use Rascunho para revisar a operação antes da transmissão.</p>
     <?php if (!$invoices): ?><p class="well well-sm nfse-inline-note">Nenhuma fatura disponível para este cliente.</p><?php else: ?>
     <div class="table-responsive"><table class="table nfse-table"><thead><tr><th>Fatura</th><th>Data</th><th class="text-right">Valor</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
     <?php foreach ($invoices as $invoiceItem): $invoiceItem = $nfseArray($invoiceItem); $invoiceDocumentStatus = (string) ($invoiceItem['document_status'] ?? 'draft'); $invoiceDocumentId = (int) ($invoiceItem['document_id'] ?? 0); ?>
@@ -104,8 +108,8 @@ $editProfile = nfse_nacional_can('edit');
         </td></tr>
     <?php endforeach; ?></tbody></table></div><?php endif; ?>
 
-    <?php if ($documents): if ($nfseClientDanfeStatus === null) { $nfseClientDanfeStatus = \NfseNacional\Danfe::diagnostics(); } ?><hr><h4>Histórico de NFS-e</h4><div class="table-responsive"><table class="table nfse-table"><thead><tr><th>Fatura / NFS-e</th><th>Ambiente</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
-    <?php foreach ($documents as $doc): $doc = $nfseArray($doc); ?><tr><td>Fatura #<?php echo $e($doc['invoice_id'] ?? ''); ?><div class="small text-muted nfse-subline"><?php echo !empty($doc['nfse_number']) ? 'NFS-e ' . $e($doc['nfse_number']) : 'Rascunho #' . $e($doc['id']); ?></div></td><td><?php echo (string) ($doc['environment'] ?? '2') === '1' ? 'Produção' : 'Testes'; ?></td><td><span class="label <?php echo $e($nfseStatusClass($doc['status'] ?? 'draft')); ?> nfse-status nfse-status-<?php echo $e($doc['status'] ?? 'draft'); ?>"><?php echo $e(nfse_nacional_status_label($doc['status'] ?? 'draft')); ?></span></td><td class="text-right"><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/document/' . (int) $doc['id'])); ?>">Abrir</a> <?php if (!empty($nfseClientDanfeStatus['available'])): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/preview/' . (int) $doc['id'])); ?>" target="_blank" rel="noopener noreferrer" data-nfse-preview><i class="fa fa-eye" aria-hidden="true"></i> Pré-visualizar DANFSe</a><?php else: ?><button type="button" class="btn btn-default btn-sm" disabled title="<?php echo $e($nfseClientDanfeStatus['message'] ?? 'Não foi possível carregar os recursos do DANFSe.'); ?>">DANFSe indisponível</button><?php endif; ?></td></tr><?php endforeach; ?>
+    <?php if ($documents): if ($nfseClientDanfeStatus === null) { $nfseClientDanfeStatus = \NfseNacional\Danfe::diagnostics(); } ?><hr><h4>Histórico de NFS-e</h4><div class="table-responsive"><table class="table nfse-table"><thead><tr><th>Fatura / NFS-e</th><?php if ($nfseShowEnvironmentColumn): ?><th>Ambiente</th><?php endif; ?><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
+    <?php foreach ($documents as $doc): $doc = $nfseArray($doc); ?><tr><td>Fatura #<?php echo $e($doc['invoice_id'] ?? ''); ?><div class="small text-muted nfse-subline"><?php echo !empty($doc['nfse_number']) ? 'NFS-e ' . $e($doc['nfse_number']) : 'Rascunho #' . $e($doc['id']); ?></div></td><?php if ($nfseShowEnvironmentColumn): ?><td><?php echo $nfseEnvironmentBadge($doc['environment'] ?? '2'); ?></td><?php endif; ?><td><span class="label <?php echo $e($nfseStatusClass($doc['status'] ?? 'draft')); ?> nfse-status nfse-status-<?php echo $e($doc['status'] ?? 'draft'); ?>"><?php echo $e(nfse_nacional_status_label($doc['status'] ?? 'draft')); ?></span></td><td class="text-right"><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/document/' . (int) $doc['id'])); ?>">Abrir</a> <?php if (!empty($nfseClientDanfeStatus['available'])): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/preview/' . (int) $doc['id'])); ?>" target="_blank" rel="noopener noreferrer" data-nfse-preview><i class="fa fa-eye" aria-hidden="true"></i> Pré-visualizar DANFSe</a><?php else: ?><button type="button" class="btn btn-default btn-sm" disabled title="<?php echo $e($nfseClientDanfeStatus['message'] ?? 'Não foi possível carregar os recursos do DANFSe.'); ?>">DANFSe indisponível</button><?php endif; ?></td></tr><?php endforeach; ?>
     </tbody></table></div><?php endif; ?>
     </div>
     </div>

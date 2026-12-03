@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Install or run the local TLS publisher for Multiempresa on Debian/Ubuntu + Nginx."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+CONFIG = Path("/etc/multiempresa-tls.json")
+CERTS = Path("/etc/multiempresa-tls")
+EXECUTABLE = Path("/usr/local/libexec/multiempresa/tls-publisher.py")
+UNITS = Path("/etc/systemd/system")
+SOCKET = "/run/multiempresa-tls.sock"
+OPENSSL = "/usr/bin/openssl"
+NGINX = "/usr/sbin/nginx"
+SYSTEMCTL = "/usr/bin/systemctl"
+CA_FILE = "/etc/ssl/certs/ca-certificates.crt"
+MAX_REQUEST = 128 * 1024
+CERTIFICATE = re.compile(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----")
+PRIVATE_KEY = re.compile(r"-----BEGIN PRIVATE KEY-----\n(?:[A-Za-z0-9+/=]+\n)+-----END PRIVATE KEY-----")
+
+
+class PublisherError(Exception):
+    pass
+
+
+def normalize_domain(raw):
+    value = raw.strip().lower().rstrip(".")
+    if len(value) > 190 or "." not in value or not all(
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+        for label in value.split(".")
+    ) or value.split(".")[-1].isdigit():
+        raise PublisherError("scope")
+    return value
+
+
+def check(command):
+    return subprocess.run(command, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=2 if command[0] == OPENSSL else 5).stdout
+
+
+def atomic_write(path, data, mode):
+    path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            os.fchmod(stream.fileno(), mode)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def install(domain, user):
+    domain = normalize_domain(domain)
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", user) or pwd.getpwnam(user).pw_uid == 0:
+        raise PublisherError("site_user")
+    config = {"domain": domain, "site_user": user}
+    if CONFIG.exists() and json.loads(CONFIG.read_text()) != config:
+        raise PublisherError("existing_configuration")
+    for binary in (OPENSSL, NGINX, SYSTEMCTL, "/usr/bin/python3"):
+        if not os.access(binary, os.X_OK):
+            raise PublisherError("missing_prerequisite")
+    CERTS.mkdir(mode=0o700, exist_ok=True)
+    (CERTS / domain).mkdir(mode=0o700, exist_ok=True)
+    atomic_write(CONFIG, json.dumps(config).encode(), 0o600)
+    atomic_write(EXECUTABLE, Path(__file__).read_bytes(), 0o755)
+    socket_unit = f"""[Unit]
+Description=Socket local do publicador TLS Multiempresa
+
+[Socket]
+ListenStream={SOCKET}
+Accept=yes
+SocketUser={user}
+SocketMode=0600
+RemoveOnStop=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target
+"""
+    service_unit = f"""[Unit]
+Description=Publicar certificado TLS do Multiempresa
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I {EXECUTABLE} --serve
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStartSec=30
+"""
+    atomic_write(UNITS / "multiempresa-tls.socket", socket_unit.encode(), 0o644)
+    atomic_write(UNITS / "multiempresa-tls@.service", service_unit.encode(), 0o644)
+    check([SYSTEMCTL, "daemon-reload"])
+    check([SYSTEMCTL, "enable", "--now", "multiempresa-tls.socket"])
+    print(f"Publicador pronto para *.{domain}.")
+    print(f"Após a primeira emissão, aponte o vhost para {CERTS / domain / 'current'}.")
+
+
+def validate(chain, key, domain, candidate):
+    if not isinstance(chain, str) or not isinstance(key, str):
+        raise PublisherError("certificate")
+    chain = chain.replace("\r\n", "\n").strip()
+    key = key.replace("\r\n", "\n").strip()
+    certificates = CERTIFICATE.findall(chain)
+    if len(certificates) < 2 or len(certificates) > 6 or CERTIFICATE.sub("", chain).strip() or not PRIVATE_KEY.fullmatch(key):
+        raise PublisherError("certificate")
+    fullchain = candidate / "fullchain.pem"
+    privkey = candidate / "privkey.pem"
+    leaf = candidate / "leaf.pem"
+    intermediate = candidate / "intermediate.pem"
+    for path, value in ((fullchain, chain), (privkey, key), (leaf, certificates[0]), (intermediate, "\n".join(certificates[1:]))):
+        atomic_write(path, (value + "\n").encode("ascii"), 0o600)
+    try:
+        san = check([OPENSSL, "x509", "-in", str(leaf), "-noout", "-ext", "subjectAltName"]).decode("ascii")
+        if [line.strip() for line in san.splitlines()[1:] if line.strip()] != [f"DNS:*.{domain}"]:
+            raise PublisherError("certificate")
+        certificate_key = check([OPENSSL, "x509", "-in", str(leaf), "-noout", "-pubkey"])
+        private_key = check([OPENSSL, "pkey", "-in", str(privkey), "-pubout"])
+        if certificate_key != private_key:
+            raise PublisherError("certificate")
+        check([OPENSSL, "x509", "-in", str(leaf), "-noout", "-checkend", "3600"])
+        check([OPENSSL, "verify", "-purpose", "sslserver", "-verify_hostname", "multiempresa-probe." + domain,
+               "-CAfile", CA_FILE, "-untrusted", str(intermediate), str(leaf)])
+    except (subprocess.SubprocessError, OSError, UnicodeError) as exc:
+        raise PublisherError("certificate") from exc
+    finally:
+        leaf.unlink(missing_ok=True)
+        intermediate.unlink(missing_ok=True)
+
+
+def activate(directory, generation):
+    current = directory / "current"
+    if generation is None:
+        current.unlink(missing_ok=True)
+        return
+    with tempfile.TemporaryDirectory(prefix=".switch-", dir=directory) as temp:
+        link = Path(temp) / "current"
+        link.symlink_to(generation)
+        os.replace(link, current)
+
+
+def publish(domain, request):
+    directory = CERTS / domain
+    with (directory / ".publish.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise PublisherError("busy") from exc
+        current = directory / "current"
+        previous = os.readlink(current) if current.is_symlink() else None
+        if (previous is None and current.exists()) or (previous and not re.fullmatch(r"cert-[a-z0-9_]+", previous)):
+            raise PublisherError("publication_path")
+        candidate = Path(tempfile.mkdtemp(prefix="cert-", dir=directory))
+        try:
+            validate(request.get("chain"), request.get("key"), domain, candidate)
+            activate(directory, candidate.name)
+            try:
+                check([NGINX, "-t"])
+                check([SYSTEMCTL, "reload", "nginx"])
+            except (subprocess.SubprocessError, OSError) as exc:
+                activate(directory, previous)
+                raise PublisherError("reload") from exc
+        except Exception:
+            # Never remove a generation still selected by Nginx.
+            if not current.is_symlink() or os.readlink(current) != candidate.name:
+                shutil.rmtree(candidate, ignore_errors=True)
+            raise
+        for path in directory.glob("cert-*"):
+            if path.name not in (previous, candidate.name) and path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path, ignore_errors=True)
+
+
+def serve():
+    config = json.loads(CONFIG.read_text())
+    domain = normalize_domain(config["domain"])
+    result = {"ok": False, "domain": domain}
+    try:
+        raw = sys.stdin.buffer.readline(MAX_REQUEST + 1)
+        if len(raw) > MAX_REQUEST or not raw.endswith(b"\n"):
+            raise PublisherError("request")
+        request = json.loads(raw)
+        if not isinstance(request, dict) or request.get("domain") != domain:
+            raise PublisherError("scope")
+        operation = request.get("operation")
+        if operation == "publish":
+            publish(domain, request)
+        elif operation != "status":
+            raise PublisherError("request")
+        result["ok"] = True
+    except PublisherError as exc:
+        result["error"] = str(exc)
+        print(f"Multiempresa TLS: {exc}", file=sys.stderr)
+    except Exception:
+        result["error"] = "internal"
+        print("Multiempresa TLS: internal", file=sys.stderr)
+    print(json.dumps(result), flush=True)
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("Execute a instalação como administrador do servidor.")
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--install", action="store_true")
+    parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--domain")
+    parser.add_argument("--site-user")
+    arguments = parser.parse_args()
+    if arguments.serve and not arguments.install:
+        serve()
+    elif arguments.install and not arguments.serve and arguments.domain and arguments.site_user:
+        try:
+            install(arguments.domain, arguments.site_user)
+        except (PublisherError, KeyError, OSError, subprocess.SubprocessError) as exc:
+            sys.exit(f"Instalação do publicador falhou: {exc}.")
+    else:
+        parser.error("Informe --install --domain DOMINIO --site-user USUARIO.")
+
+
+if __name__ == "__main__":
+    main()

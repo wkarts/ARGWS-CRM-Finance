@@ -163,8 +163,8 @@ foreach ($badCalls as $label => $arguments) {
 $largeZipBuilder = new ZipBuilder(); $largeZipBuilder->add('documento.xml', random_bytes(20971521)); $largeZip = $largeZipBuilder->finish();
 $accountingCi->email = $mail = new AccountingNativeMail();
 accountingCheck(strlen($largeZip) > 20971520, 'size-boundary fixture is an actual ZIP exceeding 20 MiB');
-accountingRefuses(fn() => Mailer::sendPackage(['valid@example.invalid'], $largeZip, $filename, '2026-11', '2'), 'valid oversized ZIP is rejected before SMTP');
-accountingCheck($mail->calls === [] && $mail->sent === [], 'oversized archive does not touch native mail state');
+Mailer::sendPackage(['valid@example.invalid'], $largeZip, $filename, '2026-11', '2');
+accountingCheck(count($mail->sent) === 1, 'valid ZIP above 20 MiB reaches native SMTP');
 unset($largeZip, $largeZipBuilder);
 
 foreach (['false', 'exception', 'attach'] as $failure) {

@@ -67,7 +67,7 @@ try:
  status,html,u=req('/admin/mods/activate/multiempresa');(work/'activation.html').write_text(html)
  assert status==200,(status,u,html[:1200]);print('PASS module activation through native Modules screen',flush=True)
  status,html,u=req('/admin/multiempresa');(work/'panel.html').write_text(html)
- assert status==200 and 'Suas empresas' in html,(status,u,html[:1500]);print('PASS native module panel',flush=True)
+ assert status==200 and 'id="pme-company-page"' in html,(status,u,html[:1500]);print('PASS native module panel',flush=True)
  def action(data):
   status,html,_=req('/admin/multiempresa');
   status,html,u=req('/admin/multiempresa',dict(csrf(html),**data));
@@ -96,7 +96,7 @@ try:
  print(p.stdout,flush=True);assert p.returncode==0,p.stdout+p.stderr
  companies=json.loads((work/'auto-companies.json').read_text());cid=companies['exclusive'];key=sql("SELECT route_key FROM core_multiempresa_routes WHERE target_id='"+cid+"'");entry='/'+key+'/'
  status,body,where=req(entry+'__pme/start');assert status==200,(status,body[:2000]);print('PASS HTTP first access completes core and module maintenance',flush=True)
- probe="require getenv('MULTIEMPRESA_HOST').'/modules/multiempresa/autoload.php';$a=\\Multiempresa\\Application\\App::environment();$c=$a->catalog->company('"+cid+"');$p=$a->storage($c['mode'])->connect($a->vault->open($c['secrets'])['connection']);echo json_encode([$p->query(\"SELECT installed_version FROM modules WHERE module_name='auto_one'\")->fetchColumn(),$p->query('SELECT version FROM migrations')->fetchColumn(),$p->query('SELECT COUNT(*) FROM auto_one_data')->fetchColumn(),$p->query('SELECT activations FROM auto_one_data WHERE id=1')->fetchColumn()]);"
+ probe="require getenv('MULTIEMPRESA_HOST').'/modules/multiempresa/autoload.php';$a=\\Multiempresa\\Application\\App::environment();$c=$a->catalog->company('"+cid+"');$p=$a->storage($c['mode'])->connect($a->vault->open($c['secrets'])['connection']);$prefix=$c['table_prefix'];echo json_encode([$p->query(\"SELECT installed_version FROM `\".$prefix.\"modules` WHERE module_name='auto_one'\")->fetchColumn(),$p->query('SELECT version FROM `'.$prefix.'migrations`')->fetchColumn(),$p->query('SELECT COUNT(*) FROM `'.$prefix.'auto_one_data`')->fetchColumn(),$p->query('SELECT activations FROM `'.$prefix.'auto_one_data` WHERE id=1')->fetchColumn()]);"
  r=subprocess.run([php,'-r',probe],env=dict(env,MULTIEMPRESA_HOST=str(host)),capture_output=True,text=True);assert r.returncode==0,r.stdout+r.stderr;values=json.loads(r.stdout);assert values==['1.0.4',341,4,1],values;print('PASS HTTP native core migration precedes module migration without reinstalling',flush=True)
  source=host/'modules/auto_one';main=source/'auto_one.php';main.write_text(main.read_text().replace('Version: 1.0.4','Version: 1.0.5'))
  marker=work/'concurrent-migration-started'

@@ -24,8 +24,8 @@ final class ControlJobs
             throw $e;
         }
         // A prior process may have died in a DDL operation. Do not repeat it automatically.
-        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running'");
-        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' ORDER BY created_at,id LIMIT 1");
+        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change')");
+        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' AND type NOT IN ('restore','module_change') ORDER BY created_at,id LIMIT 1");
         if (!$j) {
             return false;
         }
@@ -41,6 +41,7 @@ final class ControlJobs
             } elseif ($j['type'] === 'backup') {
                 $control = new AdvisoryLock($this->app, 'updates');
                 $c = $this->app->catalog->company($j['target']);
+                ExternalRestoreTarget::assertIdle($this->app, $c['id']);
                 $this->app->catalog->assertManager($actor, $c['organization_id']);
                 if (!in_array($c['status'], ['active','suspended'], true)) {
                     throw new Failure('backup_state', 'Empresa não está pronta para backup.');

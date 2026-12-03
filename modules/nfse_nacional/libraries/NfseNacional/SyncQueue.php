@@ -50,26 +50,44 @@ final class SyncQueue
         }
         return $run;
     }
-    public function start(string $environment, string $mode, string $from = '', string $to = ''): array
+    public function start(string $environment, string $mode, string $from = '', string $to = '', bool $scheduled = false): array
     {
         if (!nfse_nacional_can('national_sync') || !nfse_nacional_can('national_view')) { throw new \RuntimeException('Sem permissão para sincronizar.'); }
         if ($environment !== $this->model->settings()['environment']) { throw new \RuntimeException('Selecione este ambiente nas configurações antes de sincronizar.'); }
-        [$from, $to] = self::period($mode, $from, $to);
         $issuer = (new NationalRepository($this->model))->contextTaxId();
-        return $this->model->lock('national-run:' . $issuer . ':' . $environment, function () use ($environment, $issuer, $mode, $from, $to) {
+        return $this->model->lock('national-run:' . $issuer . ':' . $environment, function () use ($environment, $issuer, $mode, $from, $to, $scheduled) {
             $old = $this->state($environment); $now = gmdate('Y-m-d H:i:s');
+            if ($scheduled) {
+                // A scheduled cycle never replaces an existing/manual run or its selection.
+                if ($old && ($old['status'] ?? '') !== 'completed') { return $old; }
+                $settings = $this->model->settings();
+                $schedule = $settings['national_sync_schedule'];
+                if ($schedule['enabled'] !== '1') { return $old; }
+                $cursor = (new NationalRepository($this->model))->state($environment);
+                $due = max($cursor['next_sync_at'] ? strtotime($cursor['next_sync_at'] . ' UTC') : 0,
+                    $cursor['last_synced_at'] ? strtotime($cursor['last_synced_at'] . ' UTC') + (int) $schedule['interval_minutes'] * 60 : 0);
+                if ($due > time()) { return $old; }
+            }
+            // Older/open forms may have blank date controls even though the queued
+            // period is intact. Reuse it only for the same resumable period and
+            // only if BOTH dates are absent; never mix a new date with old data.
+            if ($mode === 'period' && $from === '' && $to === '' && ($old['mode'] ?? '') === 'period'
+                && in_array($old['status'] ?? '', ['pending', 'running', 'waiting', 'failed'], true)) {
+                $from = (string) $old['date_from']; $to = (string) $old['date_to'];
+            }
+            [$from, $to] = self::period($mode, $from, $to);
             if ($old && in_array($old['status'], ['pending', 'running', 'waiting'], true)) {
                 // Full history and period use the same confirmed ADN stream.
                 // Update only the requested selection under the run lock; never reset its cursor or counters.
                 $cursor = (new NationalRepository($this->model))->state($environment);
                 $due = $cursor['next_sync_at'] && $cursor['next_sync_at'] > $now ? $cursor['next_sync_at'] : $now;
                 $this->write($old, ['mode' => $mode, 'date_from' => $from, 'date_to' => $to,
-                    'staff_id' => (int) get_staff_user_id(), 'status' => $due > $now ? 'waiting' : 'pending',
+                    'staff_id' => (int) (AutomationContext::current()['staff_id'] ?? get_staff_user_id()), 'status' => $due > $now ? 'waiting' : 'pending',
                     'next_run_at' => $due, 'last_error' => null, 'failures' => 0]);
                 return $this->state($environment);
             }
             $row = ['issuer_tax_id' => $issuer, 'environment' => $environment, 'scope' => nfse_nacional_scope(),
-                'mode' => $mode, 'date_from' => $from, 'date_to' => $to, 'staff_id' => (int) get_staff_user_id(),
+                'mode' => $mode, 'date_from' => $from, 'date_to' => $to, 'staff_id' => (int) (AutomationContext::current()['staff_id'] ?? get_staff_user_id()),
                 'status' => 'pending', 'failures' => 0, 'next_run_at' => $now, 'last_error' => null, 'updated_at' => $now];
             // A failed/interrupted run resumes the confirmed cursor and retains its counters.
             if ($old && $old['mode'] === $mode && $old['date_from'] === $from && $old['date_to'] === $to && $old['status'] !== 'completed') {
@@ -83,6 +101,24 @@ final class SyncQueue
             return $this->state($environment);
         });
     }
+    /** Start another GET-only archive cycle when the configured interval is due. */
+    public function schedule(): void
+    {
+        $settings = $this->model->settings(); $schedule = $settings['national_sync_schedule'] ?? [];
+        if (($schedule['enabled'] ?? '0') !== '1') { return; }
+        $staffId = (int) ($schedule['staff_id'] ?? 0);
+        $actor = $this->model->db->where('staffid', $staffId)->where('active', 1)->get(db_prefix() . 'staff')->row_array();
+        if (!$actor) { return; }
+        if (empty($actor['admin'])) {
+            $grants = $this->model->db->where('staff_id', $staffId)->where('feature', 'nfse_nacional')->get(db_prefix() . 'staffpermissions')->result_array();
+            if (array_diff(['view', 'national_sync'], array_column($grants, 'capability'))) { return; }
+        }
+        AutomationContext::run(['kind' => 'national_sync', 'scope' => nfse_nacional_scope(), 'invoice_id' => 0, 'client_id' => 0, 'staff_id' => $staffId,
+            'company_id' => (defined('PME_CONTEXT_READY') && PME_CONTEXT_READY === true) ? (string) $GLOBALS['pme_context']->companyId : 'standalone',
+            'organization_id' => (defined('PME_CONTEXT_READY') && PME_CONTEXT_READY === true) ? (string) ($GLOBALS['pme_context']->organizationId ?? '') : ''],
+            fn() => $this->start($settings['environment'], 'full', '', '', true));
+    }
+
     public function run(int $maxBatches = 3, bool $interactive = false): void
     {
         if ($interactive && (!nfse_nacional_can('national_sync') || !nfse_nacional_can('national_view'))) { throw new \RuntimeException('Sem permissão para sincronizar.', 403); }

@@ -7,20 +7,22 @@ final class Config
     public static function defaults(): array
     {
         return [
-            'environment' => '2', 'production_enabled' => '0', 'series' => '1', 'next_number' => '1', 'use_local_certificate' => '0',
-            'variable_simple_rate' => '0', 'variable_iss_rate' => '0', 'variable_iss_rate_source' => 'iss', 'auth_method' => 'certificate', 'auth_unified' => '0', 'auth_certificate_conflict' => '0',
+            'show_production_environment' => '0', 'environment' => '2', 'production_enabled' => '0', 'series' => '1', 'next_number' => '1', 'use_local_certificate' => '0', 'auto_correct_numbering' => '0',
+            'invoice_column_position' => 'last', 'draft_competence_default' => 'invoice_date', 'variable_simple_rate' => '0', 'variable_iss_rate' => '0', 'variable_iss_rate_source' => 'iss', 'auth_method' => 'certificate', 'auth_unified' => '0', 'auth_certificate_conflict' => '0',
             'automations' => ['paid' => ['mode' => 'disabled', 'delay_minutes' => '0', 'staff_id' => '0'],
                 'created' => ['mode' => 'disabled', 'delay_minutes' => '30', 'staff_id' => '0']],
             'automation' => ['mode' => 'disabled', 'trigger' => 'paid', 'delay_minutes' => '30', 'staff_id' => '0'],
             'ibpt_show_expired_warning' => '1', 'ibpt_allow_older_table' => '0',
             'auth' => ['1' => ['method' => 'certificate', 'certificate_source' => 'automatic'], '2' => ['method' => 'certificate', 'certificate_source' => 'automatic']],
-            'provider' => ['tax_id' => '', 'name' => '', 'municipality_code' => '', 'municipal_registration' => '',
+            'provider' => ['tax_id' => '', 'name' => '', 'municipality_code' => '', 'municipal_registration' => '', 'send_municipal_registration' => '0',
                 'zip' => '', 'street' => '', 'number' => '', 'complement' => '', 'district' => '', 'city' => '', 'state' => '',
                 'simple_status' => '1', 'special_regime' => '0', 'simple_apportionment' => '', 'phone' => '', 'email' => ''],
             'service' => ['municipality_code' => '', 'national_code' => '', 'municipal_code' => '', 'nbs' => '', 'description' => ''],
             'tax' => ['iss_taxation' => '1', 'retention' => '1', 'iss_rate' => '', 'total_tax_mode' => 'none', 'total_federal' => '0.00', 'total_state' => '0.00', 'total_municipal' => '0.00', 'simple_rate' => ''],
             'ibscbs' => ['enabled' => '0', 'operation_indicator' => '', 'destination_indicator' => '0', 'cst' => '', 'class_code' => '', 'final_consumer' => '1', 'purpose' => '0'],
             'accounting_recipients' => [],
+            'monthly_closing' => MonthlySchedule::defaults(),
+            'national_sync_schedule' => ['enabled' => '0', 'interval_minutes' => '60', 'staff_id' => '0'],
         ];
     }
 
@@ -42,7 +44,7 @@ final class Config
     {
         $result = self::merge($previous);
         foreach (self::defaults() as $key => $default) {
-            if ($key === 'accounting_recipients' || $key === 'auth' || $key === 'automations' || str_starts_with($key, 'auth_')) { continue; }
+            if ($key === 'accounting_recipients' || $key === 'auth' || $key === 'automations' || $key === 'national_sync_schedule' || $key === 'monthly_closing' || str_starts_with($key, 'auth_')) { continue; }
             if (is_array($default)) {
                 if (isset($input[$key]) && !is_array($input[$key])) {
                     throw new \InvalidArgumentException('Grupo de configuração inválido.');
@@ -58,6 +60,16 @@ final class Config
             } elseif (array_key_exists($key, $input)) {
                 $result[$key] = self::text($input[$key], 32);
             }
+        }
+        if (array_key_exists('national_sync_schedule', $input)) {
+            $schedule = $input['national_sync_schedule'];
+            if (!is_array($schedule) || array_diff(array_keys($schedule), ['enabled', 'interval_minutes'])) { throw new \InvalidArgumentException('Configuração de sincronização automática inválida.'); }
+            $schedule = array_replace($result['national_sync_schedule'], $schedule);
+            if (!is_string($schedule['enabled']) || !in_array($schedule['enabled'], ['0','1'], true)
+                || !is_string($schedule['interval_minutes']) || !preg_match('/^[1-9][0-9]{0,4}$/D', $schedule['interval_minutes']) || (int) $schedule['interval_minutes'] > 10080) {
+                throw new \InvalidArgumentException('Informe um intervalo de sincronização entre 1 e 10080 minutos.');
+            }
+            $result['national_sync_schedule'] = $schedule;
         }
         if (array_key_exists('auth_method', $input)) {
             if (!is_string($input['auth_method']) || !in_array($input['auth_method'], EnvironmentAuth::METHODS, true)) { throw new \InvalidArgumentException('Método de autenticação inválido.'); }
@@ -98,11 +110,13 @@ final class Config
         if (array_key_exists('accounting_recipients', $input)) {
             $result['accounting_recipients'] = self::accountingRecipients($input['accounting_recipients'], $previous['accounting_recipients'] ?? []);
         }
-        foreach (['environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {
+        if (array_key_exists('monthly_closing', $input)) { $result['monthly_closing'] = MonthlySchedule::sanitize($input['monthly_closing'], $result['monthly_closing'], $result['accounting_recipients']); }
+        foreach (['show_production_environment' => ['0', '1'], 'draft_competence_default' => ['invoice_date', 'emission_date'], 'environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'auto_correct_numbering' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {
             if (!in_array($result[$key], $allowed, true)) {
                 throw new \InvalidArgumentException('Opção de configuração inválida: ' . $key . '.');
             }
         }
+        if (!preg_match('/^(?:last|after:(?:0|[1-9][0-9]{0,2}))$/D', $result['invoice_column_position']) || ($result['invoice_column_position'] !== 'last' && (int) substr($result['invoice_column_position'], 6) > 499)) { throw new \InvalidArgumentException('Posição da coluna NFS-e inválida.'); }
         if (($result['auth_certificate_conflict'] ?? '0') !== '1') { foreach (EnvironmentAuth::ENVIRONMENTS as $environment) { EnvironmentAuth::profile($result, $environment); } }
         if (!preg_match('/^\d{1,5}$/D', $result['series']) || (int) $result['series'] < 1 || (int) $result['series'] > 49999) {
             throw new \InvalidArgumentException('Informe uma série de aplicativo próprio entre 1 e 49999.');
@@ -120,6 +134,7 @@ final class Config
         $result['automation'] = AutomationPolicy::sanitize($result['automation']);
         // Actor is set by the controller; request data cannot choose the background identity.
         $result['automation']['staff_id'] = (string) ($previous['automation']['staff_id'] ?? '0');
+        if (!in_array($result['provider']['send_municipal_registration'], ['0', '1'], true)) { throw new \InvalidArgumentException('Opção de envio da inscrição municipal inválida.'); }
         $result['provider']['tax_id'] = self::taxId($result['provider']['tax_id']);
         $result['provider']['phone'] = preg_replace('/\D+/', '', $result['provider']['phone']);
         $result['provider']['zip'] = preg_replace('/[\s-]+/', '', $result['provider']['zip']);

@@ -128,6 +128,10 @@ function nfse_nacional_before_invoice_updated($hook, $id = null)
 {
     if (!is_array($hook)) { return $hook; }
     $invoiceId = nfse_nacional_invoice_recipient_id($hook['id'] ?? $hook['invoice_id'] ?? $id);
+    $state = &nfse_nacional_invoice_recipient_state();
+    unset($state['update'][$invoiceId]);
+    $automationModes = nfse_nacional_invoice_automation_extract($hook, true);
+    if ($automationModes !== null && (!$invoiceId || !nfse_nacional_invoice_allowed($invoiceId))) { nfse_nacional_invoice_recipient_reject(new RuntimeException('Você não tem acesso a esta fatura.')); }
     [$data, $present, $selection, $scope] = nfse_nacional_invoice_recipient_extract($hook);
     if (!$invoiceId) {
         if ($present) { nfse_nacional_invoice_recipient_reject(new RuntimeException('A fatura não pôde ser identificada. Reabra o formulário e tente novamente.')); }
@@ -139,6 +143,7 @@ function nfse_nacional_before_invoice_updated($hook, $id = null)
         $state['update'][$invoiceId] = $present
             ? nfse_nacional_invoice_recipient_validate($data, $selection, $scope, $invoiceId)
             : ['sync' => true, 'scope' => nfse_nacional_scope()];
+        if ($automationModes !== null) { $state['update'][$invoiceId]['automation_modes'] = $automationModes; }
     } catch (Throwable $error) { nfse_nacional_invoice_recipient_reject($error); }
     return $hook;
 }
@@ -172,6 +177,11 @@ function nfse_nacional_after_invoice_updated($hook)
             nfse_nacional_model()->saveInvoiceRecipientSelection($invoiceId, $pending['client_id'], $pending['selection']);
             // Modern Perfex passes this entry by reference so a preference-only
             // edit also receives the native success message.
+            if (is_array($hook) && array_key_exists('updated', $hook)) { $hook['updated'] = true; }
+        }
+        if (isset($pending['automation_modes'])) {
+            $invoice = nfse_nacional_model()->invoice($invoiceId);
+            nfse_nacional_model()->saveInvoiceAutomationModes($invoiceId, (int) $invoice->clientid, $pending['automation_modes']);
             if (is_array($hook) && array_key_exists('updated', $hook)) { $hook['updated'] = true; }
         }
     } catch (Throwable $error) { nfse_nacional_invoice_recipient_reject($error, true); }

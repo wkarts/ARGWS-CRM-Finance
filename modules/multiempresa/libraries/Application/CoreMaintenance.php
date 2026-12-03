@@ -67,6 +67,7 @@ final class CoreMaintenance
         if((int)$c['schema_version']===0){return $release;}
         if(!$state&&(int)$c['schema_version']===(int)$release['version']){return $release;}
         $control=new AdvisoryLock($this->app,'updates');$lock=new AdvisoryLock($this->app,'company:'.$company);
+        ExternalRestoreTarget::assertIdle($this->app, $company);
         $c=$this->app->catalog->company($company);$state=$this->state($company);$release=$this->published();
         if((int)$c['schema_version']>(int)$release['version']){throw new Failure('downgrade','O banco é mais recente que o código instalado. O banco não será rebaixado.',503);}
         if(!$state&&(int)$c['schema_version']===(int)$release['version']){return $release;}

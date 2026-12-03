@@ -28,6 +28,8 @@ function nfse_nacional_requirements()
 function nfse_nacional_can($capability)
 {
     $background = \NfseNacional\AutomationContext::current();
+    if ($background !== null && ($background['kind'] ?? '') === 'monthly_accounting') { return in_array($capability, ['view', 'national_view', 'national_sync', 'accounting_send', 'report_package', 'report_export'], true); }
+    if ($background !== null && ($background['kind'] ?? '') === 'recovery') { return $capability === 'view'; }
     if ($background !== null) { return in_array($capability, ($background['kind'] ?? '') === 'national_sync' ? ['view', 'national_view', 'national_sync'] : ['view', 'create', 'transmit'], true); }
     if (!in_array($capability, ['view', 'create', 'edit', 'transmit', 'send', 'settings', 'logs', 'national_view', 'national_sync', 'accounting_send', 'cancel', 'substitute', 'manifest', 'rates_view', 'rates_create', 'rates_edit', 'rates_delete', 'automation_view', 'automation_manage', 'report_crm', 'report_issued', 'report_received', 'report_package', 'report_export'], true)) {
         return false;

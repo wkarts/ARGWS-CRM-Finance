@@ -54,6 +54,27 @@ final class ModuleMaintenance
         if($pdo->query('SELECT company_id FROM `'.$c['table_prefix'].'pme_owner` WHERE id=1')->fetchColumn()!==$c['id']){throw new Failure('storage_owner','Não foi comprovada a propriedade do ambiente.');}
         return $pdo;
     }
+    public function verifyRestoredModules(string $company, string $releaseRoot): void
+    {
+        $modules = $this->app->db->all('SELECT name,active FROM pme_modules WHERE company_id=?', [$company]);
+        if (!$modules) { return; }
+        $c = $this->app->catalog->company($company);
+        $pdo = $this->ownedConnection($c);
+        $native = $pdo->query('SELECT module_name,installed_version,active FROM `'.$c['table_prefix'].'modules`')
+            ->fetchAll(\PDO::FETCH_UNIQUE | \PDO::FETCH_ASSOC);
+        foreach ($modules as $module) {
+            $name = Id::identifier($module['name']);
+            $record = $native[$name] ?? null;
+            $active = (int)$module['active'];
+            $root = $releaseRoot.'/modules/'.$name;
+            if (!$active && (!$record || !is_file($root.'/'.$name.'.php'))) { continue; }
+            $source = $this->source($root, false);
+            if (!$record || (int)$record['active'] !== $active || version_compare($record['installed_version'], $source['version'], '!=')) {
+                throw new Failure('module_update_unverified', 'Não foi possível confirmar a versão instalada de '.$name.'. Consulte os logs e retome a atualização.');
+            }
+        }
+    }
+
     public function ensure(string $company,bool $force=false,bool $core=true,bool $completedOnly=false,?string $only=null): void
     {
         if($core){(new CoreMaintenance($this->app))->ensure($company);}
@@ -83,6 +104,7 @@ final class ModuleMaintenance
     private function update(string $company,string $name,array $source): void
     {
         $control=new AdvisoryLock($this->app,'updates');$lock=new AdvisoryLock($this->app,'company:'.$company);
+        ExternalRestoreTarget::assertIdle($this->app, $company);
         $worker=new AdvisoryLock($this->app,'module-worker:'.$company);
         $c=$this->app->catalog->company($company);$key=self::key($company,$name);$state=$this->read($key);
         $gate=$this->app->db->one('SELECT state FROM pme_gate WHERE id=1');
@@ -115,7 +137,10 @@ final class ModuleMaintenance
                 $this->app->db->exec('DELETE FROM pme_module_reviews WHERE company_id=? AND name=?',[$company,$name]);
             });
             if($native){
-                $provisioning=new DatabaseProvisioning($this->app);$provisioning->grantTables($company,$provisioning->moduleTables($path));
+                if ($c['mode'] === 'prefix') {
+                    $provisioning = new DatabaseProvisioning($this->app);
+                    $provisioning->grantTables($company, $provisioning->moduleTables($path));
+                }
                 $worker->close();
                 Process::run([$this->app->config['php_binary'],dirname(__DIR__,2).'/scripts/tenant-worker.php'],['company_id'=>$company,'module'=>$name,'operation'=>'module_update','attempt'=>$state['attempt']],180);
                 $worker=new AdvisoryLock($this->app,'module-worker:'.$company);

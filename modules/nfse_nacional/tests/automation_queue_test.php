@@ -34,15 +34,18 @@ class Db {
   }throw new RuntimeException('unexpected query');}
 }
 class Model {
- public Db $db; public array $config;public array $rates=[];public array $issRates=[];public int $prepared=0;
+ public bool $clientActive=true;
+ function assertActiveClient($id){if(!$this->clientActive)throw new RuntimeException('Cliente inativo');}
+ public Db $db; public array $config;public array $rates=[];public array $issRates=[];public array $modes=[];public int $prepared=0;public ?string $preparedCompetence=null; public $beforeInvoiceLock=null;
+ function invoiceAutomationModes($id,$client){return \NfseNacional\AutomationPolicy::invoiceModes($this->modes);}
  function __construct(){ $this->db=new Db();$this->config=Config::defaults();unset($this->config['automations']);$this->config['provider']['tax_id']='11222333000181';$this->config['automation']=['mode'=>'all','trigger'=>'created','delay_minutes'=>'30','staff_id'=>'7'];
   $this->db->tables=['jobs'=>[],'documents'=>[],'profiles'=>[],'targets'=>[],'test_staff'=>[['staffid'=>7,'active'=>1,'admin'=>1]]];}
  function table($s){return ['automation_jobs'=>'jobs','automation_targets'=>'targets','profiles'=>'profiles','documents'=>'documents'][$s]??$s;}
  function settings(){return $this->config;}
  function invoiceRecipientSelection(...$x){return '';}
- function lock($n,$f){return $f();}
+ function lock($n,$f){if(str_starts_with($n,'invoice:')&&$this->beforeInvoiceLock){$cb=$this->beforeInvoiceLock;$this->beforeInvoiceLock=null;$cb();}return $f();}
  function applyCompetenceRate($d,$required=false){return CompetenceRate::apply($d,$this->config,fn($m,$type='simple')=>($type==='iss'?$this->issRates:$this->rates)[$m]??null,$required);}
- function prepare($id){$this->prepared++;$i=$GLOBALS['invoices'][$id];$this->db->tables['documents'][]=['id'=>$this->prepared,'invoice_id'=>$id,'environment'=>'2','status'=>'draft','attempts'=>0];return $this->prepared;}
+ function prepare($id,$selection=null,$competence=null){$this->preparedCompetence=$competence;$this->prepared++;$i=$GLOBALS['invoices'][$id];$this->db->tables['documents'][]=['id'=>$this->prepared,'invoice_id'=>$id,'environment'=>'2','status'=>'draft','attempts'=>0];return $this->prepared;}
 }
 class FakeService {
  public int $calls=0;public int $queries=0;public string $result='authorized';
@@ -84,4 +87,42 @@ foreach (['iss', 'simple'] as $source) {
  $m->rates['2026-11']=['rate'=>'3.25'];$m->issRates['2026-11']=['rate'=>'3.25'];makeDue($m);$a->run();qcheck($s->calls===1,'Cadastro necessário libera worker: '.$source);
 }
 [$m,$s,$a]=setup();$m->config['variable_iss_rate']='1';$m->config['variable_iss_rate_source']='simple';$m->rates['2026-11']=['rate'=>'11.41'];$a->enqueue(41,'created');makeDue($m);$a->run();qcheck($s->calls===0&&$m->prepared===0&&str_contains($m->db->tables['jobs'][0]['last_error'],'superior a 5%'),'Compartilhamento inválido não reduz ou transmite percentual silenciosamente');
+[$m,$s,$a]=setup();
+$m->config['draft_competence_default']='emission_date'; $m->config['variable_simple_rate']='1';
+$GLOBALS['invoices'][41]->date='2020-01-01'; $GLOBALS['invoices'][41]->datecreated='2020-01-01 12:00:00';
+$m->rates['2020-01']=['rate'=>'6.00'];
+$a->enqueue(41,'created'); makeDue($m); $a->run();
+qcheck($m->prepared===0&&$s->calls===0&&$m->db->tables['jobs'][0]['status']==='blocked','cron cannot use rate from invoice or scheduling month when configured for execution date');
+$execution=\NfseNacional\DraftCompetence::today(); $m->rates[substr($execution,0,7)]=['rate'=>'7.00']; makeDue($m); $a->run();
+qcheck($m->preparedCompetence===$execution&&$s->calls===1,'cron validates and saves the same date from actual execution');
+[$m,$s,$a]=setup();$a->enqueue(41,'created');makeDue($m);
+$m->beforeInvoiceLock=function()use($m){$m->db->where('id',1)->update('jobs',['status'=>'cancelled']);};
+$a->run();
+qcheck($m->prepared===0&&$s->calls===0&&$m->db->tables['jobs'][0]['status']==='cancelled','worker selected before discard rereads terminal job under invoice lock');
+foreach (['created', 'paid'] as $trigger) {
+ foreach (['invoice_date', 'emission_date'] as $policy) {
+  [$m,$s,$a]=setup();$m->config['automation']['trigger']=$trigger;$m->config['draft_competence_default']=$policy;
+  $GLOBALS['invoices'][41]->date='2020-01-13';$GLOBALS['invoices'][41]->status=$trigger==='paid'?2:1;
+  $a->enqueue(41,$trigger);makeDue($m);$a->run();
+  $expected=$policy==='invoice_date'?'2020-01-13':\NfseNacional\DraftCompetence::today();
+  qcheck($s->calls===1&&$m->preparedCompetence===$expected,'Regra de competência aplicada pelo worker: '.$trigger.'/'.$policy);
+ }
+}
+foreach(['created','paid'] as $event){
+ [$m,$s,$a]=setup();$m->config['automation']['trigger']=$event;$m->config['automation']['mode']='selected';$m->modes[$event]='enabled';$GLOBALS['invoices'][41]->status=$event==='paid'?2:1;
+ $a->enqueue(41,$event);makeDue($m);$a->run();qcheck($s->calls===1,'Habilitação explícita na fatura funciona para '.$event);
+ [$m,$s,$a]=setup();$m->config['automation']['trigger']=$event;$m->modes[$event]='disabled';$GLOBALS['invoices'][41]->status=$event==='paid'?2:1;
+ $a->enqueue(41,$event);qcheck(!$m->db->tables['jobs'],'Desabilitação da fatura prevalece sobre regra global: '.$event);
+ [$m,$s,$a]=setup();$m->config['automation']['trigger']=$event;$GLOBALS['invoices'][41]->status=$event==='paid'?2:1;
+ $a->enqueue(41,$event);$m->modes[$event]='disabled';makeDue($m);$a->run();qcheck($s->calls===0&&$m->db->tables['jobs'][0]['status']==='cancelled','Worker revalida regra alterada antes do envio: '.$event);
+}
+[$m,$s,$a]=setup();$m->config['automations']=['created'=>['mode'=>'all','delay_minutes'=>'0','staff_id'=>'7'],'paid'=>['mode'=>'all','delay_minutes'=>'0','staff_id'=>'7']];
+$a->enqueue(41,'created');makeDue($m);$a->run();qcheck($s->calls===0&&$m->db->tables['jobs'][0]['status']==='blocked'&&str_contains($m->db->tables['jobs'][0]['last_error'],'Escolha apenas uma'),'herança sobreposta bloqueia antes da quitação e não transmite');
+$m->modes=\NfseNacional\AutomationPolicy::modesForTrigger('paid');$GLOBALS['invoices'][41]->status=2;$a->enqueue(41,'paid');makeDue($m);$a->run();qcheck($s->calls===1&&$m->db->tables['jobs'][0]['status']==='cancelled'&&$m->db->tables['jobs'][1]['trigger_event']==='paid','escolher pagamento cancela criação antiga e libera apenas o gatilho escolhido');
+[$m,$s,$a]=setup();$m->config['automations']=['created'=>['mode'=>'all','delay_minutes'=>'0','staff_id'=>'7'],'paid'=>['mode'=>'all','delay_minutes'=>'0','staff_id'=>'7']];$m->modes=['created'=>'enabled','paid'=>'enabled'];$GLOBALS['invoices'][41]->status=2;
+$a->enqueue(41,'created');$a->enqueue(41,'paid');makeDue($m);$a->run();qcheck($s->calls===0&&$m->modes===['created'=>'enabled','paid'=>'enabled']&&array_unique(array_column($m->db->tables['jobs'],'status'))===['blocked'],'legado com duas escolhas é preservado e bloqueado sem emissão');
 echo "OK: $n verificações da fila com o worker real, sem chamadas externas.\n";
+
+[$m,$s,$a]=setup();$m->clientActive=false;$a->enqueue(41,'created');qcheck(!$m->db->tables['jobs'],'inactive client cannot enqueue');
+[$m,$s,$a]=setup();$a->enqueue(41,'created');$m->clientActive=false;$m->db->tables['jobs'][0]['due_at']='2020-01-01 00:00:00';$a->run();qcheck($s->calls===0&&$m->prepared===0,'client deactivated after enqueue cannot prepare or transmit');
+echo "OK: inactive-client enqueue and worker guards.\n";

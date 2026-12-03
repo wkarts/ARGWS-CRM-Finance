@@ -28,6 +28,13 @@ final class Id
         }
         return $value;
     }
+    public static function database(string $value): string
+    {
+        if (!preg_match('/\A[a-zA-Z][a-zA-Z0-9_-]{0,63}\z/', $value)) {
+            throw new Failure('invalid_database', 'Nome de banco inválido. Comece com uma letra e use até 64 caracteres entre letras, números, hífen comum (-) e sublinhado (_).');
+        }
+        return $value;
+    }
     /** An empty table prefix is valid only for a whole, exclusive database. */
     public static function prefix(string $value, string $mode = 'database'): string
     {

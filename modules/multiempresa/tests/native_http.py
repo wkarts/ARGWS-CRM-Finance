@@ -67,7 +67,7 @@ try:
  status,html,u=req('/admin/mods/activate/multiempresa');(work/'activation.html').write_text(html)
  assert status==200,(status,u,html[:1200]);print('PASS module activation through native Modules screen',flush=True)
  status,html,u=req('/admin/multiempresa');(work/'panel.html').write_text(html)
- assert status==200 and 'Suas empresas' in html,(status,u,html[:1500]);print('PASS native module panel',flush=True)
+ assert status==200 and 'id="pme-company-page"' in html,(status,u,html[:1500]);print('PASS native module panel',flush=True)
  def action(data):
   status,html,_=req('/admin/multiempresa');
   status,html,u=req('/admin/multiempresa',dict(csrf(html),**data));
@@ -137,8 +137,8 @@ try:
  legacy_code="require getenv('MULTIEMPRESA_HOST').'/modules/multiempresa/autoload.php';$app=\\Multiempresa\\Application\\App::environment();$s=(new \\Multiempresa\\Application\\GlobalSettings($app))->get();unset($s['runtime']);$s['lookups']=['enabled'=>false,'custom_url'=>'retired','cnpjws_token'=>'retired-token'];$app->db->exec(\"DELETE FROM pme_settings WHERE name='global_configuration'\");$app->db->exec(\"INSERT INTO pme_settings(name,value) VALUES('global_configuration',?)\",[$app->vault->seal($s)]);"
  seeded=subprocess.run([php,'-r',legacy_code],env=dict(env,MULTIEMPRESA_HOST=str(host)),capture_output=True,text=True);assert seeded.returncode==0,seeded.stderr
  status,body,_=req('/admin/multiempresa');assert status==200,(status,body[:1000])
- assert sql("SELECT installed_version FROM core_modules WHERE module_name='multiempresa'")=='1.2.8'
- print('PASS automatic native sequential module migration 100 to 128 without a database button',flush=True)
+ assert sql("SELECT installed_version FROM core_modules WHERE module_name='multiempresa'")=='1.4.2'
+ print('PASS automatic native sequential module migration 100 to 130 without a database button',flush=True)
  status,body,_=req('/admin/multiempresa/global_settings');assert status==200 and 'lookups' not in json.loads(body)['data']
  print('PASS migration retires lookup configuration without requiring administrator input',flush=True)
  before=sql("SELECT value FROM core_multiempresa_settings WHERE name='global_configuration'")

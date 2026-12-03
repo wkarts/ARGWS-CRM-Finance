@@ -37,7 +37,7 @@ final class Gateway
         $path = parse_url($uri, PHP_URL_PATH);
         $mount=rtrim(parse_url($this->app->config['base_url'],PHP_URL_PATH) ?? '', '/');
         $centralHost=parse_url($this->app->config['base_url'],PHP_URL_HOST);$centralPort=parse_url($this->app->config['base_url'],PHP_URL_PORT);
-        if(strtolower($host)===strtolower($centralHost.($centralPort?':'.$centralPort:''))){$path=substr($path,strlen($mount)) ?: '/';}
+        if(\Multiempresa\Integration\DomainReadiness::normalizeHost($host)===\Multiempresa\Integration\DomainReadiness::normalizeHost($centralHost.($centralPort?':'.$centralPort:''))){$path=substr($path,strlen($mount)) ?: '/';}
         if ($ctx) {
             $canonical = $this->app->catalog->url($this->app->catalog->company($ctx->companyId));
             if ($canonical !== $ctx->baseUrl) {
@@ -48,7 +48,7 @@ final class Gateway
             }
         }
         if (!$ctx) {
-            $organization=$this->app->db->one('SELECT organization_id FROM pme_organization_hosts WHERE host=? AND verified=1',[strtolower($host)]);
+            $organization=$this->app->db->one('SELECT organization_id FROM pme_organization_hosts WHERE host=? AND verified=1',[\Multiempresa\Integration\DomainReadiness::normalizeHost($host)]);
             if($organization&&parse_url($uri,PHP_URL_PATH)==='/') {Response::redirect($this->app->config['native_url'].'admin/multiempresa/organization_entry?id='.$organization['organization_id']);}
             if ($path === '/__health' && $method === 'GET') { Response::json(['module'=>'multiempresa','ready'=>true]); }
             if($organization){throw new Failure('organization_route','Informe o contexto da empresa nesta organização.',404);}
@@ -128,6 +128,10 @@ final class Gateway
         if (preg_match('~\A(?:application|system|temp|vendor)(?:/|$)~i', $ctx->route) || str_ends_with(strtolower($ctx->route), '.php')) {
             throw new Failure('private_path', 'Recurso indisponível.', 404);
         }
+        if ($ctx->route === '__pme/module-job' && $method === 'GET') {
+            if (!$actor) { throw new Failure('module_access', 'Acesso não autorizado.', 403); }
+            Response::json((new \Multiempresa\Application\ModuleJobs($this->app))->status($actor,(string)($_GET['id'] ?? ''),$ctx));
+        }
         if(preg_match('~\Aadmin/(?:modules|mods)(?:/(.*))?\z~i',$ctx->route,$moduleRoute)){
             $action=trim($moduleRoute[1]??'','/');
             if($action!==''&&$action!=='index'){
@@ -138,6 +142,12 @@ final class Gateway
                 if($method==='GET'){Response::redirect($ctx->baseUrl.'admin/modules');}
                 if($method!=='POST'){throw new Failure('method','Use POST.',405);}
                 $this->app->auth->csrf($actor,(string)($_POST['csrf']??''));
+                if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'XMLHttpRequest') {
+                    $jobs = new \Multiempresa\Application\ModuleJobs($this->app);
+                    $job = $jobs->enqueue($actor,$ctx->companyId,$toggle[1],[$toggle[2]],true,$ctx);
+                    $jobs->launch($job['id']);
+                    Response::json($job, 202);
+                }
                 try{(new \Multiempresa\Application\TenantModules($this->app))->change($ctx,$actor,$toggle[2],$toggle[1]==='activate');}
                 catch(\Throwable $e){
                     try{(new \Multiempresa\Application\ExecutionLog($this->app))->record('module.toggle','failed',$actor['user_id'],$ctx->companyId,$ctx->organizationId,null,\Multiempresa\Application\ExecutionLog::exception($e)+['module'=>$toggle[2]]);}catch(\Throwable){error_log('Module action diagnosis could not be recorded.');}

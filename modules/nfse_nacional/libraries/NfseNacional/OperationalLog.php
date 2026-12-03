@@ -59,7 +59,8 @@ final class OperationalLog
                 'invoice_id' => $clean['invoice_id'] ?? 0, 'context' => $clean];
             $encoded = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) . "\n";
             if (strlen($encoded) > self::MAX_LINE) {
-                $row['context'] = array_intersect_key($clean, array_flip(['http_status', 'duration_ms', 'method', 'endpoint', 'service', 'municipality_code']));
+                $row['context'] = array_intersect_key($clean, array_flip(['http_status', 'duration_ms', 'method', 'endpoint', 'service', 'municipality_code',
+                    'error_category', 'error_codes', 'response_environment', 'response_environment_status']));
                 $row['context']['details_omitted'] = true;
                 $encoded = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) . "\n";
             }
@@ -170,7 +171,7 @@ final class OperationalLog
         // Storage scans from newest to oldest; the report presents the actual
         // operation timeline in increasing timestamp order.
         $rows = array_reverse($rows);
-        $levels = []; $http = []; $operations = []; $stages = []; $environments = [];
+        $levels = []; $http = []; $operations = []; $stages = []; $environments = []; $categories = [];
         $first = null; $last = null; $slowestMs = 0.0; $durationSum = 0.0;
         $durationCount = 0; $generationFallbacks = 0; $curlCodes = [];
         foreach ($rows as $row) {
@@ -183,6 +184,7 @@ final class OperationalLog
             if ($created !== '') { $first = $first === null || strcmp($created, $first) < 0 ? $created : $first;
                 $last = $last === null || strcmp($created, $last) > 0 ? $created : $last; }
             $ctx = $row['context'] ?? [];
+            if (isset($ctx['error_category'])) { $key = $ctx['error_category']; $categories[$key] = ($categories[$key] ?? 0) + 1; }
             if (isset($ctx['http_status'])) { $key = (string) $ctx['http_status']; $http[$key] = ($http[$key] ?? 0) + 1; }
             if (isset($ctx['stage'])) { $key = $ctx['stage']; $stages[$key] = ($stages[$key] ?? 0) + 1; }
             if (isset($ctx['curl_errno']) && $ctx['curl_errno'] > 0) {
@@ -217,6 +219,7 @@ final class OperationalLog
                 'records' => count($rows), 'first_at_utc' => $first, 'last_at_utc' => $last,
                 'levels' => $levels, 'environments' => $environments, 'operations' => $operations,
                 'http_statuses' => $http, 'stages' => $stages, 'curl_errors' => $curlCodes,
+                'error_categories' => $categories,
                 'generation_date_fallbacks' => $generationFallbacks,
                 'duration_ms' => ['observations' => $durationCount,
                     'average' => $durationCount ? round($durationSum / $durationCount, 2) : null,
@@ -296,9 +299,17 @@ final class OperationalLog
                 if (is_string($value) && in_array($value, ['REJEICAO', 'NENHUM_DOCUMENTO_LOCALIZADO', 'DOCUMENTOS_LOCALIZADOS'], true)) { $out[$key] = $value; }
             } elseif ($key === 'transport_category') {
                 if (is_string($value) && in_array($value, ['dns', 'connect', 'timeout', 'tls_handshake', 'tls_verification', 'certificate', 'empty_reply', 'send_failure', 'receive_failure', 'response_limit', 'transport'], true)) { $out[$key] = $value; }
+            } elseif ($key === 'error_category') {
+                if (is_string($value) && ApiErrorCatalog::entry($value)) { $out[$key] = $value; }
+            } elseif ($key === 'response_error_format') {
+                if (is_string($value) && in_array($value, ['fiscal', 'compatible', 'message', 'unknown'], true)) { $out[$key] = $value; }
+            } elseif ($key === 'response_environment') {
+                if (is_int($value) && in_array($value, [0, 1, 2], true)) { $out[$key] = $value; }
+            } elseif ($key === 'response_environment_status') {
+                if (is_string($value) && in_array($value, ['unspecified', 'matches', 'mismatch', 'invalid', 'missing'], true)) { $out[$key] = $value; }
             } elseif (in_array($key, ['service', 'operation_status', 'response_type', 'exception_class', 'reason', 'stage'], true)) {
                 if (is_string($value) && strlen($value) <= 100 && preg_match('~\A[A-Za-z0-9_.:/\\\\ -]+\z~D', $value)) { $out[$key] = self::text($value, 100); }
-            } elseif (in_array($key, ['request', 'response'], true) && is_array($value)) {
+            } elseif (in_array($key, ['request', 'response', 'submission', 'lookup'], true) && is_array($value)) {
                 $out[$key] = self::cleanContext($value, $depth + 1);
             } elseif ($key === 'errors' && is_array($value)) {
                 $out[$key] = [];
@@ -465,7 +476,7 @@ final class OperationalLog
     private static function filters(array $input): array
     {
         $filters = [];
-        foreach (['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id'] as $key) {
+        foreach (['date_from', 'date_to', 'level', 'operation', 'http_status', 'environment', 'search', 'correlation_id', 'error_category'] as $key) {
             $value = $input[$key] ?? '';
             if (!is_scalar($value) || is_bool($value)) { continue; }
             $value = trim((string) $value);
@@ -480,6 +491,7 @@ final class OperationalLog
             } elseif ($key === 'level' && in_array($value, self::LEVELS, true)) { $filters[$key] = $value; }
             elseif ($key === 'environment' && in_array($value, ['1', '2'], true)) { $filters[$key] = $value; }
             elseif ($key === 'http_status' && preg_match('/\A(?:0|[1-5][0-9]{2})\z/D', $value)) { $filters[$key] = (int) $value; }
+            elseif ($key === 'error_category' && ApiErrorCatalog::entry($value)) { $filters[$key] = $value; }
             elseif ($key === 'operation' && self::operation($value) === $value) { $filters[$key] = $value; }
             elseif ($key === 'correlation_id' && preg_match('/\A[a-f0-9-]{8,36}\z/Di', $value)) { $filters[$key] = strtolower($value); }
             elseif ($key === 'search') { $filters[$key] = mb_strtolower(mb_substr($value, 0, 120, 'UTF-8'), 'UTF-8'); }
@@ -494,6 +506,7 @@ final class OperationalLog
             if ($key === 'date_to' && $row['created_at'] >= $value) { return false; }
             if (in_array($key, ['level', 'operation', 'environment'], true) && $row[$key] !== $value) { return false; }
             if ($key === 'http_status' && ($row['context']['http_status'] ?? -1) !== $value) { return false; }
+            if ($key === 'error_category' && ($row['context']['error_category'] ?? '') !== $value) { return false; }
             if ($key === 'correlation_id' && !str_contains($row['correlation_id'], $value)) { return false; }
             if ($key === 'search' && !str_contains(mb_strtolower($row['operation'] . ' ' . $row['message'] . ' ' . $row['correlation_id'] . ' ' . json_encode($row['context'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), 'UTF-8'), $value)) { return false; }
         }

@@ -67,23 +67,23 @@ $global->save($actor,['database'=>['operation'=>'automatic','isolation'=>'databa
 $exclusive=$wizard->begin($actor,['admin_mode'=>'current','request_key'=>bin2hex(random_bytes(20)),'organization_id'=>$org,'name'=>'Compras exclusiva retomada','slug'=>'compras-exclusiva','prefix'=>'exclusive_','language'=>'english','timezone'=>'UTC','modules'=>['purchase'],'activate_modules'=>['purchase'],'modules_reviewed'=>true]);
 for($i=0;$i<10&&in_array($exclusive['status'],['pending','running'],true)&&($exclusive['steps'][$exclusive['step_index']]['name']??'')!=='purchase';$i++){$exclusive=$wizard->advance($actor,$exclusive['id']);}
 purchaseTest($exclusive['status']==='pending'&&($exclusive['steps'][$exclusive['step_index']]['name']??'')==='purchase','exclusive database reaches purchase with completed core stages');
-$exclusivePath=$app->state('companies/'.$exclusive['company_id'].'/modules/purchase');$runtime->mount($source,$exclusivePath,'',$sourceHash);
+$exclusivePath=$app->state('companies/'.$exclusive['company_id'].'/modules/purchase');$native=$app->config['native_prefix'];$runtime->mount($source,$exclusivePath,$native,$sourceHash);
 Files::write($exclusivePath.'/install.php',$installer);$exclusiveMarker=$exclusivePath.'/.pme-overlay.json';$exclusiveState=json_decode(file_get_contents($exclusiveMarker),true,32,JSON_THROW_ON_ERROR);$exclusiveState['files']['install.php']=hash('sha256',$installer);Files::write($exclusiveMarker,json_encode($exclusiveState,JSON_THROW_ON_ERROR));
 $exclusive=$wizard->advance($actor,$exclusive['id']);
 purchaseTest($exclusive['status']==='failed'&&($exclusive['diagnosis']['worker']['missing_table']??null)==='tblpurchase_option'&&(int)($exclusive['diagnosis']['worker']['driver_code']??0)===1146,'exclusive database reproduces the exact reported MySQL 1146 on tblpurchase_option');
 $exclusiveState['signature']['adapter']=3;Files::write($exclusiveMarker,json_encode($exclusiveState,JSON_THROW_ON_ERROR));
 $plan=$impact->create($actor,'retry',$exclusive['company_id'],['modules'=>['purchase'],'activate_modules'=>['purchase'],'modules_reviewed'=>true]);$exclusive=$impact->confirm($actor,$plan['plan_id'],$plan['confirmation_name'],true);$exclusive=purchaseFinish($wizard,$actor,$exclusive);
 purchaseTest($exclusive['status']==='done','reported exclusive-database failure recovers without recreating company or database');
-$exclusiveCompany=$app->catalog->company($exclusive['company_id']);purchaseTest($exclusiveCompany['table_prefix']==='', 'exclusive core and real purchase module use no table prefix');$exclusiveConnection=$app->vault->open($exclusiveCompany['secrets'])['connection'];
+$exclusiveCompany=$app->catalog->company($exclusive['company_id']);purchaseTest($exclusiveCompany['table_prefix']===$native, 'exclusive core and real purchase module use native table names');$exclusiveConnection=$app->vault->open($exclusiveCompany['secrets'])['connection'];
 $admin->exec('FLUSH PRIVILEGES');
 $exclusivePdo=$app->storage('database')->connect($exclusiveConnection);
-purchaseTest((int)$exclusivePdo->query('SELECT COUNT(*) FROM purchase_option')->fetchColumn()>=10,'automatic exclusive grants survive privilege-cache reload after retry');
+purchaseTest((int)$exclusivePdo->query('SELECT COUNT(*) FROM `'.$native.'purchase_option`')->fetchColumn()>=10,'automatic exclusive grants survive privilege-cache reload after retry');
 purchaseTest(strlen(str_replace('_','\\_',$exclusiveConnection['database']))<=64,'generated database names fit the persisted escaped privilege scope');
 // Also exercise a clean install on its first attempt.
 $fresh=$wizard->begin($actor,['admin_mode'=>'current','request_key'=>bin2hex(random_bytes(20)),'organization_id'=>$org,'name'=>'Compras nova','slug'=>'compras-nova','prefix'=>'fresh_','language'=>'english','timezone'=>'UTC','modules'=>['purchase'],'activate_modules'=>['purchase'],'modules_reviewed'=>true]);
 $fresh=purchaseFinish($wizard,$actor,$fresh);purchaseTest($fresh['status']==='done','fresh purchase provisions automatically in an exclusive database: '.json_encode($fresh['diagnosis']??[]));
 $other=$app->catalog->company($fresh['company_id']);$otherDb=$app->storage($other['mode'])->connect($app->vault->open($other['secrets'])['connection']);
-purchaseTest($otherDb->query("SELECT option_val FROM purchase_option WHERE option_name='pur_order_prefix'")->fetchColumn()==='#PO','exclusive company receives its own defaults');
-purchaseTest((int)$otherDb->query("SELECT COUNT(*) FROM purchase_option WHERE option_name='tenant_manual_value'")->fetchColumn()===0,'business data is never copied between companies');
+purchaseTest($otherDb->query("SELECT option_val FROM `{$native}purchase_option` WHERE option_name='pur_order_prefix'")->fetchColumn()==='#PO','exclusive company receives its own defaults');
+purchaseTest((int)$otherDb->query("SELECT COUNT(*) FROM `{$native}purchase_option` WHERE option_name='tenant_manual_value'")->fetchColumn()===0,'business data is never copied between companies');
 purchaseTest(Files::treeHash($source)===$sourceHash&&file_get_contents($source.'/install.php')===$installer,'shared purchase source and original migrations remain byte-identical');
 $global->save($actor,$originalSettings);echo "RESULT $n purchase assertions passed\n";

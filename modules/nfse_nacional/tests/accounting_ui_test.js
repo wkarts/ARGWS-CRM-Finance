@@ -1,5 +1,6 @@
 /* Real accounting view and production bundle. All HTTP and binary downloads are mocked. */
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');
@@ -90,6 +91,18 @@ async function runCase(label, operation) {
 }
 
 (async function () {
+    await runCase('Relatório mensal em PDF', async () => {
+        const env = await createPage();
+        try {
+            const form=env.d.querySelector('[data-download-kind="pdf"]');
+            check(!!form && form.action.endsWith('/accounting_closing'), 'Relatório usa a seleção do pacote e rota própria');
+            env.handler=async()=>zipResponse(env,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Fechamento_NFSe_2026-11.pdf"'},blob:async()=>new env.w.Blob(['%PDF-1.7'],{type:'application/pdf'})});
+            env.submit(form); await settle(env);
+            check(env.state.calls.length===1 && env.state.calls[0].url.endsWith('/accounting_closing'), 'Baixar fechamento não chama envio ou sincronização');
+            check(env.state.downloads.length===1 && env.state.downloads[0].name==='Fechamento_NFSe_2026-11.pdf', 'PDF mantém nome e extensão corretos');
+            check(env.d.querySelector('.nfse-feedback').textContent.includes('Relatório de fechamento gerado'), 'Interface identifica o relatório gerado');
+        } finally { env.dom.window.close(); }
+    });
     await runCase('ZIP e CSRF por cabeçalhos', async () => {
         const env = await createPage();
         try {

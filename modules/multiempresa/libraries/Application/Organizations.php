@@ -1,13 +1,17 @@
 <?php
 declare(strict_types=1);
 namespace Multiempresa\Application;
-use Multiempresa\Domain\{Failure,Id};
-use Multiempresa\Integration\Cloudflare;
-use Multiempresa\Infrastructure\AdvisoryLock;
+use Multiempresa\Domain\Failure;
+use Multiempresa\Integration\{Cloudflare,CustomHostnames,DomainReadiness};
+use Multiempresa\Infrastructure\{AdvisoryLock,HttpClient};
 
 final class Organizations
 {
-    public function __construct(private App $app) {}
+    public function __construct(
+        private App $app,
+        private ?DomainReadiness $readiness = null,
+        private ?Cloudflare $cloudflare = null
+    ) {}
     public function detail(array $actor,string $id): array
     {
         $this->app->catalog->assertManager($actor,$id);$r=$this->app->db->one('SELECT * FROM pme_organizations WHERE id=?',[$id])??throw new Failure('organization_missing','Organização não encontrada.',404);
@@ -25,21 +29,61 @@ final class Organizations
     }
     public function save(array $actor,array $input): array
     {
+        $externalBase = null;
+        if (array_key_exists('external_base_domain', $input)) {
+            if (empty($actor['platform_admin'])) {
+                throw new Failure('platform_admin', 'Somente o administrador global pode definir o domínio da organização.', 403);
+            }
+            $externalBase = trim((string)$input['external_base_domain']);
+            if ($externalBase !== '') {
+                $externalBase = GlobalSettings::dnsDomain($externalBase);
+                HttpClient::validateUrl('https://'.$externalBase.'/');
+            }
+        }
+        $companyDomains = null;
+        if (array_key_exists('company_domains', $input)) {
+            if (empty($actor['platform_admin']) || !is_array($input['company_domains'])) {
+                throw new Failure('dns_company_domains', 'Somente o administrador global pode definir domínios de empresas.', 403);
+            }
+            $companyDomains = [];
+            foreach ($input['company_domains'] as $companyId => $hostname) {
+                if (!is_string($hostname)) {
+                    throw new Failure('dns_domain', 'Informe um domínio por empresa.');
+                }
+                if (trim($hostname) !== '') {
+                    $hostname = GlobalSettings::dnsDomain($hostname);
+                    HttpClient::validateUrl('https://'.$hostname.'/');
+                    $companyDomains[(string)$companyId] = $hostname;
+                }
+            }
+        }
         $id=(string)($input['id']??'');$lock=new AdvisoryLock($this->app,'organizations');
         if($id===''){$id=$this->app->catalog->createOrganization($actor,(string)($input['name']??''),(string)($input['slug']??''));}
         $organizationLock=new AdvisoryLock($this->app,'organization:'.$id);
         $row=$this->detail($actor,$id);if($row['status']==='removed'){throw new Failure('organization_removed','Organização removida.');}
         $name=Catalog::name((string)($input['name']??$row['name']));$config=$row['configuration'];
-        $cfg=(new GlobalSettings($this->app))->get()['dns'];if($cfg['per_organization_target']&&array_key_exists('target',$input)){$config['target']=GlobalSettings::target($cfg['type'],(string)$input['target']);}
+        $cfg=(new GlobalSettings($this->app))->get()['dns'];if($cfg['enabled']&&$cfg['per_organization_target']&&array_key_exists('target',$input)&&trim((string)$input['target'])!==''){$config['target']=GlobalSettings::target($cfg['type'],(string)$input['target']);}
         // DNS changes are applied only by the explicit DNS operation, with its own preview.
-        $config['host']=$this->hostname($cfg,$row['slug']);
+        if ($externalBase !== null) {
+            $config['external_base_domain'] = $externalBase;
+        }
+        if ($companyDomains !== null) {
+            $ids = array_column($row['companies'], 'id');
+            if (array_diff(array_keys($companyDomains), $ids)) {
+                throw new Failure('organization_scope', 'Empresa de outra organização.', 403);
+            }
+            $config['company_domains'] = $companyDomains;
+        }
+        if (empty($config['applied_dns'])) {
+            $config['host'] = $this->hostname($this->effectiveDns(['configuration' => $config], $cfg, true), $row['slug']);
+        }
         $this->app->db->transaction(function()use($id,$name,$input,$row,$config){$this->app->db->exec('UPDATE pme_organizations SET name=?,active=? WHERE id=?',[$name,array_key_exists('active',$input)?(int)(bool)$input['active']:(int)$row['active'],$id]);$this->app->db->exec('DELETE FROM pme_organization_config WHERE organization_id=?',[$id]);$this->app->db->exec('INSERT INTO pme_organization_config(organization_id,data,status,updated_at) VALUES(?,?,?,?)',[$id,json_encode($config,JSON_THROW_ON_ERROR),$row['status'],time()]);});
         $this->app->audit->log('organization.updated',$actor['id'],null,['organization_id'=>$id,'fields'=>['name','active','target']]);return $this->detail($actor,$id);
     }
     public function hostname(array $cfg,string $org,?string $company=null): string
     {
         if(!GlobalSettings::customDns($cfg)||$cfg['base_domain']===''){return '';}$pattern=$company===null?$cfg['organization_pattern']:$cfg['company_pattern'];$label=str_replace(['{org}','{company}'],[$org,$company??''],$pattern);$host=$label.'.'.$cfg['base_domain'];
-        if(strlen($label)>63||strlen($host)>253||!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)){throw new Failure('dns_name','O endereço gerado é inválido. Reduza os identificadores ou ajuste o padrão global.');}return $host;
+        if(strlen($label)>63||strlen($host)>190||!filter_var($host,FILTER_VALIDATE_DOMAIN,FILTER_FLAG_HOSTNAME)){throw new Failure('dns_name','O endereço gerado é inválido. Reduza os identificadores ou ajuste o padrão global.');}return $host;
     }
     /** Preserve the applied organization routing until an organization-wide impact plan changes it. */
     public function effectiveDns(array $organization,array $cfg,bool $applyChanges=false): array
@@ -52,43 +96,116 @@ final class Organizations
             if(!empty($effective['managed_wildcard_dns'])&&!empty($cfg['managed_wildcard_dns'])&&$effective['base_domain']===$cfg['base_domain']){foreach(['type','target','ttl','proxied','managed_wildcard_target'] as $key){$effective[$key]=$cfg[$key];}}
             return $effective;
         }
+        $cfg['company_domains'] = $organization['configuration']['company_domains'] ?? [];
+        $externalBase = $organization['configuration']['external_base_domain'] ?? '';
+        if ($externalBase !== '') {
+            return array_replace($cfg, [
+                'base_domain' => $externalBase,
+                'address_mode' => 'company',
+                'enabled' => false,
+                'manual_confirmed' => true,
+                'custom_hostname_enabled' => false,
+                'managed_wildcard_dns' => false,
+                'per_organization_target' => false,
+                'target' => '',
+            ]);
+        }
         $cfg['target']=$cfg['per_organization_target']?($organization['configuration']['target']??''):$cfg['target'];
         return $cfg;
     }
-    public function provisionDns(array $actor,string $org,?string $company=null,?string $execution=null,?array $snapshot=null,bool $applyChanges=false): array
+    public function dnsAddresses(array $organization, array $cfg, array $companies): array
     {
-        $this->app->catalog->assertManager($actor,$org);$r=$this->detail($actor,$org);$cfg=$this->effectiveDns($r,$snapshot??(new GlobalSettings($this->app))->get()['dns'],$applyChanges);
-        if(!GlobalSettings::customDns($cfg)){return ['configured'=>true,'managed'=>false,'message'=>'DNS opcional desativado. Acesso pelo endereço atual da aplicação.'];}
-        $host=$this->hostname($cfg,$r['slug']);if($host===''){throw new Failure('dns_configuration','Informe o domínio base nas configurações globais para usar endereços personalizados.');}
-        $target=$cfg['target'];$ready=true;$companyReady=true;
-        if(!empty($cfg['enabled'])&&!empty($cfg['dry_run'])){return ['configured'=>true,'managed'=>false,'simulated'=>true,'message'=>'Simulação concluída. Nenhum registro ou endereço de acesso foi alterado.'];}
-        $other=$this->app->db->one('SELECT organization_id FROM pme_organization_hosts WHERE host=?',[$host]);if($other&&$other['organization_id']!==$org){throw new Failure('organization_host','Este endereço pertence a outra organização.');}
-        if($this->app->db->one('SELECT company_id FROM pme_hosts WHERE host=?',[$host])){throw new Failure('organization_host','Este endereço já pertence a uma empresa.');}
-        if($cfg['enabled']){(new Cloudflare($this->app))->ensure($cfg,$org,null,$host,$target,$actor['id'],$execution);}
-        $ready=$this->httpsReady($cfg,$org,null,$host);
-        $this->app->db->transaction(function()use($host,$org,$ready){$this->app->db->exec('UPDATE pme_organization_hosts SET verified=0 WHERE organization_id=?',[$org]);$this->app->db->exec('DELETE FROM pme_organization_hosts WHERE host=? AND organization_id=?',[$host,$org]);$this->app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,?)',[$host,$org,0]);});
-        if($ready&&!empty($cfg['enabled'])){$ready=(new \Multiempresa\Integration\DomainReadiness($this->app))->ready($host);}
-        if($ready){$this->app->db->exec('UPDATE pme_organization_hosts SET verified=1 WHERE host=? AND organization_id=?',[$host,$org]);}
-        if($company&&$cfg['address_mode']==='company'){
-            $c=$this->app->catalog->company($company);if($c['organization_id']!==$org){throw new Failure('organization_scope','Empresa de outra organização.',403);}$companyHost=$this->hostname($cfg,$r['slug'],$c['slug']);
-            if($companyHost===$host||$this->app->db->one('SELECT host FROM pme_organization_hosts WHERE host=?',[$companyHost])){throw new Failure('dns_collision','Endereço da empresa coincide com um endereço de organização.');}
-            $other=$this->app->db->one('SELECT company_id FROM pme_hosts WHERE host=?',[$companyHost]);if($other&&$other['company_id']!==$company){throw new Failure('dns_collision','Endereço da empresa já utilizado.');}
-            if($cfg['enabled']){(new Cloudflare($this->app))->ensure($cfg,$org,$company,$companyHost,$target,$actor['id'],$execution);}
-            $companyReady=$this->httpsReady($cfg,$org,$company,$companyHost);
-            $this->app->db->transaction(function()use($companyHost,$company,$companyReady){$this->app->db->exec('UPDATE pme_hosts SET verified=0 WHERE company_id=?',[$company]);$this->app->db->exec('DELETE FROM pme_hosts WHERE host=? AND company_id=?',[$companyHost,$company]);$this->app->db->exec('INSERT INTO pme_hosts(host,company_id,verified) VALUES(?,?,?)',[$companyHost,$company,0]);});
+        $hosts = [['host' => $this->hostname($cfg, $organization['slug']), 'company' => null]];
+        if ($cfg['address_mode'] === 'company') {
+            foreach ($companies as $company) {
+                if ($company['organization_id'] !== $organization['id']) {
+                    throw new Failure('organization_scope', 'Empresa de outra organização.', 403);
+                }
+                $external = $cfg['company_domains'][$company['id']] ?? '';
+                $hosts[] = ['host' => $external ?: $this->hostname($cfg, $organization['slug'], $company['slug']), 'company' => $company['id']];
+            }
         }
-        if(isset($companyHost)){if($companyReady&&!empty($cfg['enabled'])){$companyReady=(new \Multiempresa\Integration\DomainReadiness($this->app))->ready($companyHost);}if($companyReady){$this->app->db->exec('UPDATE pme_hosts SET verified=1 WHERE host=? AND company_id=?',[$companyHost,$company]);}}
-        if($company && $cfg['address_mode']==='organization'){$this->app->db->exec('UPDATE pme_hosts SET verified=0 WHERE company_id=?',[$company]);}
-        $conf=$r['configuration'];$conf['host']=$host;$conf['address_mode']=$cfg['address_mode'];$conf['applied_dns']=array_intersect_key($cfg,array_flip(['enabled','manual_confirmed','zone_id','base_domain','organization_pattern','company_pattern','address_mode','type','target','ttl','proxied','per_organization_target','managed_wildcard_dns','managed_wildcard_target','custom_hostname_enabled','custom_hostname_origin','custom_hostname_ca']));
-        if(isset($companyHost)){$conf['pending_company_hosts'][$company]=$companyHost;}
-        $this->app->db->exec('INSERT INTO pme_organization_config(organization_id,data,status,updated_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data),status=VALUES(status),updated_at=VALUES(updated_at)',[$org,json_encode($conf,JSON_THROW_ON_ERROR),$cfg['enabled']?($ready&&$companyReady?'ready':(!empty($cfg['custom_hostname_enabled'])?'pending_tls':'pending_domain')):'manual',time()]);
-        return ['configured'=>true,'organization_host'=>$host,'company_host'=>$companyHost??null,'managed'=>$cfg['enabled'],'https_pending'=>!$ready||!$companyReady,'message'=>(!$ready||!$companyReady)?'DNS aplicado. Endereço HTTPS em validação; o acesso atual continua disponível.':'Endereços aplicados.'];
-    }
-    private function httpsReady(array $cfg,string $org,?string $company,string $host): bool
-    {
-        if(empty($cfg['enabled'])||empty($cfg['custom_hostname_enabled'])){return true;}
-        try{return (new \Multiempresa\Integration\CustomHostnames($this->app))->ensure($cfg,$org,$company,$host)['ready'];}
-        catch(\Throwable $e){(new ExecutionLog($this->app))->record('tls.pending','failed',null,$company,$org,null,ExecutionLog::exception($e));return false;}
+        if (count(array_unique(array_column($hosts, 'host'))) !== count($hosts)) {
+            throw new Failure('dns_collision', 'Dois cadastros foram configurados com o mesmo endereço.');
+        }
+        return $hosts;
     }
 
+    public function provisionDns(
+        array $actor,
+        string $org,
+        ?string $company = null,
+        ?string $execution = null,
+        ?array $snapshot = null,
+        bool $applyChanges = false
+    ): array {
+        $organization = $this->detail($actor, $org);
+        $cfg = $this->effectiveDns($organization, $snapshot ?? (new GlobalSettings($this->app))->get()['dns'], $applyChanges);
+        if (!GlobalSettings::customDns($cfg)) {
+            return ['configured' => true, 'managed' => false, 'message' => 'DNS opcional desativado. Acesso pelo endereço atual da aplicação.'];
+        }
+        if (!empty($cfg['dry_run'])) {
+            return ['configured' => true, 'managed' => false, 'simulated' => true, 'message' => 'Simulação concluída. Nenhum registro ou endereço de acesso foi alterado.'];
+        }
+
+        $companies = [];
+        if ($company !== null) {
+            $companies[] = $this->app->catalog->company($company);
+        } elseif ($applyChanges) {
+            $companies = $this->app->db->all("SELECT id,slug,organization_id FROM pme_companies WHERE organization_id=? AND status IN ('active','suspended') ORDER BY id", [$org]);
+        }
+        $addresses = $this->dnsAddresses($organization, $cfg, $companies);
+        $readiness = $this->readiness ?? new DomainReadiness($this->app);
+        $cloudflare = $this->cloudflare ?? new Cloudflare($this->app);
+        $configuration = $organization['configuration'];
+        if ($cfg['address_mode'] === 'organization') {
+            $configuration['pending_company_hosts'] = [];
+        }
+
+        // Reserve exact names before publishing DNS. An existing route keeps its verification.
+        $readiness->reserveAll($addresses, $org);
+        $wildcard = !empty($cfg['managed_wildcard_dns']);
+        if ($cfg['enabled'] && $wildcard) {
+            $cloudflare->ensure($cfg, $org, null, $addresses[0]['host'], $cfg['target'], $actor['id'], $execution);
+        }
+        foreach ($addresses as $address) {
+            if ($cfg['enabled'] && !$wildcard && empty($cfg['company_domains'][$address['company'] ?? ''])) {
+                $cloudflare->ensure($cfg, $org, $address['company'], $address['host'], $cfg['target'], $actor['id'], $execution);
+            }
+            if ($address['company'] !== null) {
+                $configuration['pending_company_hosts'][$address['company']] = $address['host'];
+            }
+        }
+        if ($applyChanges) {
+            // Older manual records did not prove the HTTPS origin. Recheck them on explicit application.
+            $mode = $organization['status'] === 'manual' ? 'legacy' : 'diagnostic';
+            $configuration['recheck_hosts'] = array_fill_keys(array_column($addresses, 'host'), $mode);
+        }
+        $configuration['host'] = $addresses[0]['host'];
+        $configuration['address_mode'] = $cfg['address_mode'];
+        // Store the applied routing, without copying the token into the organization record.
+        $configuration['applied_dns'] = array_intersect_key($cfg, array_flip([
+            'enabled', 'manual_confirmed', 'zone_id', 'base_domain', 'organization_pattern', 'company_pattern',
+            'address_mode', 'type', 'target', 'ttl', 'proxied', 'per_organization_target', 'managed_wildcard_dns',
+            'managed_wildcard_target', 'custom_hostname_enabled', 'custom_hostname_origin', 'custom_hostname_ca', 'company_domains',
+        ]));
+        $state = $this->app->db->one('SELECT organization_id FROM pme_organization_config WHERE organization_id=?', [$org]);
+        $status = empty($cfg['custom_hostname_enabled']) ? 'pending_domain' : 'pending_tls';
+        $parameters = [json_encode($configuration, JSON_THROW_ON_ERROR), $status, time(), $org];
+        if ($state) {
+            $this->app->db->exec('UPDATE pme_organization_config SET data=?,status=?,updated_at=? WHERE organization_id=?', $parameters);
+        } else {
+            $this->app->db->exec('INSERT INTO pme_organization_config(data,status,updated_at,organization_id) VALUES(?,?,?,?)', $parameters);
+        }
+
+        // Check the newly created company first. Large bulk changes continue on the native cron.
+        $focus = $company !== null && count($addresses) > 1 ? [$addresses[1], $addresses[0]] : $addresses;
+        $pending = !$readiness->refreshOrganization($org, 2, $focus, $cfg, new CustomHostnames($this->app, $cloudflare));
+        return [
+            'configured' => true, 'organization_host' => $addresses[0]['host'],
+            'company_host' => $configuration['pending_company_hosts'][$company ?? ''] ?? null,
+            'managed' => $cfg['enabled'], 'https_pending' => $pending,
+            'message' => $pending ? 'Endereços cadastrados. A validação de DNS e HTTPS continua automaticamente.' : 'Endereços validados e disponíveis.',
+        ];
+    }
 }

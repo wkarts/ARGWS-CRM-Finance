@@ -150,6 +150,14 @@ try {
     uploadCheck($companyAAddress['street'] === 'Rua do Estabelecimento' && $companyAAddress['municipality_code'] === '2927408'
         && $companyBAddress['street'] === 'Rua de Outra Empresa' && $companyBAddress['municipality_code'] === '3550308',
         'endereço cadastrado permanece isolado por empresa na gravação HTTP');
+    [$status,$result]=uploadRequest($url,['fixture_csrf'=>$token,'settings[accounting_recipients][0][name]'=>'Contabilidade sintética','settings[accounting_recipients][0][email]'=>'accounting@example.invalid']);
+    $autoSettings=json_decode(uploadRow($directory)['settings_json'],true);$emailId=$autoSettings['accounting_recipients'][0]['id'];
+    [$status,$result]=uploadRequest($url,['fixture_csrf'=>$token,'settings[monthly_closing][enabled]'=>'1','settings[monthly_closing][day]'=>'1','settings[monthly_closing][time]'=>'08:00','settings[monthly_closing][direction]'=>'separate','settings[monthly_closing][format]'=>'xml','settings[monthly_closing][recipient_ids][0]'=>$emailId]);
+    $autoSettings=json_decode(uploadRow($directory)['settings_json'],true);
+    uploadCheck($status===200&&($result['ok']??false)&&$autoSettings['monthly_closing']['enabled']==='1'&&$autoSettings['monthly_closing']['staff_id']==='7'&&$autoSettings['monthly_closing']['active_from']!=='','HTTP real grava programação e vínculo de administrador exclusivamente no servidor');
+    $beforeAuto=uploadRow($directory);
+    [$status,$result]=uploadRequest($url,['fixture_csrf'=>$token,'settings[monthly_closing][staff_id]'=>'99']);
+    uploadCheck($status>=400&&uploadRow($directory)===$beforeAuto,'HTTP rejeita responsável forjado sem alterar programação');
     uploadCheck(count(glob($directory . '/php*') ?: []) === 0, 'temporários de upload são removidos pelo PHP após cada requisição');
     echo $checks . " verificações de upload A1 por HTTP concluídas.\n";
 } finally {

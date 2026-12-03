@@ -1,5 +1,6 @@
 /* Native settings view and module JavaScript, with a mocked HTTP boundary. */
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs = require('fs');
 const path = require('path');
 const cp = require('child_process');

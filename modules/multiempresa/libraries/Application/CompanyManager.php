@@ -47,8 +47,9 @@ final class CompanyManager
         $managed=array_column($this->organizations($actor),'id');
         foreach($rows as &$row) {
             $row['managed']=(int)$actor['platform_admin']===1 || in_array($row['organization_id'],$managed,true);
-            $base=$this->app->catalog->url($row);
-            $row['open_url']=((int)$row['can_open']&&$this->app->catalog->canEnter($actor['id'],$row['id'])) && $row['status']==='active' && (int)$row['organization_active'] ? $base.'__pme/start' : null;
+            $row['open_url']=$row['status']==='active' && (int)$row['organization_active'] && (int)$row['can_open'] && $this->app->catalog->canEnter($actor['id'],$row['id'])
+                ? $this->app->catalog->url($row).'__pme/start'
+                : null;
             unset($row['verified_host'],$row['can_open']);
         }
         unset($row);
@@ -140,11 +141,47 @@ final class CompanyManager
 
     public function assertEditable(array $company): void
     {
+        ExternalRestoreTarget::assertIdle($this->app, $company['id']);
+        if ($this->app->db->one('SELECT name FROM pme_settings WHERE name=?', ['external-files:'.$company['id']])) {
+            throw new Failure('restore_files_pending', 'Retome a restauração de SQL para recuperar a movimentação de arquivos pendente.', 409);
+        }
         $workflow=$this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$company['id']]);
         if (!in_array($company['status'],['active','suspended'],true) || ($workflow && $workflow['status']!=='done')) {
             throw new Failure('company_state','Conclua o provisionamento ou resolva a manutenção antes de editar a empresa.',409);
         }
         if (($this->app->db->one('SELECT state FROM pme_gate WHERE id=1')['state']??'')!=='active') {throw new Failure('maintenance','Existe manutenção global em andamento.',409);}
+    }
+
+    public function changeStatus(array $actor, string $id, string $status): void
+    {
+        if (!in_array($status, ['active', 'suspended'], true)) {
+            throw new Failure('state', 'Situação inválida.');
+        }
+        $scope = $this->managed($actor, $id);
+        $organization = new AdvisoryLock($this->app, 'organization:'.$scope['organization_id']);
+        $update = new AdvisoryLock($this->app, 'updates');
+        $lock = new AdvisoryLock($this->app, 'company:'.$id);
+        $company = $this->managed($actor, $id);
+        $this->assertEditable($company);
+        if ($company['status'] === $status) {
+            return;
+        }
+        if ($status === 'active') {
+            if ((new RestoreJobs($this->app))->activeFor($id) || ($company['error_code'] ?? '') === 'restore_creation_pending') {
+                throw new Failure('restore_pending', 'Conclua a restauração e a verificação antes de reativar esta empresa.', 409);
+            }
+            if (!(int)$company['organization_active']) {
+                throw new Failure('organization_inactive', 'Ative a organização antes de reativar a empresa.', 409);
+            }
+            if (str_starts_with((string)($company['error_code'] ?? ''), 'module_')) {
+                throw new Failure('module_recovery', 'Conclua a recuperação do módulo antes de reativar a empresa.', 409);
+            }
+            (new Adapter($this->app))->verify($company, $this->release()['root']);
+        }
+        $this->app->db->transaction(function () use ($actor, $id, $status) {
+            $this->app->db->exec('UPDATE pme_companies SET status=? WHERE id=?', [$status, $id]);
+            $this->app->audit->log('company.status', $actor['id'], $id, ['status'=>$status]);
+        });
     }
 
     public function writeSettings(array $company,array $settings): void
@@ -180,6 +217,9 @@ final class CompanyManager
         $this->assertEditable($c);
         $status=(string)($input['status']??$c['status']);
         if(!in_array($status,['active','suspended'],true)){throw new Failure('state','Situação inválida.');}
+        if ($status === 'active' && ((new RestoreJobs($this->app))->activeFor($id) || ($c['error_code'] ?? '') === 'restore_creation_pending')) {
+            throw new Failure('restore_pending', 'Conclua a restauração e a verificação antes de reativar esta empresa.', 409);
+        }
         // Pause access and drain native requests before writing settings in another database.
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance' WHERE id=?",[$id]);
         try {
@@ -195,6 +235,9 @@ final class CompanyManager
     public function remove(array $actor,string $id,string $confirmation,bool $locksHeld=false): void
     {
         $c=$this->managed($actor,$id);
+        if ((new RestoreJobs($this->app))->activeFor($id)) {
+            throw new Failure('restore_pending', 'Aguarde o fim da restauração antes de remover a empresa.', 409);
+        }
         if(!hash_equals($c['name'],trim($confirmation))){throw new Failure('confirmation','Digite o nome da empresa para confirmar a remoção.');}
         $w=$this->app->db->one('SELECT id FROM pme_onboardings WHERE company_id=?',[$id]);
         $workflowLock=$w&&!$locksHeld?new AdvisoryLock($this->app,'onboarding:'.$w['id']):null;

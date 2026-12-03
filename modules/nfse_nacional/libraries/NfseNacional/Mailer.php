@@ -21,7 +21,7 @@ final class Mailer
             throw new \InvalidArgumentException('O e-mail do destinatário é inválido.');
         }
         $note = new NfseDocument($xml);
-        if (strncmp($pdf, '%PDF-', 5) !== 0 || strlen($pdf) > 20971520) {
+        if (strncmp($pdf, '%PDF-', 5) !== 0) {
             throw new \InvalidArgumentException('O DANFSe não contém um PDF válido para envio.');
         }
         $from = self::sender();
@@ -64,9 +64,9 @@ final class Mailer
             }
             $recipients[strtolower($email)] = $email;
         }
-        if (strlen($zip) > 20971520 || !self::packageZipStructure($zip)
+        if (!self::packageZipStructure($zip)
             || !preg_match('/^[A-Za-z0-9._-]{1,150}\.zip$/D', $filename)) {
-            throw new \InvalidArgumentException('O pacote mensal é inválido ou ultrapassa 20 MB para envio por e-mail. Baixe o ZIP para encaminhar.');
+            throw new \InvalidArgumentException('O pacote mensal não contém um ZIP válido para envio por e-mail.');
         }
         if (!preg_match('/^[0-9]{4}-(?:0[1-9]|1[0-2])$/D', $month) || !in_array($environment, ['1', '2'], true)) {
             throw new \InvalidArgumentException('Competência ou ambiente do pacote inválido.');
@@ -74,7 +74,7 @@ final class Mailer
         $from = self::sender(); $mail = self::nativeMailer();
         $label = str_replace(["\r", "\n"], ' ', trim((string) get_option('companyname')));
         $subject = ($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . 'Documentos fiscais NFS-e — ' . substr($month, 5, 2) . '/' . substr($month, 0, 4);
-        $message = "Segue o pacote de documentos fiscais da competência " . substr($month, 5, 2) . '/' . substr($month, 0, 4)
+        $message = "Segue o pacote com o relatório de fechamento em PDF e os documentos fiscais da competência " . substr($month, 5, 2) . '/' . substr($month, 0, 4)
             . ".\n\nO ZIP contém os documentos selecionados e a relação dos arquivos incluídos.\n";
         if ($environment === '2') { $message .= "\nAMBIENTE DE HOMOLOGAÇÃO — documentos sem validade jurídica.\n"; }
         $mail->clear(true);

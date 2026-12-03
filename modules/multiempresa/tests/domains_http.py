@@ -18,6 +18,13 @@ def run(sql,DB):
  try:
   code,body,_=local('alpha.example.com','/__pme_domain_check');proof=json.loads(body)
   check(code==200 and len(proof['proof'])==64,'pending host answers installation proof without entering native principal')
+  code,body,_=local('Alpha.Example.COM:443','/__pme_domain_check?challenge='+'a'*32)
+  signed=json.loads(body)
+  check(code==200 and signed['proof']!=proof['proof'],'proof binds a fresh challenge and normalizes the HTTPS port')
+  code,body,_=local('alpha.example.com','/__pme_domain_check?challenge=invalid')
+  check(code==400,'invalid challenge is rejected')
+  code,body,_=local('unregistered.example.com','/__pme_domain_check')
+  check(code==421,'unknown host cannot obtain the installation proof')
   code,body,_=local('alpha.example.com','/admin');check(code==421 and 'Este endereço não está disponível' in body,'unverified domain cannot enter company or principal')
   code,body,_=local('unknown.example.com','/admin');check(code==421,'unknown wildcard hostname rejected before principal bootstrap')
   sql("UPDATE core_multiempresa_hosts SET verified=1 WHERE host='alpha.example.com'")

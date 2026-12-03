@@ -54,6 +54,9 @@ final class Updates
         }
         $target = $this->app->db->one('SELECT * FROM pme_releases WHERE id=?', [$u['target_release']]);
         $steps = $this->app->db->all('SELECT * FROM pme_update_steps WHERE update_id=? ORDER BY company_id', [$id]);
+        foreach ($steps as $step) {
+            ExternalRestoreTarget::assertIdle($this->app, $step['company_id']);
+        }
         // Exclusive UPDATE waits for shared locks held by all HTTP/jobs, then new requests see maintenance.
         $this->app->db->transaction(function () use ($u, $id, $steps) {
             $suffix = $this->app->db->driver() === 'mysql' ? ' FOR UPDATE' : '';

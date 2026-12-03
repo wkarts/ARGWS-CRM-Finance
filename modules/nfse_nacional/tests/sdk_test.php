@@ -148,6 +148,60 @@ $absenceEvents = [];
 $confirmedAbsent = new ApiClient('2', $certificate, fn() => ['status' => 404, 'body' => '{"erro":{"codigo":"E0001","descricao":"Não existe NFS-e para o identificador da DPS informado."}}'], static function (array $event) use (&$absenceEvents): void { $absenceEvents[] = $event; });
 check($confirmedAbsent->findByDps($id) === null && count($absenceEvents) === 1 && $absenceEvents[0]['operation_status'] === 'not_found', 'Ausência expressa de DPS é distinta de falha de rota');
 
+$e2404 = ['codigo' => 'E2404', 'descricao' => 'Não foi gerada uma NFS-e com o identificador de DPS informado'];
+foreach (['1', '2'] as $environment) {
+    foreach (['erro', 'erros'] as $envelope) {
+        $body = json_encode(['tipoAmbiente' => (int) $environment, $envelope => $envelope === 'erro' ? $e2404 : [$e2404]]);
+        $events = []; $methods = [];
+        $lookup = new ApiClient($environment, $certificate, static function ($method) use ($body, &$methods) {
+            $methods[] = $method;
+            return ['status' => 404, 'body' => $body];
+        }, static function ($event) use (&$events) { $events[] = $event; });
+        check($lookup->findByDps($id) === null && $methods === ['GET'] && count($events) === 1
+            && $events[0]['operation_status'] === 'not_found' && $events[0]['error_codes'] === ['E2404'],
+            'E2404 reconhece ausência fiscal da DPS em ' . $environment . '/' . $envelope . ', sem transmitir');
+    }
+}
+foreach ([
+    ['tipoAmbiente' => 1, 'erro' => $e2404],
+    ['tipoAmbiente' => 99, 'erro' => $e2404],
+    ['tipoAmbiente' => 2, 'erros' => [$e2404, ['codigo' => 'E403', 'descricao' => 'Permissão negada para o certificado']]],
+    ['tipoAmbiente' => 2, 'erro' => ['codigo' => 'E2404', 'descricao' => 'Endpoint de DPS não encontrado']],
+    ['tipoAmbiente' => 2, 'erro' => ['codigo' => 'E2404', 'descricao' => 'Consulta executada']],
+] as $conflictingAbsence) {
+    $lookup = new ApiClient('2', $certificate, fn() => ['status' => 404, 'body' => json_encode($conflictingAbsence)]);
+    throws(fn() => $lookup->findByDps($id), 'E2404 divergente, misto ou sem mensagem de ausência não libera reenvio', fn($e) => $e instanceof ApiException && $e->isUncertain());
+}
+foreach ([200, 503] as $status) {
+    $lookup = new ApiClient('2', $certificate, fn() => ['status' => $status, 'body' => json_encode(['tipoAmbiente' => 2, 'erro' => $e2404])]);
+    throws(fn() => $lookup->findByDps($id), 'E2404 em HTTP ' . $status . ' não é ausência confirmada', fn($e) => $e instanceof ApiException && $e->isUncertain());
+}
+$otherLookup = new ApiClient('2', $certificate, fn() => ['status' => 404, 'body' => json_encode(['tipoAmbiente' => 2, 'erro' => $e2404])]);
+throws(fn() => $otherLookup->fetch($key50), 'E2404 da DPS não confirma ausência de uma NFS-e por chave', fn($e) => $e instanceof ApiException && $e->isUncertain());
+
+foreach (['1', '2'] as $environment) {
+    foreach ([0, '0'] as $unspecified) {
+        $events = [];
+        $lookup = new ApiClient($environment, $certificate, fn() => ['status' => 404, 'body' => json_encode(['tipoAmbiente' => $unspecified, 'erro' => $e2404])],
+            static function ($event) use (&$events) { $events[] = $event; });
+        check($lookup->findByDps($id) === null && $events[0]['environment'] === $environment && $events[0]['response_environment'] === 0
+            && $events[0]['response_environment_status'] === 'unspecified' && $events[0]['error_category'] === 'dps_not_found',
+            'E2404 com ambiente não informado preserva ambiente do endpoint e classifica ausência: ' . $environment);
+    }
+}
+foreach ([
+    ['tipoAmbiente' => 0, 'erro' => ['codigo' => 'E0001', 'descricao' => 'DPS não encontrada']],
+    ['tipoAmbiente' => false, 'erro' => $e2404],
+    ['tipoAmbiente' => 0, 'erros' => [$e2404, ['codigo' => 'E403', 'descricao' => 'Permissão negada']]],
+] as $unconfirmed) {
+    $lookup = new ApiClient('1', $certificate, fn() => ['status' => 404, 'body' => json_encode($unconfirmed)]);
+    throws(fn() => $lookup->findByDps($id), 'Ambiente vazio não libera respostas genéricas, booleanas ou conflitantes', fn($e) => $e instanceof ApiException && $e->isUncertain());
+}
+$unconfirmedSuccess = new ApiClient('1', $certificate, fn() => ['status' => 200, 'body' => json_encode(['tipoAmbiente' => 0, 'chaveAcesso' => $key50])]);
+throws(fn() => $unconfirmedSuccess->findByDps($id), 'Ambiente 0 nunca confirma consulta positiva', fn($e) => $e instanceof ApiException && $e->isUncertain());
+$keyOnlyLookup = new ApiClient('2', $certificate, fn() => ['status' => 200, 'body' => json_encode(['tipoAmbiente' => 2, 'chaveAcesso' => $key50])]);
+check($keyOnlyLookup->findByDps($id)['chaveAcesso'] === $key50, 'Consulta oficial pode retornar chave sem repetir idDps; XML ainda será correlacionado na recuperação');
+
 $observed = [];
 $observedBody = null;
 $observedApi = new ApiClient('2', $certificate, function ($method, $url, $body) use ($success, &$observedBody) {

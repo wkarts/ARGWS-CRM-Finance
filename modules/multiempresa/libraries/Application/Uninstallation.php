@@ -56,6 +56,8 @@ final class Uninstallation
         $lock=new AdvisoryLock($this->app,'module-uninstall');$s=$this->state($actor,$id);
         if($s['status']!=='prepared'||$s['expires_at']<time()){throw new Failure('plan_expired','Gere uma nova revisão antes de remover o módulo.',409);}
         if(!$accepted||trim($name)!=='Multiempresa'){throw new Failure('confirmation','Confirme o escopo e digite Multiempresa.');}
+        $acmeLock = new AdvisoryLock($this->app,'acme-wildcard');
+        (new AcmeCertificates($this->app))->assertRemovalSafe((new GlobalSettings($this->app))->get()['acme']);
         if($s['organization_ids']!==array_column($this->app->db->all('SELECT id FROM pme_organizations ORDER BY id'),'id')||$s['company_ids']!==array_column($this->app->db->all('SELECT id FROM pme_companies ORDER BY id'),'id')||$s['installation']!==(new Installation($this->app))->get()){throw new Failure('plan_changed','O cadastro mudou. Revise os recursos novamente.',409);}
         if(($s['shared_dns']??[])!==(new Resources($this->app))->publicList(\Multiempresa\Integration\Cloudflare::SHARED)){throw new Failure('plan_changed','O DNS compartilhado mudou. Revise a remoção novamente.',409);}
         $this->app->db->transaction(function()use(&$s,$actor){
@@ -102,7 +104,7 @@ final class Uninstallation
         $this->assertReady($actor,$id);$s=$this->state($actor,$id);
         if($s['mode']==='remove'){
             // Owned paths only. Never follow company runtime links into the principal application.
-            foreach(['bootstrap','companies','backups','recovery','tmp','locks','installation.php','install.lock'] as $path){$this->removeOwnedPath($this->app->state($path));}
+            foreach(['bootstrap','companies','backups','recovery','tmp','acme','locks','installation.php','install.lock'] as $path){$this->removeOwnedPath($this->app->state($path));}
             \Multiempresa\Infrastructure\Schema::uninstall($this->app->db);
             $directory=rtrim($this->app->state(),'/');if(is_dir($directory)&&count(scandir($directory))===2){rmdir($directory);}
             return;

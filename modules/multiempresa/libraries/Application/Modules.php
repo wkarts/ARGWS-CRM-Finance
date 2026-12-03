@@ -7,7 +7,7 @@ namespace Multiempresa\Application;
 use Multiempresa\Domain\{Id, Failure};
 use Multiempresa\Infrastructure\{AdvisoryLock, Files, Process};
 
-/** First installation/migrations retain their backup and maintenance workflow; state toggles use native hooks. */
+/** Activations honor the installation backup policy. Updates keep their own recovery workflow. */
 final class Modules
 {
     public function __construct(private App $app)
@@ -42,9 +42,31 @@ final class Modules
         });
         $this->app->audit->log('module.available',null,$companyId,['module'=>$name,'active'=>false]);
     }
-    public function approve(string $companyId, string $name, bool $reviewed, ?string $releaseId = null): array
+    /** Withdraw tenant access while preserving the installed version, tables and private data. */
+    public function withdraw(string $companyId, string $name): void
     {
-        if(!$releaseId){(new CoreMaintenance($this->app))->ensure($companyId);(new ModuleMaintenance($this->app))->ensure($companyId,false,false);}
+        self::selection([$name]);
+        $row = $this->app->db->one('SELECT active FROM pme_modules WHERE company_id=? AND name=?', [$companyId,$name]);
+        if (!$row) { return; }
+        if ((int)$row['active'] === 1) { $this->disable($companyId, $name); }
+        $update = new AdvisoryLock($this->app, 'updates');
+        $lock = new AdvisoryLock($this->app, 'company:'.$companyId);
+        (new CompanyManager($this->app))->assertEditable($this->app->catalog->company($companyId));
+        $this->app->db->transaction(function () use ($companyId, $name) {
+            $changed = $this->app->db->exec('DELETE FROM pme_modules WHERE company_id=? AND name=? AND active=0', [$companyId,$name]);
+            if (!$changed && $this->app->db->one('SELECT name FROM pme_modules WHERE company_id=? AND name=?', [$companyId,$name])) {
+                throw new Failure('operation_busy', 'O módulo voltou a ficar ativo. Atualize a lista e tente novamente.', 409);
+            }
+            if ($changed) {
+                $this->app->db->exec('DELETE FROM pme_module_reviews WHERE company_id=? AND name=?', [$companyId,$name]);
+                $this->app->audit->log('module.withdrawn', null, $companyId, ['module'=>$name]);
+            }
+        });
+    }
+
+    public function approve(string $companyId, string $name, bool $reviewed, ?string $releaseId = null, ?\Closure $progress = null): array
+    {
+        if(!$releaseId){(new CoreMaintenance($this->app))->ensure($companyId);(new ModuleMaintenance($this->app))->ensure($companyId,false,false,false,$name);}
         $updateLock = new AdvisoryLock($this->app, 'updates');
         $companyLock = new AdvisoryLock($this->app, 'company:'.$companyId);
         $company = $this->app->catalog->company($companyId);
@@ -73,28 +95,35 @@ final class Modules
             throw new Failure('module_busy', 'Resolva a manutenção vigente antes de instalar módulos.');
         }
         $installed=$this->app->db->one('SELECT fingerprint,active FROM pme_modules WHERE company_id=? AND name=?',[$companyId,$name]);
+        $pdo = $this->app->storage($company['mode'])->connect($this->app->vault->open($company['secrets'])['connection']);
+        $check = $pdo->prepare('SELECT active,installed_version FROM `'.$company['table_prefix'].'modules` WHERE module_name=?');
+        $check->execute([$name]);
+        $native = $check->fetch(\PDO::FETCH_ASSOC);
         $stateOnly=false;
         if($installed && hash_equals($installed['fingerprint'],$fingerprint) && \Multiempresa\Perfex\ModuleRuntime::ready($this->app->state('companies/'.$companyId.'/modules/'.$name),$company['table_prefix'],$fingerprint)) {
-            $pdo=$this->app->storage($company['mode'])->connect($this->app->vault->open($company['secrets'])['connection']);
-            $check=$pdo->prepare('SELECT active,installed_version FROM `'.$company['table_prefix'].'modules` WHERE module_name=?');$check->execute([$name]);$native=$check->fetch(\PDO::FETCH_ASSOC);
             preg_match('/^\s*Version:\s*(.+)$/mi',file_get_contents($root.'/'.$name.'.php',false,null,0,8192),$header);
             if($native&&isset($header[1])&&version_compare((string)$native['installed_version'],trim($header[1]),'==')){if((int)$native['active']===1){$this->app->db->exec('UPDATE pme_modules SET active=1 WHERE company_id=? AND name=?',[$companyId,$name]);return ['fingerprint'=>$fingerprint,'already_active'=>true];}$marker=$this->installedMarker($company,$name);$stateOnly=is_file($marker)&&hash_equals($fingerprint,trim(file_get_contents($marker)));}
         }
         $workflow=$this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$companyId]);
-        $firstManualActivation=$installed&&!(int)$installed['active']&&empty($native)&&(!$workflow||$workflow['status']==='done');
+        $firstManualActivation = !$native && (!$workflow || $workflow['status'] === 'done');
+        $needsBackup = !$stateOnly && ($native || (new GlobalSettings($this->app))->get()['modules']['backup_before_first_activation']);
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_installing' WHERE id=?", [$companyId]);
         $backup = null;
         $backupHash = null;
         try {
-            $backup = $stateOnly?null:(new Backups($this->app))->create($companyId);
-            if($backup){$backupHash=hash_file('sha256',$backup);}
+            if ($needsBackup) {
+                $progress?->__invoke('Criando backup de segurança');
+                $backup = (new Backups($this->app))->create($companyId);
+                $backupHash = hash_file('sha256', $backup);
+            }
             $this->app->db->transaction(function () use ($companyId, $name, $fingerprint) {
                 $this->app->db->exec('DELETE FROM pme_modules WHERE company_id=? AND name=?', [$companyId, $name]);
                 $this->app->db->exec('INSERT INTO pme_modules(company_id,name,fingerprint,active,approved_by) VALUES(?,?,?,1,?)', [$companyId, $name, $fingerprint, 'operator']);
             });
             $provisioning=new DatabaseProvisioning($this->app);
-            if(!$stateOnly){$provisioning->grantTables($companyId,$provisioning->moduleTables($root));}
+            if(!$stateOnly&&$company['mode']==='prefix'){$provisioning->grantTables($companyId,$provisioning->moduleTables($root));}
             $extensions=new \Multiempresa\Perfex\ModuleExtensions($this->app);$before=$extensions->snapshot($companyId,$release);
+            $progress?->__invoke('Executando a ativação do módulo');
             try { Process::run([$this->app->config['php_binary'] ?? PHP_BINARY, dirname(__DIR__, 2).'/scripts/tenant-worker.php'], ['company_id' => $companyId, 'operation' => 'module_activate', 'module' => $name]); }
             finally { $extensions->capture($companyId,$release,$name,$before); }
             if(!$stateOnly){\Multiempresa\Perfex\SchemaTemplate::finalizeDependencies($this->app,$company);}

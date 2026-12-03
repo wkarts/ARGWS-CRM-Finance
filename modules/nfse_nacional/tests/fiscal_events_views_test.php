@@ -246,4 +246,21 @@ $denied = $data; $denied['can']['view'] = false;
 fiscalViewCheck(fiscalViewDom(fiscalViewRender('document', $denied))->query('//a[contains(@href,"/fiscal_events/")]')->length === 0,
     'link de eventos locais respeita permissão de consulta');
 
+$discard = $data;
+$discard['document'] = array_replace($data['document'], ['status'=>'rejected','access_key'=>'','nfse_number'=>'','attempts'=>0,'dps_id'=>'LOCAL-RESERVED']);
+$discard['can_delete_local_draft']=true;
+$actionPath='//button[contains(@data-nfse-url,"/delete_draft/")]';
+fiscalViewCheck(fiscalViewDom(fiscalViewRender('document',$discard))->query($actionPath)->length===1,
+    'rascunho inválido reservado recebe ação de exclusão quando elegível no servidor');
+$discard['can_delete_local_draft']=false;
+$discard['document']['attempts']=1;
+$afterTransmission=fiscalViewDom(fiscalViewRender('document',$discard));
+fiscalViewCheck($afterTransmission->query($actionPath)->length===0 && $afterTransmission->query('//input[@name="draft[competence]" and @readonly]')->length===1,
+    'DPS rejeitada após tentativa não oferece exclusão ou troca de competência');
+$discard['can_delete_rejected_draft']=true;
+$rejectedAction=fiscalViewDom(fiscalViewRender('document',$discard))->query($actionPath);
+fiscalViewCheck($rejectedAction->length===1 && str_contains($rejectedAction->item(0)->getAttribute('data-nfse-confirm'),'SEFIN será consultada')
+    && str_contains($rejectedAction->item(0)->textContent,'documento rejeitado'),
+    'rejeição elegível oferece consulta e exclusão com confirmação explícita das proteções');
+
 echo 'OK: ' . $checks . " verificações das views de eventos fiscais e substituição; sem requisições fiscais reais.\n";

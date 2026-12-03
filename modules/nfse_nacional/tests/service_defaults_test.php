@@ -15,6 +15,7 @@ function db_prefix(): string { return 'defaults_test_'; }
 function nfse_nacional_can(string $capability): bool { return $capability !== 'send'; }
 function get_staff_user_id(): int { return 9; }
 function is_admin(): bool { return true; }
+function nfse_nacional_scope(): string { return 'offline-company'; }
 $checks = 0;
 function check(bool $condition, string $label): void {
     global $checks;
@@ -35,17 +36,21 @@ final class DefaultsResult {
 final class DefaultsDatabase {
     public array $tables = [];
     private array $where = [];
+    private ?array $snapshot = null;
+    public ?string $failDelete = null;
     private int $lastId = 0;
     private ?int $limit = null;
     public function where(string $column, $value): self {
         if (!preg_match('/^([a-z_]+)(?:\s+(!=|=))?$/D', $column, $match)) { throw new LogicException('Condição não suportada.'); }
         $this->where[] = [$match[1], $match[2] ?? '=', $value]; return $this;
     }
+    public function where_in(string $column, array $options): self { $this->where[] = [$column, 'in', $options]; return $this; }
     public function select(string $columns): self { return $this; }
     public function order_by(string $column, string $order): self { return $this; }
     public function limit(int $limit): self { $this->limit = $limit; return $this; }
     private function matches(array $row): bool {
         foreach ($this->where as [$key, $operator, $value]) {
+            if ($operator === 'in') { if (!in_array($row[$key] ?? null, $value, true)) { return false; } continue; }
             $equal = (string) ($row[$key] ?? '') === (string) $value;
             if (($operator === '=' && !$equal) || ($operator === '!=' && $equal)) { return false; }
         }
@@ -66,6 +71,15 @@ final class DefaultsDatabase {
         foreach ($this->tables[$table] as &$row) { if ($this->matches($row)) { $row = array_replace($row, $values); } }
         unset($row); $this->reset(); return true;
     }
+    public function delete(string $table): bool {
+        if ($this->failDelete === $table) { $this->failDelete = null; $this->reset(); return false; }
+        $this->tables[$table] = array_values(array_filter($this->tables[$table] ?? [], fn($row) => !$this->matches($row)));
+        $this->reset(); return true;
+    }
+    public function trans_begin(): bool { $this->snapshot = $this->tables; return true; }
+    public function trans_status(): bool { return true; }
+    public function trans_commit(): bool { $this->snapshot = null; return true; }
+    public function trans_rollback(): bool { $this->tables = $this->snapshot; $this->snapshot = null; return true; }
     public function table_exists(string $table): bool { return isset($this->tables[$table]); }
     public function query(string $sql, array $params): bool {
         if (!preg_match('/^INSERT INTO `([^`]+nfse_nacional_profiles)` /', $sql, $matches)) { throw new LogicException('SQL inesperado.'); }
@@ -82,6 +96,7 @@ final class DefaultsDatabase {
 final class DefaultsModel extends Nfse_nacional_model {
     public array $configuration;
     public array $history = [];
+    public array $locks = [];
     public $ibptLookup = null;
     public object $currentInvoice;
     public function __construct(private string $scope = 'one_') {
@@ -99,7 +114,7 @@ final class DefaultsModel extends Nfse_nacional_model {
     public function table(string $suffix): string { return db_prefix() . $this->scope . 'nfse_nacional_' . $suffix; }
     public function client(int $id): object {
         if ($id !== 7) { throw new RuntimeException('Cliente fora do escopo.'); }
-        return (object) ['userid' => 7, 'company' => 'CLIENTE', 'vat' => '52998224725', 'address' => 'Rua Exemplo, 10', 'city' => 'São Paulo', 'state' => 'SP', 'zip' => '01001000'];
+        return (object) ['userid' => 7, 'active' => 1, 'company' => 'CLIENTE', 'vat' => '52998224725', 'address' => 'Rua Exemplo, 10', 'city' => 'São Paulo', 'state' => 'SP', 'zip' => '01001000'];
     }
     public function invoice(int $id): object {
         if ($id !== 41) { throw new RuntimeException('Fatura fora do escopo.'); }
@@ -107,7 +122,7 @@ final class DefaultsModel extends Nfse_nacional_model {
     }
     public function settings(): array { return $this->configuration; }
     public function refreshDraftTaxes(array $draft): array { return \NfseNacional\DraftTax::refresh($draft, $this->ibptLookup); }
-    public function lock(string $name, callable $operation) { return $operation(); }
+    public function lock(string $name, callable $operation) { $this->locks[] = $name; return $operation(); }
     public function event(int $id, string $type, string $message): void { $this->history[] = [$id, $type]; }
 }
 
@@ -151,7 +166,7 @@ check($model->prepare(41) === $id && $model->document($id)['draft_json'] === $do
 $recipientService = new Service($model);
 $recipientService->saveDraft($id, [], $model->document($id)['draft_hash'], false, $recipientId);
 $selectedDraft = $model::decode($model->document($id)['draft_json']);
-check($selectedDraft['service']['national_code'] === '010301' && $selectedDraft['service']['description'] === $recipient['description'], 'Salvar novamente o mesmo tomador preserva o snapshot mesmo após alteração do cadastro');
+check($selectedDraft['service']['national_code'] === '010301' && $selectedDraft['service']['description'] === 'Padrão alterado depois', 'Rascunho não enviado acompanha a alteração do cadastro do tomador ao salvar');
 $recipientService->saveDraft($id, ['recipient' => ['email' => 'revisado@example.invalid', 'number' => '99'],
     'service' => ['national_code' => '010201', 'description' => 'Descrição revisada na nota']], $model->document($id)['draft_hash'], false, $recipientId);
 $revised = $model::decode($model->document($id)['draft_json']);
@@ -213,7 +228,8 @@ $fullService->saveDraft($fullId, ['service' => ['description' => 'Texto revisado
 $reviewedA = $fullModel->document($fullId);
 $fullModel->saveRecipient(7, $a, ['emission_profile' => ['service' => ['description' => 'Cadastro alterado depois'], 'tax' => ['iss_rate' => '6.00']]]);
 $fullService->saveDraft($fullId, [], $reviewedA['draft_hash'], false, null, 'recipient:' . $a);
-check($fullModel->document($fullId)['draft_json'] === $reviewedA['draft_json'], 'Salvar novamente a mesma seleção não restaura defaults nem apaga revisão, mesmo com cadastro alterado');
+$afterRefresh = $fullModel::decode($fullModel->document($fullId)['draft_json']);
+check($afterRefresh['service']['description'] === 'Texto revisado na nota A' && $afterRefresh['service']['nbs'] === '' && $afterRefresh['values']['iss_rate'] === '1.25' && $afterRefresh['ibscbs']['enabled'] === '0', 'Atualização dos padrões preserva as revisões explícitas da nota');
 $fullService->saveDraft($fullId, [], $fullModel->document($fullId)['draft_hash'], false, null, 'recipient:' . $b);
 $bDraft = $fullModel::decode($fullModel->document($fullId)['draft_json']);
 check($bDraft['service']['description'] === 'Serviço próprio B' && $bDraft['service']['municipal_code'] === '' && $bDraft['service']['nbs'] === '' && $bDraft['values']['iss_rate'] === '0.00' && $bDraft['values']['retention'] === '1' && $bDraft['values']['total_state'] === '0.00', 'Trocar A por B remove os códigos anteriores e substitui alíquota, retenção e tributos inclusive por zero');
@@ -279,5 +295,64 @@ check($ibptModel::decode($ibptModel->document($ibptId)['draft_json'])['service']
 refuses(fn() => $outageService->validate($ibptId), 'Validação exige cálculo IBPT confirmado antes de certificado, numeração ou transmissão');
 $response = $outageService->saveDraft($ibptId, ['values' => ['total_tax_mode' => 'amount', 'total_federal' => '20.00']], $ibptModel->document($ibptId)['draft_hash'], false);
 check($response['tax_summary']['ibpt'] === null && $response['tax_summary']['ibpt_error'] === '' && $ibptModel::decode($ibptModel->document($ibptId)['draft_json'])['values']['total_federal'] === '20.00', 'Revisão explícita para valores manuais remove IBPT e respeita os valores informados');
+
+$dates = new DefaultsModel();
+$dates->currentInvoice->date = '2020-01-13';
+$dates->configuration['draft_competence_default'] = 'emission_date';
+$emissionId = $dates->prepare(41);
+$initial = $dates::decode($dates->document($emissionId)['draft_json']);
+check($initial['competence'] === \NfseNacional\DraftCompetence::today() && $dates->currentInvoice->date === '2020-01-13', 'Novo rascunho usa a data de emissão, sem mudar a fatura');
+$dates->configuration['draft_competence_default'] = 'invoice_date';
+check($dates->prepare(41) === $emissionId && $dates::decode($dates->document($emissionId)['draft_json']) === $initial, 'Mudança de configuração não redata rascunho preparado');
+refuses(fn() => $dates->prepare(41, null, '2020-02-03'), 'Competência explícita não sobrescreve DPS preexistente');
+$explicit = new DefaultsModel();
+$explicit->configuration['draft_competence_default'] = 'emission_date';
+refuses(fn() => $explicit->prepare(41, null, '2020-02-30'), 'Competência explícita inválida não é trocada pela data atual');
+$explicitId = $explicit->prepare(41, null, '2020-02-03');
+check($explicit::decode($explicit->document($explicitId)['draft_json'])['competence'] === '2020-02-03', 'Data efetiva informada na criação prevalece sobre a sugestão');
+$explicit->updateDocument($explicitId, ['status' => 'rejected', 'attempts' => 1]);
+$saved = $explicit->document($explicitId);
+refuses(fn() => (new Service($explicit))->saveDraft($explicitId, ['competence' => '2020-02-04'], $saved['draft_hash'], false), 'DPS já enviada não tem competência sobrescrita no serviço');
+check($explicit->document($explicitId) === $saved, 'Tentativa de redatação não muda o snapshot fiscal existente');
+$beforeMidnight = new DateTimeImmutable('2026-12-01T02:59:59Z');
+$afterMidnight = new DateTimeImmutable('2026-12-01T03:00:00Z');
+check(\NfseNacional\DraftCompetence::today($beforeMidnight) === '2026-11-30'
+    && \NfseNacional\DraftCompetence::today($afterMidnight) === '2026-12-01', 'Troca de competência usa meia-noite fiscal do Brasil');
+refuses(fn() => Config::sanitize(['draft_competence_default' => 'payment_date']), 'Data de pagamento não é opção de competência');
+
+$discard = new DefaultsModel();
+$discardId = $discard->prepare(41);
+$tDocuments = $discard->table('documents'); $tJobs = $discard->table('automation_jobs');
+$tEvents = $discard->table('events'); $tSeq = $discard->table('sequences');
+$discard->updateDocument($discardId, ['status'=>'rejected','attempts'=>0,'dps_id'=>'RESERVED','dps_number'=>42]);
+$discard->db->tables[$tEvents] = [['id'=>1,'document_id'=>$discardId]];
+$discard->db->tables[$tSeq] = [['scope'=>'test','last_number'=>42]];
+$job = ['scope'=>nfse_nacional_scope(),'invoice_id'=>41,'client_id'=>7,'status'=>'pending','environment'=>'2','document_id'=>$discardId];
+$discard->db->tables[$tJobs] = [$job + ['id'=>1], array_replace($job,['id'=>2,'environment'=>'1','document_id'=>null]),array_replace($job,['id'=>3,'scope'=>'other','document_id'=>null])];
+$local = $discard->document($discardId);
+check(Nfse_nacional_model::canDeleteLocalDraft($local), 'Rascunho inválido reservado, sem envio, é elegível');
+foreach ([
+    ['attempts'=>1], ['status'=>'uncertain'], ['status'=>'processing'], ['status'=>'authorized'], ['status'=>'cancelled'],
+    ['request_enc'=>'signed'], ['response_enc'=>'reply'], ['fiscal_meta_json'=>'{"transmission_diagnostic":{"http_status":400}}'],
+    ['fiscal_meta_json'=>'{"numbering_history":["official proof"]}'], ['fiscal_meta_json'=>'{corrupt'], ['replacement_of_id'=>91],
+] as $protection) {
+    check(!Nfse_nacional_model::canDeleteLocalDraft(array_replace($local,$protection)), 'Histórico ou estado protegido impede exclusão: ' . json_encode($protection));
+}
+$discard->updateDocument($discardId, ['attempts'=>1]);
+refuses(fn()=>$discard->deleteDraft($discardId), 'A ação de exclusão real bloqueia rejeição transmitida');
+$discard->updateDocument($discardId, ['attempts'=>0]);
+$before = $discard->db->tables;
+$discard->db->failDelete = $tDocuments;
+refuses(fn()=>$discard->deleteDraft($discardId), 'Erro ao excluir o documento reverte a transação');
+check($discard->db->tables === $before, 'Rollback mantém documento, eventos e agendamentos');
+$discard->locks = [];
+check($discard->deleteDraft($discardId)===7 && $discard->locks === ['invoice:41','document:'.$discardId],
+    'Exclusão adquire os mesmos bloqueios e a mesma ordem da emissão de fatura');
+check(!$discard->db->tables[$tDocuments] && !$discard->db->tables[$tEvents] && $discard->db->tables[$tSeq][0]['last_number']===42,
+    'Apenas rascunho e eventos locais foram removidos; sequência fica intacta');
+$jobs = $discard->db->tables[$tJobs];
+check($jobs[0]['status']==='cancelled' && $jobs[0]['document_id']===null && $jobs[1]===$before[$tJobs][1] && $jobs[2]===$before[$tJobs][2],
+    'Exclusão encerra a fila do mesmo ambiente e empresa, preservando os demais');
+check($discard->prepare(41)>0 && $discard->currentInvoice->date==='2026-11-01', 'A fatura está intacta e pode iniciar outro rascunho por ação manual');
 
 echo PHP_EOL . $checks . " verificações de catálogo, persistência e preenchimento aprovadas. Sem transmissão ou banco externo.\n";

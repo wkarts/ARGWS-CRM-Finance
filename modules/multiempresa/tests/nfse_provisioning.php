@@ -11,7 +11,13 @@ function nfseFinish(Onboarding $wizard,array $actor,array $w):array{for($i=0;$i<
 $global=new GlobalSettings($app);$global->save($actor,['database'=>['operation'=>'automatic','isolation'=>'database','host'=>getenv('MULTIEMPRESA_TEST_MYSQL_HOST'),'port'=>(int)getenv('MULTIEMPRESA_TEST_MYSQL_PORT'),'username'=>getenv('MULTIEMPRESA_TEST_USER'),'password'=>getenv('MULTIEMPRESA_TEST_PASSWORD'),'database_pattern'=>getenv('MULTIEMPRESA_TEST_DATABASE').'_nfse_{company}','user_host'=>'localhost'],'dns'=>['enabled'=>false,'manual_confirmed'=>false]]);
 $module=$app->config['root'].'/modules/nfse_nacional';nfseCopy(getenv('MULTIEMPRESA_TEST_NFSE_LEGACY'),$module);
 $wizard=new Onboarding($app);$input=['request_key'=>bin2hex(random_bytes(16)),'organization_id'=>$org,'name'=>'NFS-e sem prefixo','slug'=>'nfse-empty','admin_mode'=>'new','admin_name'=>'Administrador fiscal','admin_email'=>'nfse-bare@example.test','admin_password'=>'Fiscal-fixture-password-26','modules'=>['nfse_nacional'],'activate_modules'=>['nfse_nacional'],'modules_reviewed'=>true];
-$w=nfseFinish($wizard,$actor,$wizard->begin($actor,$input));
+$w=$wizard->begin($actor,$input);
+// An execution reserved by an older release keeps its unprefixed layout after updating.
+$saved=$app->db->one('SELECT payload FROM pme_onboardings WHERE id=?',[$w['id']]);
+$payload=$app->vault->open($saved['payload']);$payload['prefix']='';
+$app->db->exec("UPDATE pme_companies SET table_prefix='' WHERE id=?",[$w['company_id']]);
+$app->db->exec('UPDATE pme_onboardings SET payload=? WHERE id=?',[$app->vault->seal($payload),$w['id']]);
+$w=nfseFinish($wizard,$actor,$w);
 nfseCheck($w['status']==='failed'&&$w['error_code']==='module_prefix','original 0.8.1 failure reproduced and diagnosed without revealing exception text');
 nfseCheck($w['completed']===3&&str_contains($w['diagnosis']['diagnosis']??'','NFS-e Nacional'),'completed database, core and settings stages are preserved');
 $c=$app->catalog->company($w['company_id']);$connection=$app->vault->open($c['secrets'])['connection'];$pdo=$app->storage($c['mode'])->connect($connection);

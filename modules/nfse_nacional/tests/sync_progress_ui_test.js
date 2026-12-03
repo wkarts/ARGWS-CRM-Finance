@@ -1,4 +1,5 @@
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs=require('fs'),path=require('path'),cp=require('child_process'),{JSDOM}=require('jsdom');
 const root=path.resolve(__dirname,'..'),php=process.env.PHP_BIN||'php',source=fs.readFileSync(path.join(root,'assets/nfse_nacional.js'),'utf8');
 const fixture=String.raw`
@@ -30,5 +31,9 @@ async function create(kind='writer',state={status:'pending',processed:0,batches:
  p=await create('readonly');await p.tick();check(p.calls.length===1&&p.calls[0].method==='GET','report-only user cannot trigger automatic POST');p.w.close();
  p=await create('writer',{status:'completed',processed:150,batches:4,next_attempt_at:'2020-01-01 00:00:00'});await p.tick();check(p.calls.length===1&&p.d.querySelector('[data-sync-status]').textContent==='Concluída','completed run never processes again');check(![...p.timers.values()].some(t=>t.ms===10000),'completed run stops polling');p.w.close();
  p=await create('writer',{status:'pending',processed:0,batches:0,worker_stalled:true,next_attempt_at:'2099-01-01 00:00:00'});await p.tick();check(p.d.querySelector('[data-sync-message]').textContent.includes('cron do CRM'),'stalled queue explains the missing background execution');p.w.close();
+ p=await create('writer',{status:'waiting',mode:'period',date_from:'2026-11-01',date_to:'2026-11-30',processed:0,batches:0,next_attempt_at:'2099-01-01 00:00:00'});
+ await p.tick();check(p.d.querySelector('[name=sync_date_from]').value==='2026-11-01'&&p.d.querySelector('[name=sync_date_to]').value==='2026-11-30','retomada recupera na tela as datas persistidas');p.w.close();
+ p=await create('writer',{status:'waiting',mode:'period',date_from:'2026-11-01',date_to:'2026-11-30',processed:0,batches:0,next_attempt_at:'2099-01-01 00:00:00'});
+ const start=p.d.querySelector('[name=sync_date_from]');start.value='2026-10-01';start.dispatchEvent(new p.w.Event('input',{bubbles:true}));await p.tick();check(start.value==='2026-10-01','progresso não sobrescreve seleção revisada pelo usuário');p.w.close();
  console.log(`OK: ${checks} verificações DOM de sincronização: continuidade POST/CSRF, progresso, pausa, leitura e conclusão.`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -32,6 +32,18 @@ check(!AutomationPolicy::eligible($settings['automation'],(object)['status'=>3],
 check(AutomationPolicy::eligible($settings['automation'],(object)['status'=>2],true,'paid'),'fully paid does issue');
 check(AutomationPolicy::due('2026-11-30 23:50:00',30)==='2026-12-01 00:20:00','delay crosses month without changing document competence');
 check(AutomationPolicy::due('2026-11-30 23:50:00',0)==='2026-11-30 23:50:00','immediate');
+$dual=Config::defaults();foreach(['created','paid'] as $event){$dual['automations'][$event]=['mode'=>'all','delay_minutes'=>'0','staff_id'=>'7'];}
+foreach(['created','paid','disabled','inherit'] as $trigger){
+ $modes=AutomationPolicy::modesForTrigger($trigger);
+ check(AutomationPolicy::triggerForModes($modes)===$trigger,'exclusive trigger round trip: '.$trigger);
+ AutomationPolicy::assertExclusive($modes);
+}
+check(AutomationPolicy::resolveTrigger($dual,AutomationPolicy::modesForTrigger('created'),['created','paid'])==='created','explicit creation excludes inherited payment');
+check(AutomationPolicy::resolveTrigger($dual,AutomationPolicy::modesForTrigger('paid'),['created','paid'])==='paid','explicit payment excludes inherited creation');
+check(AutomationPolicy::resolveTrigger($dual,AutomationPolicy::modesForTrigger('inherit'),['created','paid'])==='conflict','overlap never chooses a trigger silently');
+check(AutomationPolicy::triggerForModes(['created'=>'enabled','paid'=>'enabled'])==='','legacy dual data requires review without rewriting');
+fails(fn()=>AutomationPolicy::assertExclusive(['created'=>'enabled','paid'=>'enabled']),'dual explicit request rejected');
+fails(fn()=>AutomationPolicy::modesForTrigger(['paid']),'structured trigger payload rejected');
 $rows=[];for($i=0;$i<25;$i++)$rows[]=['id'=>'','name'=>'Pessoa '.$i,'email'=>'p'.$i.'@example.test'];
 $s=Config::sanitize(['accounting_recipients'=>$rows]);
 check(count($s['accounting_recipients'])===25,'more than ten recipients');

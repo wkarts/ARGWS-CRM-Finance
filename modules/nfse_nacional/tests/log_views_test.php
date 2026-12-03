@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 define('BASEPATH', __DIR__);
+require dirname(__DIR__) . '/autoload.php';
 
 function init_head(): void { echo '<!doctype html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'; }
 function init_tail(): void {}
@@ -69,6 +70,17 @@ try {
             logViewCheck(str_contains($html, 'logs_diagnostic?event_id=evt-a'), 'detalhe oferece download do diagnostico vinculado a operacao');
         }
     }
+
+    $classified = $base;
+    $classified['record']['context'] += ['error_category' => 'recovery_pending', 'error_codes' => ['ORIGINAL_TEST'],
+        'submission' => ['http_status' => 400, 'errors' => [['code' => 'ORIGINAL_TEST', 'message' => 'Campo rejeitado']]],
+        'lookup' => ['http_status' => 404, 'errors' => [['code' => 'E2404', 'message' => 'DPS não localizada']]]];
+    $classified['report']['rows'] = [$classified['record']];
+    $html = renderLogView('log_detail', $classified);
+    logViewCheck(str_contains($html, 'Envio da DPS') && str_contains($html, 'Consulta posterior da DPS') && str_contains($html, 'HTTP 400')
+        && str_contains($html, 'HTTP 404') && str_contains($html, 'ORIGINAL_TEST') && str_contains($html, 'E2404'), 'detalhe mostra categoria, códigos e HTTP por etapa');
+    $html = renderLogView('logs', $classified);
+    logViewCheck(str_contains($html, 'Categoria:') && str_contains($html, 'Códigos:') && str_contains($html, 'ORIGINAL_TEST'), 'grade exibe categoria e códigos pesquisáveis');
 
     $html = renderLogView('logs', ['report' => ['rows' => [], 'storage' => 'unavailable', 'truncated' => true]]);
     logViewCheck(str_contains($html, 'Não foi possível ler o histórico'), 'falha de armazenamento é explicada');

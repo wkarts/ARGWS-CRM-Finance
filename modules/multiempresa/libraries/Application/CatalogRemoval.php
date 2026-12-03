@@ -20,6 +20,18 @@ final class CatalogRemoval
             $this->app->db->exec('DELETE FROM pme_plans WHERE company_id=? AND id<>?',[$id,$keepPlan]);
             $this->app->db->exec('DELETE FROM pme_routes WHERE target_id=?',[$id]);
             $this->app->db->exec('UPDATE pme_user_preferences SET last_company_id=NULL WHERE last_company_id=?',[$id]);
+            if ($organization) {
+                $row = $this->app->db->one('SELECT data FROM pme_organization_config WHERE organization_id=?', [$organization]);
+                $config = json_decode($row['data'] ?? '{}', true);
+                $host = $config['pending_company_hosts'][$id] ?? null;
+                if ($host !== null || isset($config['company_domains'][$id]) || isset($config['applied_dns']['company_domains'][$id])) {
+                    unset($config['pending_company_hosts'][$id], $config['company_domains'][$id], $config['applied_dns']['company_domains'][$id]);
+                    if ($host !== null) {
+                        unset($config['domain_checks'][$host], $config['recheck_hosts'][$host]);
+                    }
+                    $this->app->db->exec('UPDATE pme_organization_config SET data=? WHERE organization_id=?', [json_encode($config, JSON_THROW_ON_ERROR),$organization]);
+                }
+            }
             $this->app->db->exec('DELETE FROM pme_companies WHERE id=?',[$id]);
             $this->history($id,false,$keepPlan);
             (new IdentityCleanup($this->app))->company($id,$organization);

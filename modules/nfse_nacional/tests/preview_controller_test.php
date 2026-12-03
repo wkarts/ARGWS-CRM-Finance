@@ -305,6 +305,10 @@ previewBoundaryCheck($download->output->status === 200 && str_starts_with($downl
     && str_contains($download->output->headers['cache-control'], 'no-store')
     && $download->output->headers['x-content-type-options'] === 'nosniff', 'download de rascunho usa PDF attachment sem exigir XML autorizado');
 previewBoundaryCheck($download->nfse_nacional_model->forbiddenCalls === [] && $download->nfse_nacional_model->documentIds === [8, 8], 'download PDF conserva leitura autenticada e não tenta descriptografar XML ausente');
+$dpsDownload = previewBoundaryController($store);
+previewBoundaryRoute($dpsDownload, 'download', '8', 'dps');
+previewBoundaryCheck($dpsDownload->output->status === 422 && $dpsDownload->nfse_nacional_model->documentIds === [8, 8] && $dpsDownload->nfse_nacional_model->forbiddenCalls === [], 'rota DPS acessa serviço autenticado e recusa documento sem envio, sem 404 nem API');
+
 $xml = previewBoundaryController($store);
 previewBoundaryRoute($xml, 'download', '8', 'xml');
 previewBoundaryCheck($xml->output->status === 422 && $xml->output->body === '' && !isset($xml->output->headers['content-disposition'])

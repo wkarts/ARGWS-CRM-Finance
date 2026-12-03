@@ -9,13 +9,19 @@ use Multiempresa\Infrastructure\{AdvisoryLock,Files};
 final class TenantModules
 {
     public function __construct(private App $app) {}
-    public function change(Context $ctx,array $actor,string $name,bool $active): void
+    public function authorize(Context $ctx, array $actor): \PDO
     {
         if(($actor['company_id']??null)!==$ctx->companyId){throw new Failure('module_access','Acesso não autorizado.',403);}
         $this->app->catalog->membership($actor['user_id'],$ctx->companyId);
         $pdo=$this->app->storage($ctx->mode)->connect($ctx->connection);
         $q=$pdo->prepare('SELECT active,admin,email FROM `'.Id::prefix($ctx->prefix, $ctx->mode).'staff` WHERE staffid=?');$q->execute([$actor['staff_id']]);$staff=$q->fetch(\PDO::FETCH_ASSOC);
         if(!$staff||!(int)$staff['active']||!(int)$staff['admin']||strtolower($staff['email'])!==$actor['email']){throw new Failure('module_access','Somente administradores desta empresa podem alterar seus módulos.',403);}
+        return $pdo;
+    }
+
+    public function change(Context $ctx,array $actor,string $name,bool $active,?\Closure $progress=null): void
+    {
+        $pdo = $this->authorize($ctx, $actor);
         Id::identifier($name);
         (new ModuleMaintenance($this->app))->ensure($ctx->companyId,true,true,false,$name);
         $row=$this->app->db->one('SELECT * FROM pme_modules WHERE company_id=? AND name=?',[$ctx->companyId,$name]);
@@ -29,7 +35,7 @@ final class TenantModules
         if((bool)$row['active']===$active){return;}
         // Executed before the request obtains a shared release lease. The services own their locks/backups.
         $service=new Modules($this->app);
-        if($active){$service->approve($ctx->companyId,$name,true);}else{$service->disable($ctx->companyId,$name);}
+        if($active){$service->approve($ctx->companyId,$name,true,null,$progress);}else{$service->disable($ctx->companyId,$name);}
         $this->app->audit->log('module.state_changed',$actor['user_id'],$ctx->companyId,['module'=>$name,'active'=>$active]);
     }
 }

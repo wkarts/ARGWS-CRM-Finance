@@ -1,5 +1,6 @@
 /* Optional DOM regression: run with jsdom available in NODE_PATH. No network or fiscal API is used. */
 'use strict';
+require('./ui_confirmation_autoaccept');
 const fs = require('fs');
 const path = require('path');
 const {JSDOM} = require('jsdom');

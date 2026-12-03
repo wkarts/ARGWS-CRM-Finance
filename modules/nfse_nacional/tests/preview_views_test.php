@@ -111,6 +111,13 @@ $pending = $base + ['document' => ['id' => 8, 'invoice_id' => 51, 'client_id' =>
     'fiscal_status' => ['label' => 'A consultar', 'transmission_label' => 'Enviada, confirmação pendente',
         'last_check_attempt_at' => '2026-11-11 12:10:00', 'checked_at' => '2026-11-11 12:00:00',
         'check_error' => 'A consulta não confirmou a autorização.']];
+$diagnosedPending = $pending;
+$diagnosedPending['fiscal_status']['query_diagnostic'] = ['category' => 'environment_mismatch', 'http_status' => 404,
+    'errors' => [['code' => 'E2404', 'message' => 'Resposta para conferência <script>unsafe()</script>']]];
+$diagnosedHtml = previewViewRender('document', $diagnosedPending);
+previewViewCheck(str_contains($diagnosedHtml, 'Última consulta') && str_contains($diagnosedHtml, 'Ambiente divergente')
+    && str_contains($diagnosedHtml, 'HTTP 404') && str_contains($diagnosedHtml, 'E2404:'), 'documento conserva diagnóstico da consulta após recarregar');
+previewViewCheck(!str_contains($diagnosedHtml, '<script>unsafe()') && str_contains($diagnosedHtml, '&lt;script&gt;unsafe()'), 'mensagem persistida permanece texto escapado');
 foreach (['uncertain', 'processing'] as $pendingStatus) {
     $pending['document']['status'] = $pendingStatus;
     $pendingHtml = previewViewRender('document', $pending);

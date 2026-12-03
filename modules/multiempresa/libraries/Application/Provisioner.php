@@ -37,11 +37,14 @@ final class Provisioner
         $driver = $this->app->storage($mode);
         $id = $companyId ?? Id::new();
         if (!preg_match('/\A[a-f0-9]{32}\z/',$id)) { throw new Failure('company_id','Identificador de empresa inválido.'); }
-        // Existing/adopted installations keep their physical names; new exclusive schemas have no prefix.
-        $prefix = Id::prefix((string)($existing['table_prefix'] ?? ($mode === 'database' && !$adopt ? '' : ($input['prefix'] ?? ($mode === 'database' ? '' : 'e'.substr($id, 0, 12).'_')))), $mode);
+        // Existing and adopted databases keep their physical names. New exclusive databases use the native prefix.
+        $prefix = Id::prefix((string)($existing['table_prefix'] ?? ($mode === 'database' && !$adopt ? $this->app->config['native_prefix'] : ($input['prefix'] ?? ($mode === 'database' ? '' : 'e'.substr($id, 0, 12).'_')))), $mode);
         $c = $input['connection'];
-        $driver->validate($c, $prefix);
         $pdo = $driver->connect($c);
+        if ($mode === 'database' && MySqlStorage::isSameDatabase($pdo, $this->app->db->pdo)) {
+            throw new Failure('primary_protected', 'A empresa precisa de um banco diferente do banco da instalação principal.', 403);
+        }
+        $driver->validate($c, $prefix);
         foreach ($pdo->query('SHOW TABLES')->fetchAll(\PDO::FETCH_COLUMN) as $existingTable) {
             if (str_ends_with($existingTable,'pme_owner')) {
                 $existingPrefix=substr($existingTable,0,-strlen('pme_owner'));

@@ -15,4 +15,20 @@ if(grant&&endpoint){
 }
 var restore=root.querySelector('input[name="action"][value="restore"]');
 if(restore){var restoreForm=restore.form,choices=Array.from(restoreForm.querySelectorAll('[data-backup-choice]')),catalogs=choices.map(function(s){return Array.from(s.options).map(function(o){return o.cloneNode(true);});});function refresh(){choices.forEach(function(s,i){s.replaceChildren.apply(s,catalogs[i].filter(function(o){return !o.dataset.company||o.dataset.company===restoreForm.elements.company_id.value;}).map(function(o){return o.cloneNode(true);}));});}restoreForm.elements.company_id.addEventListener('change',refresh);choices.forEach(function(s){s.addEventListener('change',function(){if(s.value)choices.filter(function(other){return other!==s;}).forEach(function(other){other.value='';});});});refresh();}
+root.querySelectorAll('select[name="restore_destination"]').forEach(function(destination){
+ var form=destination.form,tenant=form.elements.company_id;
+ var currentOption=destination.options[0],manual=form.querySelector('[data-new-restore]'),explanation=form.querySelector('[data-current-restore]'),confirmation=form.querySelector('[data-current-confirmation]');
+ function showDestination(preferCurrent){
+  currentOption.disabled=tenant.options[tenant.selectedIndex]?.dataset.storage!=='database'||!!form.elements.update_id?.value;
+  if(currentOption.disabled)destination.value='new';
+  else if(preferCurrent)destination.value='current';
+  var current=destination.value==='current';
+  manual.hidden=current;manual.disabled=current;explanation.hidden=!current;
+  if(confirmation){confirmation.hidden=!current;confirmation.disabled=!current;}
+ }
+ tenant.addEventListener('change',function(){showDestination(true);});
+ destination.addEventListener('change',function(){showDestination(false);});
+ form.querySelectorAll('[data-backup-choice]').forEach(function(choice){choice.addEventListener('change',function(){showDestination(true);});});
+ showDestination(true);
+});
 })();

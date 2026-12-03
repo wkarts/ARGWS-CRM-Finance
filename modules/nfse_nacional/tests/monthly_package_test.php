@@ -65,7 +65,7 @@ try {
 } finally { unlink($zipPath); }
 $xmlFilters = array_replace($filters, ['direction' => 'received', 'format' => 'xml']); $xmlReport = $package->report($xmlFilters);
 $xmlBundle = $package->build($xmlFilters, $xmlReport['fingerprint']); $xmlFiles = monthlyReadZip($xmlBundle['bytes']);
-nationalCheck($xmlReport['total'] === 2 && !array_filter(array_keys($xmlFiles), static fn($path) => str_ends_with($path, '.pdf')), 'received/XML selection does not create PDFs');
+nationalCheck($xmlReport['total'] === 2 && array_keys(array_filter($xmlFiles, static fn($bytes,$path) => str_ends_with($path, '.pdf'), ARRAY_FILTER_USE_BOTH)) === ['Fechamento_NFSe_2026-11.pdf'], 'XML-only selection includes closing PDF without DANFSe files');
 nationalCheck($package->report(array_replace($filters, ['month' => '2026-12']))['total'] === 0, 'competence differs from issue date in package filters');
 $emptyFilters = array_replace($filters, ['month' => '2026-12']);
 nationalReject(fn() => $package->build($emptyFilters, $package->report($emptyFilters)['fingerprint']), 'empty package is rejected');
@@ -117,7 +117,7 @@ function &get_instance() { return $GLOBALS['monthlyCi']; }
 $nationalOptions['smtp_email'] = 'remetente@example.invalid'; $nationalPermissions['accounting_send'] = true;
 $model->configuration['accounting_recipients'] = [['id' => '1111111111111111', 'name' => 'Contabilidade A', 'email' => 'Conta@example.invalid'],
     ['id' => '2222222222222222', 'name' => 'Contabilidade B', 'email' => 'outro@example.invalid']];
-$sent = []; $delivery = new MonthlyDelivery($model, static function ($emails, $zip, $filename, $month, $env) use (&$sent): void { $sent[] = [$emails, strlen($zip), $filename, $month, $env]; });
+$sent = []; $delivery = new MonthlyDelivery($model, static function ($emails, $zip, $filename, $month, $env) use (&$sent): void { nationalCheck(str_contains($zip,'Fechamento_NFSe_2026-11.pdf'), 'emailed ZIP includes the monthly closing PDF'); $sent[] = [$emails, strlen($zip), $filename, $month, $env]; });
 $deliveryFilters = array_replace($filters, ['format' => 'xml']); $deliveryReport = $package->report($deliveryFilters);
 nationalReject(fn() => $delivery->send($deliveryFilters, $deliveryReport['fingerprint'], ['ffffffffffffffff']), 'delivery rejects recipient not registered in current company');
 nationalCheck(!$sent && $delivery->history() === [], 'recipient validation does not create SMTP attempt');
@@ -160,7 +160,7 @@ nationalReject(fn() => $delivery->history(), 'history object cannot cross compan
 $otherDelivery = new MonthlyDelivery($otherModel); nationalCheck($otherDelivery->history() === [], 'other company cannot see delivery history');
 $nationalPrefix = 'national_a_';
 
-// Six individually valid, high-entropy XMLs exercise the real 20 MiB email cap.
+// Six individually valid, high-entropy XMLs exercise delivery above the former 20 MiB email cap.
 // The stream-backed ZIP keeps this regression below the production 128 MiB PHP limit.
 $savedLocal = $database->tables[$model->table('documents')]; $savedNational = $database->tables[$nationalTable];
 $sendCountBeforeLimit = count($sent); $historyBeforeLimit = $delivery->history();
@@ -175,8 +175,8 @@ try {
     $largeReport = $package->report($deliveryFilters); $sizeError = '';
     try { $delivery->send($deliveryFilters, $largeReport['fingerprint'], ['3333333333333333']); }
     catch (RuntimeException $error) { $sizeError = $error->getMessage(); }
-    nationalCheck(str_contains($sizeError, '20 MB'), 'actual compressed package over 20 MiB is refused for SMTP');
-    nationalCheck(count($sent) === $sendCountBeforeLimit && $delivery->history() === $historyBeforeLimit, 'oversized email creates no sending history and no SMTP call');
+    nationalCheck($sizeError === '', 'compressed package above 20 MiB reaches the configured mail sender');
+    nationalCheck(count($sent) === $sendCountBeforeLimit + 1 && $delivery->history()[0]['status'] === 'sent' && $delivery->history()[0]['package_size'] > 20971520, 'large attachment has a durable SMTP result without an artificial size rejection');
 } finally {
     $database->tables[$model->table('documents')] = $savedLocal; $database->tables[$nationalTable] = $savedNational;
     unset($savedLocal, $savedNational, $largeReport);

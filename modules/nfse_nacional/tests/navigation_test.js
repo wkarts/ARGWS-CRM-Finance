@@ -1,4 +1,5 @@
 'use strict';
+require('./ui_confirmation_autoaccept');
 
 // Development dependency: jsdom, installed outside the deployed module.
 // NODE_PATH=/path/to/node_modules node tests/navigation_test.js

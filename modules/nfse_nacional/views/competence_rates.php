@@ -8,7 +8,7 @@ $page = max(1, (int) ($page ?? 1)); $pages = max(1, (int) ($pages ?? 1)); $searc
 $rateUrl = static fn($p) => admin_url('nfse_nacional/competence_rates') . '?' . http_build_query(['page' => $p, 'search' => $search, 'rate_type' => $rateType]);
 init_head();
 ?>
-<div id="wrapper"><div class="content nfse-root"<?php echo $nfseCsrfAttributes(); ?>><div class="panel_s"><div class="panel-body">
+<div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>><div class="panel_s"><div class="panel-body">
 <h4>Alíquotas por competência</h4><p class="text-muted">Cadastros separados por competência fiscal. Nas configurações, escolha aplicar ao Simples, ao ISSQN ou a ambos, com percentuais separados ou compartilhados.</p>
 <ul class="nav nav-tabs mbot20" aria-label="Tipo de alíquota">
 <?php foreach (['simple' => 'Simples Nacional', 'iss' => 'ISSQN'] as $type => $label): ?><li<?php echo $type === $rateType ? ' class="active"' : ''; ?>><a href="<?php echo $e(admin_url('nfse_nacional/competence_rates') . '?rate_type=' . $type); ?>"><?php echo $e($label); ?></a></li><?php endforeach; ?>

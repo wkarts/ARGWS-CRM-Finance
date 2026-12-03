@@ -20,6 +20,17 @@ final class MonthlyPackage
         return $this->summarize($filters, $documents, $issuer);
     }
 
+    public function closing(array $filters, string $expectedFingerprint): array
+    {
+        [$filters, $documents, $issuer] = $this->collect($filters);
+        $report = $this->summarize($filters, $documents, $issuer);
+        if (!preg_match('/^[a-f0-9]{64}$/D', $expectedFingerprint) || !hash_equals($report['fingerprint'], $expectedFingerprint)) {
+            throw new \RuntimeException('Os documentos do mês mudaram. Confira novamente antes de gerar o fechamento.');
+        }
+        return ['bytes' => ClosingReport::render($report, $documents, $this->model->settings()),
+            'filename' => 'Fechamento_NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao') . '.pdf'];
+    }
+
     public function build(array $filters, string $expectedFingerprint): array
     {
         if (!preg_match('/^[a-f0-9]{64}$/D', $expectedFingerprint)) { throw new \InvalidArgumentException('Confira a composição do pacote antes de gerar os arquivos.'); }
@@ -54,6 +65,7 @@ final class MonthlyPackage
         }
         unset($document);
         $zip->add('manifesto.csv', self::csv($manifest));
+        $zip->add('Fechamento_NFSe_' . $filters['month'] . '.pdf', ClosingReport::render($report, $documents, $this->model->settings()));
         $bytes = $zip->finish();
         $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
             . '_' . ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_Recebidas'][$filters['direction']]
@@ -154,6 +166,7 @@ final class MonthlyPackage
             'competence' => $competence, 'issued_at' => $note->dpsText('dhEmi'),
             'provider_name' => $note->dpsText('prest/xNome') ?: $note->text('emit/xNome'), 'provider_tax_id' => NationalRepository::noteTaxId($note, 'prest'),
             'recipient_name' => $note->dpsText('toma/xNome'), 'recipient_tax_id' => NationalRepository::noteTaxId($note, 'toma'),
+            'fiscal' => ClosingFiscalData::read($note),
             'service_amount' => Decimal::normalize($note->dpsText('valores/vServPrest/vServ')), 'xml_bytes' => strlen($xml), 'xml_hash' => hash('sha256', $xml),
             'event_bytes' => strlen($eventXml), 'event_hash' => $eventXml === '' ? '' : hash('sha256', $eventXml),
             'event_source' => $eventXml === '' ? '' : $source, 'event_record_id' => $eventXml === '' ? 0 : (int) $record['id'],
@@ -208,7 +221,7 @@ final class MonthlyPackage
             $identity[] = [$document['environment'], $document['access_key'], $document['xml_hash'], $document['status'], $document['event_hash']];
         }
         $result['filters'] = $filters;
-        $result['fingerprint'] = hash('sha256', json_encode(['issuer' => $issuer, 'filters' => $filters, 'documents' => $identity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $result['fingerprint'] = hash('sha256', json_encode(['closing_report_version' => 2, 'issuer' => $issuer, 'filters' => $filters, 'documents' => $identity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         return $result;
     }
 

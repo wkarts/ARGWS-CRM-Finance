@@ -15,15 +15,15 @@ class MySqlStorage implements StorageDriver
     }
     public function connect(array $c): \PDO
     {
-        Id::identifier($c['database'] ?? '');
+        $database = Id::database($c['database'] ?? '');
         $host = $c['host'] ?? '';
         $port = (int)($c['port'] ?? 3306);
         if (!preg_match('/\A[a-zA-Z0-9_.:-]+\z/', $host) || $port < 1 || $port > 65535) {
             throw new Failure('database_host', 'Servidor de banco inválido.');
         }
-        $dsn = 'mysql:host='.$host.';port='.$port.';dbname='.$c['database'].';charset=utf8mb4';
+        $dsn = 'mysql:host='.$host.';port='.$port.';dbname='.$database.';charset=utf8mb4';
         if (!empty($c['socket'])) {
-            $dsn = 'mysql:unix_socket='.$c['socket'].';dbname='.$c['database'].';charset=utf8mb4';
+            $dsn = 'mysql:unix_socket='.$c['socket'].';dbname='.$database.';charset=utf8mb4';
         }
         $options = [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,\PDO::ATTR_EMULATE_PREPARES => false,\PDO::ATTR_TIMEOUT => 10,\PDO::MYSQL_ATTR_MULTI_STATEMENTS => false];
         if (!empty($c['ssl_ca'])) {
@@ -66,6 +66,15 @@ class MySqlStorage implements StorageDriver
         sort($names);
         return $names;
     }
+    public static function isSameDatabase(\PDO $first, \PDO $second): bool
+    {
+        if ($first->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql' || $second->getAttribute(\PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            return false;
+        }
+        $location = 'SELECT DATABASE() AS name,@@hostname AS host,@@port AS port';
+        return $first->query($location)->fetch(\PDO::FETCH_ASSOC) === $second->query($location)->fetch(\PDO::FETCH_ASSOC);
+    }
+
     public static function identity(array $c): string
     {
         return hash('sha256', strtolower($c['host']).':'.($c['port'] ?? 3306).':'.($c['socket'] ?? '').':'.$c['database']);

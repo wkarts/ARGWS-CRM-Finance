@@ -18,7 +18,7 @@ function multiempresa_admin_init() {
     }
     multiempresa_guard_native_context();
     if (is_admin() || staff_can('view','multiempresa')) {
-        get_instance()->app_menu->add_sidebar_menu_item('multiempresa',['name'=>'Multiempresa','href'=>admin_url('multiempresa'),'icon'=>'fa fa-building','position'=>5]);
+        get_instance()->app_menu->add_sidebar_menu_item('multiempresa',['name'=>'Empresas','href'=>admin_url('multiempresa'),'icon'=>'fa fa-building','position'=>5]);
     }
 }
 function multiempresa_selector() {
@@ -42,8 +42,16 @@ function multiempresa_logout($staffId=null) {
 }
 function multiempresa_cron() {
     if (defined('PME_CONTEXT_READY')) { return; }
-    try { (new \Multiempresa\Application\Scheduler(multiempresa_app()))->tick(); }
-    catch (Throwable $e) { log_message('error','Multiempresa cron: '.get_class($e)); }
+    try {
+        $app = multiempresa_app();
+        (new \Multiempresa\Application\Scheduler($app))->tick();
+    } catch (Throwable $e) {
+        log_message('error','Multiempresa cron: '.get_class($e));
+    }
+    if (isset($app)) {
+        try { (new \Multiempresa\Application\AcmeCertificates($app))->tick(); }
+        catch (Throwable $e) { log_message('error','Multiempresa cron TLS: '.get_class($e)); }
+    }
 }
 function multiempresa_guard_uninstall($module) {
     if (($module['system_name'] ?? '')==='multiempresa') {
