@@ -57,7 +57,9 @@ jobs:
       - name: Validar SMTP global e módulos retirados
         run: |
           php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'
-          for scenario in global local primary primary-local oauth mail editor disabled native-file vault-error empty-protocol; do
+          php modules/multiempresa/tests/company_import.php
+          php modules/multiempresa/tests/lookups.php
+          for scenario in relay perfex-import global local primary primary-local oauth mail editor disabled native-file vault-error empty-protocol; do
             php modules/multiempresa/tests/global_smtp.php "$scenario"
           done
           php modules/multiempresa/tests/retired_resources.php

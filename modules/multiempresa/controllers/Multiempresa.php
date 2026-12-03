@@ -237,6 +237,29 @@ class Multiempresa extends AdminController
     public function lookup() {
         $this->jsonAction(function($app,$actor){if(!is_admin()&&!staff_can('create','multiempresa')&&!staff_can('edit','multiempresa')){throw new \Multiempresa\Domain\Failure('permission','Sem permissão para consultar dados cadastrais.',403);}$app->limits->hit('lookup:'.$actor['id'],20,60);return (new \Multiempresa\Application\Lookups($app))->lookup($actor,(string)$this->input->get('type'),(string)$this->input->get('value'));});
     }
+    public function start_company_import() {
+        $this->jsonAction(function ($app, $actor) {
+            $app->limits->hit('company-import:'.$actor['id'], 6, 60);
+            $imports = new \Multiempresa\Application\CompanyImport($app);
+            $job = $imports->enqueue(
+                $actor, (string) $this->input->post('organization_id'), (string) $this->input->post('cnpjs'),
+                $this->input->post('provision') === '1', $this->input->post('activate_modules') === '1'
+            );
+            $imports->launch($job['id']);
+            return $job;
+        }, 'create', true);
+    }
+    public function company_import_status() {
+        $this->jsonAction(function ($app, $actor) {
+            $imports = new \Multiempresa\Application\CompanyImport($app);
+            $id = (string) $this->input->get('id');
+            $job = $id === '' ? $imports->latest($actor, (string) $this->input->get('organization_id')) : $imports->status($actor, $id);
+            if ($job && in_array($job['status'], ['done','failed'], true)) {
+                $job['selector'] = $this->selectorCompanies($app, $actor);
+            }
+            return $job;
+        });
+    }
     public function organizations() {
         $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\Organizations($app))->grid($actor,$this->input->get()?:[]));
     }

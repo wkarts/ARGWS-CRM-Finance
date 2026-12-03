@@ -1,3 +1,5 @@
 O painel mantém a faixa verde e os cartões da atualização sem exibir a saudação truncada.
 
 Pedido de Orçamento permanece ativo por padrão. A opção “Ativar pedidos de orçamento por formulário público”, em Configurações → Finanças → Geral, permite desligar e religar o recurso. Os links, formulários, solicitações anteriores e orçamentos de Vendas são preservados.
+
+Multiempresa 1.4.5 inclui cadastro em massa por CNPJ, com até 50 empresas por lote. Permite salvar rascunhos ou preparar as empresas com os módulos padrão. A configuração de SMTP global também aceita relay sem autenticação.

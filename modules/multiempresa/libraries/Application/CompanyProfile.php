@@ -28,6 +28,16 @@ final class CompanyProfile
     {
         $r=$this->app->db->one('SELECT data FROM pme_profiles WHERE company_id=?',[$company]);return $r?json_decode($r['data'],true,32,JSON_THROW_ON_ERROR):[];
     }
+    public function registeredCnpj(string $organization, string $cnpj): ?array
+    {
+        $cnpj = self::cnpj($cnpj);
+        $field = "JSON_EXTRACT(p.data,'$.cnpj')";
+        if ($this->app->db->driver() === 'mysql') { $field = "JSON_UNQUOTE($field)"; }
+        return $this->app->db->one(
+            "SELECT c.id,c.name FROM pme_profiles p JOIN pme_companies c ON c.id=p.company_id WHERE c.organization_id=? AND c.status<>'removed' AND $field=? LIMIT 1",
+            [$organization, $cnpj]
+        );
+    }
     public function save(array $actor,string $company,array $input): array
     {
         (new CompanyManager($this->app))->managed($actor,$company);$data=array_replace($this->get($company),self::normalize($input));
