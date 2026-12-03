@@ -359,7 +359,8 @@ jobs:
             "dist/ARGWS-CRM-$RELEASE_VERSION-SHA256SUMS.txt"
             "IMAGE-DIGESTS.txt"
           )
-          notes="docs/releases/$RELEASE_VERSION.md"
+          notes="application/config/release-notes/$RELEASE_VERSION.txt"
+          if [[ ! -f "$notes" ]]; then notes="docs/releases/$RELEASE_VERSION.md"; fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --latest
             gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber

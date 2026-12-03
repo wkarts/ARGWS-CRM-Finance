@@ -56,6 +56,10 @@ expect(dashboard() === '', 'Non-admin consumed the update');
 $admin = true;
 $notice = dashboard();
 expect(str_contains($notice, 'CRM atualizado para a versão ' . ARGWS_VERSION), 'Missing installed release');
+$publishedNotes = APPPATH . 'config/release-notes/' . ARGWS_VERSION . '.txt';
+if (is_file($publishedNotes)) {
+    expect(str_contains($notice, nl2br(html_escape(trim(file_get_contents($publishedNotes))))), 'Published release text missing');
+}
 expect(str_contains($notice, 'NFS-e Nacional e Multiempresa'), 'Skipped release notes missing');
 expect(str_contains($notice, ARGWS_RELEASES_URL . '/tag/v' . ARGWS_VERSION), 'Wrong release URL');
 expect(!str_contains($notice, '<script'), 'Unexpected page reload');

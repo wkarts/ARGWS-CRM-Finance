@@ -516,7 +516,11 @@ function _maybe_show_just_updated_message()
     if ((int) $ci->app->get_current_db_version() !== (int) $release) {
         return;
     }
-    $ci->load->view('admin/dashboard/release_notice', ['previousVersion' => (int) $match[1]]);
+    $notesFile = APPPATH . 'config/release-notes/' . ARGWS_VERSION . '.txt';
+    $ci->load->view('admin/dashboard/release_notice', [
+        'previousVersion' => (int) $match[1],
+        'notes' => is_readable($notesFile) ? trim((string) file_get_contents($notesFile)) : '',
+    ]);
     update_staff_meta($staffId, 'dashboard_release_seen', $release);
 }
 
