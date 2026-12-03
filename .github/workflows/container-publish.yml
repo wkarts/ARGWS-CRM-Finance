@@ -60,8 +60,9 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --tags origin
-          bash scripts/check-release-version.sh --base origin/main --head "$GITHUB_SHA" --base-ref main
-          python3 scripts/check-module-migration-diff.py --base origin/main --head "$GITHUB_SHA"
+          main_sha=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')
+          bash scripts/check-release-version.sh --base "$main_sha" --head "$GITHUB_SHA" --base-ref main
+          python3 scripts/check-module-migration-diff.py --base "$main_sha" --head "$GITHUB_SHA"
           plan="$(python3 scripts/plan-release-version.py --head "$GITHUB_SHA")"
           version="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$plan")"
           bump="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bump"])' "$plan")"
