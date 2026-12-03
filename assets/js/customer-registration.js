@@ -30,9 +30,10 @@
         box.querySelector('[data-field-caption]').textContent = {pf: 'CPF', pj: 'CNPJ'}[person] || 'CPF/CNPJ';
       }
       box.querySelectorAll('[data-person-field]').forEach(function (group) {
-        var hidden = person !== '' && person !== group.dataset.personField;
+        var input = group.querySelector('input');
+        var hidden = person ? person !== group.dataset.personField : !input.value.trim();
         group.classList.toggle('hide', hidden);
-        group.querySelector('input').disabled = hidden;
+        input.disabled = hidden;
       });
       var cnpj = box.querySelector('[data-registry-kind="cnpj"]');
       if (cnpj) cnpj.parentElement.classList.toggle('hide', person === 'pf');

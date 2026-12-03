@@ -93,3 +93,9 @@ foreach (explode(',', getenv('CRM_DATABASE_ADMIN_HOSTS') ?: '') as $offset => $e
         'auth_type' => 'cookie', 'AllowNoPassword' => false,
     ];
 }
+
+// A bookmark to a removed company must never execute a request on the primary database.
+$requestedServer = $_REQUEST['server'] ?? null;
+if ($requestedServer !== null && (!is_scalar($requestedServer) || !isset($cfg['Servers'][(string) $requestedServer]))) {
+    $cfg['ServerDefault'] = 0;
+}
