@@ -8,6 +8,9 @@ on:
       - Integridade das stacks ARGWS CRM
       - Fundação cadastral de emitentes
       - PWA nativo sem cache privado
+      - Interface CRM e catálogo de pagamentos
+      - Calendario das faturas recorrentes
+      - Regras recorrentes independentes
       - Ponte opcional PIGE
     branches: [develop]
     types: [completed]
@@ -89,10 +92,11 @@ jobs:
           fi
           # A PR pode receber checks adicionais ou uma revisão obrigatória por ruleset.
           for attempt in {1..30}; do
-            pr=$(gh pr view "$number" --repo "$GH_REPO" --json headRefOid,baseRefOid,mergeStateStatus,reviewDecision,statusCheckRollup)
+            pr=$(gh pr view "$number" --repo "$GH_REPO" --json headRefOid,baseRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup)
             [[ "$(jq -r .headRefOid <<<"$pr")" == "$CANDIDATE" ]] || exit 0
-            if jq -e '.mergeStateStatus == "CLEAN" and (.reviewDecision | IN("CHANGES_REQUESTED","REVIEW_REQUIRED") | not) and
-              all(.statusCheckRollup[]; (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")) or .state == "SUCCESS")' <<<"$pr" >/dev/null; then break; fi
+            # Este workflow usa o SHA de develop. Seu próprio job em execução não é um check da aplicação.
+            if jq -e '.mergeable == "MERGEABLE" and (.mergeStateStatus | IN("CLEAN","UNSTABLE")) and (.reviewDecision | IN("CHANGES_REQUESTED","REVIEW_REQUIRED") | not) and
+              all(.statusCheckRollup[] | select(.workflowName != "Promover Finance de develop para main"); (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")) or .state == "SUCCESS")' <<<"$pr" >/dev/null; then break; fi
             if [[ "$attempt" == 30 ]]; then echo "::error::A PR de promoção ainda possui um bloqueio."; exit 1; fi
             sleep 5
           done
