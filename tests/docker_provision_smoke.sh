@@ -87,6 +87,11 @@ if [ "$healthy" -ne 1 ]; then
     exit 1
 fi
 
+# The installed CRM records its canonical URL. Keep the same host port across the restart.
+host_port=$(python3 -c 'import socket
+with socket.socket() as s:
+    s.bind(("127.0.0.1", 0))
+    print(s.getsockname()[1])')
 docker run -d --name "$web" --network "$network" \
     -e ARGWS_DB_HOST="$database" \
     -e ARGWS_DB_NAME="$database_name" \
@@ -95,7 +100,7 @@ docker run -d --name "$web" --network "$network" \
     -e ARGWS_SETUP_TOKEN="$setup_token" \
     -e ARGWS_CONFIG_DIR=/var/lib/argws-crm/config \
     -v "$config_volume:/var/lib/argws-crm/config" \
-    -p 127.0.0.1::8080 "$image" >/dev/null
+    -p "127.0.0.1:$host_port:8080" "$image" >/dev/null
 host_port="$(docker port "$web" 8080/tcp | awk -F: 'END { print $NF }')"
 url="http://127.0.0.1:$host_port"
 # A raiz deve responder com "Location: /setup" sem expor instruções do deploy.
