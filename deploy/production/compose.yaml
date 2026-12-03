@@ -1,7 +1,7 @@
 name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}
 services:
   web:
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.8}
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.9}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}-web
     restart: unless-stopped
     environment:
@@ -18,6 +18,9 @@ services:
       CRM_ENABLE_IDEAL: ${CRM_ENABLE_IDEAL:-false}
       INSTALLER_DISPLAY_NAME: ${INSTALLER_DISPLAY_NAME:-ARGWS CRM}
       APP_DISPLAY_NAME: ${APP_DISPLAY_NAME:-}
+      ARGWS_COMPANY_TLS_DIRECTORY: /var/lib/argws-crm/config/tls-edge
+      ARGWS_COMPANY_MAINTENANCE: "1"
+      ARGWS_COMPANY_DB_PROFILE: /run/argws-company-db/database.json
       ARGWS_CONFIG_DIR: /var/lib/argws-crm/config
     ports:
       - "${ARGWS_HTTP_BIND:-127.0.0.1}:${ARGWS_HTTP_PORT:-8089}:8080"
@@ -25,6 +28,7 @@ services:
       database:
         condition: service_healthy
     volumes:
+      - "${ARGWS_STORAGE_ROOT:-./storage}/company_provisioning:/run/argws-company-db:ro"
       - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config:/var/lib/argws-crm/config"
       - "${ARGWS_STORAGE_ROOT:-./storage}/uploads:/app/uploads"
       - "${ARGWS_STORAGE_ROOT:-./storage}/temp:/app/temp"
@@ -44,6 +48,32 @@ services:
       - "${ARGWS_STORAGE_ROOT:-./storage}/module_timesheets_uploads:/app/modules/timesheets/uploads"
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_data:/data"
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_config:/config"
+  edge:
+    profiles: ["https"]
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.9}
+    entrypoint: ["/usr/local/bin/argws-finance-edge"]
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:8081"
+      - "443:8443"
+    volumes:
+      - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config/tls-edge:/edge"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_data:/data"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_config:/config"
+  company-databases:
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.9}
+    restart: "no"
+    entrypoint: ["php", "/opt/argws-crm-provisioner/configure-company-databases.php"]
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?Defina MYSQL_DATABASE no arquivo .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Gere MYSQL_ROOT_PASSWORD com o deployer}
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - "${ARGWS_STORAGE_ROOT:-./storage}/database_socket:/run/mysqld"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/company_provisioning:/bootstrap"
   database:
     image: ${ARGWS_CRM_DATABASE_IMAGE:-ghcr.io/wkarts/argws-crm-finance-mysql:8.0}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}-database
@@ -56,12 +86,14 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Gere MYSQL_ROOT_PASSWORD com o deployer}
     volumes:
       - "${ARGWS_STORAGE_ROOT:-./storage}/database_data:/var/lib/mysql"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/database_socket:/var/run/mysqld"
     healthcheck:
       test:
         - CMD-SHELL
         - >-
-          mysqladmin ping --protocol=tcp --host=127.0.0.1 --user=root
-          --password="$$${MYSQL_ROOT_PASSWORD}" --silent
+          client=$$(command -v mariadb-admin || command -v mysqladmin) &&
+          "$$client" ping --protocol=tcp --host=127.0.0.1 --user=root
+          --password="$${MYSQL_ROOT_PASSWORD}" --silent
       interval: 10s
       timeout: 5s
       retries: 12

@@ -1,0 +1,3 @@
+O Multiempresa 1.4.6 usa as configurações da stack para preparar um banco exclusivo e um usuário próprio para cada nova empresa. As empresas existentes conservam seus bancos.
+
+A imagem inclui roteamento por caminho, subdomínio e domínio próprio. O perfil HTTPS opcional serve os domínios cadastrados e recebe os certificados wildcard emitidos pelo módulo. Para ativar os novos serviços Docker, aplique o Compose de produção desta versão.

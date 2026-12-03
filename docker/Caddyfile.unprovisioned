@@ -44,3 +44,5 @@
         }
     }
 }
+
+import /etc/caddy/domain-check.Caddyfile
