@@ -398,22 +398,11 @@ function get_announcements_for_user($staff = true)
  * Set update message after successfully update
  * @param integer $version the latest version number from the migration config
  */
-function app_set_update_message_info($version)
+function app_set_update_message_info($version, $previousVersion = null)
 {
-    update_option('update_info_message', '
-        <div class="col-md-12">
-            <div class="alert alert-success bold">
-                <h4 class="bold">Olá! Obrigado por atualizar o HUB CRM - Você está usando a versão ' . wordwrap($version, 1, '.', true) . '</h4>
-                <p>
-                   Esta janela será recarregada automaticamente em 10 segundos e tentará limpar o cache do seu navegador/Cloudflare. No entanto, é recomendável limpar o cache do navegador manualmente.
-                </p>
-            </div>
-        </div>
-        <script>
-        setTimeout(function(){
-            window.location.reload();
-        },10000);
-        </script>');
+    if ($previousVersion !== null && (int) $previousVersion > 0 && (int) $previousVersion < (int) $version) {
+        update_option('update_info_message', sprintf('release:%d:%d', $previousVersion, $version));
+    }
 }
 
 /**
@@ -513,13 +502,22 @@ function _maybe_mistaken_login_area_check_performed()
  */
 function _maybe_show_just_updated_message()
 {
-    if (get_option('update_info_message') != '') {
-        if (is_admin()) {
-            $message = get_option('update_info_message');
-            update_option('update_info_message', '');
-            echo $message;
-        }
+    if (!is_admin() || !preg_match('/^release:([0-9]+):([0-9]+)$/D', (string) get_option('update_info_message'), $match)) {
+        return;
     }
+    $release = str_replace('.', '', ARGWS_VERSION);
+    $staffId = get_staff_user_id();
+    if ($match[2] !== $release || (int) $match[1] >= (int) $release
+        || (string) get_staff_meta($staffId, 'dashboard_release_seen') === $release) {
+        return;
+    }
+
+    $ci = &get_instance();
+    if ((int) $ci->app->get_current_db_version() !== (int) $release) {
+        return;
+    }
+    $ci->load->view('admin/dashboard/release_notice', ['previousVersion' => (int) $match[1]]);
+    update_staff_meta($staffId, 'dashboard_release_seen', $release);
 }
 
 function show_pdf_unable_to_get_image_size_error()
