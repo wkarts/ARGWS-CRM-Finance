@@ -7,7 +7,7 @@
                 <div class="panel_s">
                     <div class="panel-body">
                         <h4 class="no-margin">Recursos</h4>
-                        <p class="text-muted mtop10">Gerencie os recursos opcionais. Emitentes é obrigatório e permanece ativo. Desativar um recurso não exclui tabelas nem dados salvos.</p>
+                        <p class="text-muted mtop10">Gerencie os recursos opcionais. Desativar um recurso não exclui tabelas nem dados salvos.</p>
                         <?= form_open_multipart(admin_url('modules/upload')); ?>
                             <input type="hidden" name="resource_install_token" value="<?= html_escape($resource_install_token); ?>">
                             <div class="form-group">
@@ -43,7 +43,6 @@
                                     <?php foreach ($resources as $resource) {
                                         $systemName = $resource['system_name'];
                                         $isActive   = (int) $resource['activated'] === 1;
-                                        $isEssential = $this->app_modules->is_essential($systemName);
                                         $needsDb    = $isActive && $this->app_modules->is_database_upgrade_required($systemName);
                                         $dependencies = array_map(function ($dependency) use ($resources) {
                                             foreach ($resources as $item) {
@@ -78,12 +77,7 @@
                                                 <?php } ?>
                                             </td>
                                             <td class="text-right">
-                                                <?php if ($isEssential) { ?>
-                                                    <span class="label label-info">Essencial — obrigatório</span>
-                                                    <?php if (!$isActive || $needsDb) { ?>
-                                                        <a class="btn btn-warning btn-sm" href="<?= admin_url('essential_modules'); ?>">Concluir configuração</a>
-                                                    <?php } ?>
-                                                <?php } elseif ($needsDb) { ?>
+                                                <?php if ($needsDb) { ?>
                                                     <?= form_open(admin_url('modules/upgrade_database/' . rawurlencode($systemName)), ['class' => 'tw-inline-block']); ?>
                                                         <?php if ($systemName === 'ideal') { ?>
                                                         <input type="hidden" name="ideal_module_migration_csrf" value="<?= html_escape($ideal_migration_csrf); ?>">

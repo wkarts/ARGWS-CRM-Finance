@@ -13,6 +13,34 @@ final class Modules
     public function __construct(private App $app)
     {
     }
+    public static function retired(string $root): array
+    {
+        $file = rtrim($root, '/').'/application/config/retired_modules.php';
+        return is_file($file) ? require $file : [];
+    }
+
+    public function reconcileRetired(): void
+    {
+        $retired = self::retired($this->app->config['root']);
+        if (!$retired) { return; }
+        $lock = new AdvisoryLock($this->app, 'global-settings');
+        $this->app->db->transaction(function () use ($retired) {
+            foreach ($retired as $name) {
+                $this->app->db->exec('DELETE FROM pme_module_reviews WHERE name=?', [$name]);
+                $this->app->db->exec('DELETE FROM pme_modules WHERE name=?', [$name]);
+            }
+            $row = $this->app->db->one('SELECT value FROM pme_settings WHERE name=?', ['global_configuration']);
+            if (!$row) { return; }
+            $settings = $this->app->vault->open($row['value']);
+            $defaults = $settings['modules']['defaults'] ?? [];
+            $remaining = array_values(array_diff($defaults, $retired));
+            if ($remaining !== $defaults) {
+                $settings['modules']['defaults'] = $remaining;
+                $this->app->db->exec('UPDATE pme_settings SET value=? WHERE name=?', [$this->app->vault->seal($settings), 'global_configuration']);
+            }
+        });
+    }
+
     public static function selection(mixed $names): array
     {
         if(!is_array($names)||count($names)>100){throw new Failure('modules','Seleção de módulos inválida.');}

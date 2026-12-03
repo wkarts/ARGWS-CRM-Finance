@@ -72,6 +72,9 @@ class App_module_installer
                 throw new RuntimeException('O ZIP deve conter um módulo Perfex com arquivo inicial e cabeçalho Module Name.');
             }
             [$name, $prefix, $header] = $candidates[0];
+            if (in_array($name, require APPPATH . 'config/retired_modules.php', true)) {
+                throw new RuntimeException('Este módulo foi retirado desta distribuição do CRM.');
+            }
             if (preg_match('/^[ \t\/*#]*Requires at least:[ \t]*([^\s*]+)/mi', $header, $minimum)
                 && version_compare(ARGWS_VERSION, $minimum[1], '<')) {
                 throw new RuntimeException('A versão mínima exigida pelo módulo é superior à versão deste CRM.');

@@ -3,7 +3,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 /*
 Module Name: Multiempresa
 Description: Gestão multiempresa com assistente de implantação, ambientes isolados, módulos por empresa, controle de acessos e backups.
-Version: 1.4.2
+Version: 1.4.4
 Requires at least: 3.2.0
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro
@@ -15,6 +15,9 @@ register_language_files(MULTIEMPRESA_MODULE_NAME, [MULTIEMPRESA_MODULE_NAME]);
 register_activation_hook(MULTIEMPRESA_MODULE_NAME, 'multiempresa_activate');
 register_deactivation_hook(MULTIEMPRESA_MODULE_NAME, 'multiempresa_deactivate');
 \Multiempresa\Perfex\StaffAccessBridge::register();
+if (is_file(\Multiempresa\Perfex\Installer::configPath())) {
+    \Multiempresa\Perfex\SmtpBridge::register();
+}
 hooks()->add_filter('admin_body_class',static fn($classes)=>array_merge($classes,['pme-managed-header']));
 hooks()->add_action('app_admin_head',static function(){echo '<link rel="stylesheet" href="'.htmlspecialchars(module_dir_url(MULTIEMPRESA_MODULE_NAME,'assets/tenant.css?v='.\Multiempresa\Perfex\Version::current()),ENT_QUOTES,'UTF-8').'">';});
 hooks()->add_action('admin_init', 'multiempresa_admin_init');

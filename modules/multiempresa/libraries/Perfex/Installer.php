@@ -67,6 +67,7 @@ final class Installer
             }
             $app = App::environment();
             Schema::install($app->db, $version);
+            if ($version >= 144) { (new \Multiempresa\Application\Modules($app))->reconcileRetired(); }
             if($version>=112){(new \Multiempresa\Application\GlobalSettings($app))->removeLegacyLookupSettings();}
             if($version>=110){$app->db->exec("DELETE FROM pme_modules WHERE LOWER(name)='multiempresa'");$app->db->exec("DELETE FROM pme_module_reviews WHERE LOWER(name)='multiempresa'");}
             if ($version >= 102 && !$app->db->one('SELECT id FROM pme_releases LIMIT 1')) {

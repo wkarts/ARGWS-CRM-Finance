@@ -20,6 +20,7 @@ final class GlobalSettings
         $row=$this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
         $value=self::defaults();foreach($row?$this->app->vault->open($row['value']):[] as $section=>$fields){if(isset($value[$section])&&is_array($fields)){$value[$section]=array_replace($value[$section],$fields);}}
         if($safe){foreach(['database'=>['password'],'dns'=>['token'],'acme'=>['token']] as $section=>$keys){foreach($keys as $key){$value[$section][$key.'_set']=$value[$section][$key]!=='';unset($value[$section][$key]);}}}
+        if ($safe) { $value['smtp'] = GlobalSmtp::visible(GlobalSmtp::read($this->app)); }
         $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);return $value;
     }
     public function save(array $actor,array $input): array
@@ -29,6 +30,11 @@ final class GlobalSettings
             throw new Failure('acme_configuration', 'Configuração ACME inválida.');
         }
         $lock=new AdvisoryLock($this->app,'global-settings');$old=$this->get();$new=$old;
+        $smtp = null;
+        if (array_key_exists('smtp', $input)) {
+            if (!is_array($input['smtp'])) { throw new Failure('smtp_profile','Configuração SMTP inválida.'); }
+            $smtp = GlobalSmtp::settings($input['smtp'], GlobalSmtp::read($this->app));
+        }
         foreach(self::defaults() as $section=>$fields){foreach($fields as $key=>$default){if(array_key_exists($key,$input[$section]??[])){$new[$section][$key]=$input[$section][$key];}}}
         if (array_key_exists('acme', $input)) {
             $acmeLock = new AdvisoryLock($this->app, 'acme-wildcard');
@@ -79,7 +85,9 @@ final class GlobalSettings
         }
         if(isset($input['runtime'])){\Multiempresa\Perfex\Installer::configureRuntime($this->app,$input['runtime']);}
         unset($new['runtime']);
-        $this->app->db->transaction(function()use($new){$this->app->db->exec("DELETE FROM pme_settings WHERE name='global_configuration'");$this->app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['global_configuration',$this->app->vault->seal($new)]);});
+        $this->app->db->transaction(function()use($new,$smtp){
+            if ($smtp !== null) { GlobalSmtp::store($this->app, $smtp); }
+            $this->app->db->exec("DELETE FROM pme_settings WHERE name='global_configuration'");$this->app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['global_configuration',$this->app->vault->seal($new)]);});
         $this->app->audit->log('settings.updated',$actor['id'],null,['sections'=>array_keys($new)]);return $this->get(true);
     }
     /** Read-only connection test: a blank secret keeps the saved token, edits are not persisted. */
