@@ -1,3 +1,30 @@
 /* Keep the native header in its normal flow and above content, below native modals. */
-@media screen { body.pme-tenant,body.pme-managed-header { height:auto; min-height:100vh; } body.pme-tenant #header,body.pme-managed-header #header { position:sticky; top:0; z-index:1001; } }
-@media print { body.pme-tenant #header,body.pme-managed-header #header { position:relative; } }
+@media screen {
+  body.pme-tenant,
+  body.pme-managed-header {
+    --pme-header-height: 57px;
+    height: auto;
+    min-height: 100vh;
+  }
+
+  body.pme-tenant #header,
+  body.pme-managed-header #header {
+    height: var(--pme-header-height);
+    position: sticky;
+    top: 0;
+    z-index: 1001;
+  }
+
+  body.pme-tenant #newsfeed,
+  body.pme-managed-header #newsfeed {
+    top: var(--pme-header-height);
+    bottom: 0;
+    height: auto;
+  }
+}
+@media print {
+  body.pme-tenant #header,
+  body.pme-managed-header #header {
+    position: relative;
+  }
+}
