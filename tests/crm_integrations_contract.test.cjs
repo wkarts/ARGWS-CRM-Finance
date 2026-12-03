@@ -25,17 +25,12 @@ test('Finance protege a baixa pelo vínculo da fatura, transação e trava de re
   assert.match(adapter, /asaas_card_receipt_amount\(/);
 });
 
-test('Setup Asaas usa v3/webhooks e não expõe chaves', () => {
-  const controller = file('modules/asaas/controllers/Asaas.php');
-  const view = file('modules/asaas/views/webhooks.php');
-  assert.match(controller, /requestStructured\('POST', '\/webhooks'/);
-  assert.match(controller, /requestStructured\('GET', '\/webhooks'/);
-  assert.match(controller, /authToken/);
-  assert.match(controller, /'sendType' => 'SEQUENTIALLY'/);
-  assert.match(controller, /method\(true\) !== 'POST'/);
-  assert.doesNotMatch(controller, /var_dump|suporte@wwsoftwares\.com\.br/);
-  assert.match(view, /form_open\(admin_url\('asaas\/setup_webhook'\)\)/);
-  assert.doesNotMatch(view, /value="<\?= html_escape\(\$token\)/);
+test('Adaptador do Finance consulta e cadastra webhooks v3 sem propagar o token', () => {
+  const adapter = file('modules/asaas/libraries/Asaas/AsaasAdapter.php');
+  assert.match(adapter, /request\('GET', '\/v3\/webhooks'/);
+  assert.match(adapter, /request\('POST', '\/v3\/webhooks'/);
+  assert.match(adapter, /unset\(\$webhook\['authToken'\]\)/);
+  assert.match(adapter, /unset\(\$response\['authToken'\]\)/);
 });
 
 test('Rotas de diagnóstico de Pix são protegidas contra GET e acesso anônimo', () => {

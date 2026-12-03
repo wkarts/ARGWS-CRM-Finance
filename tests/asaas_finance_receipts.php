@@ -34,4 +34,8 @@ verify(asaas_card_receipt_amount($card, '12.01'), '12.01', 'Baixa limitada ao sa
 verify(asaas_card_receipt_amount($card, '35.40'), '35.40', 'Recebimento integral');
 verify(asaas_payment_validation_error(['billingType' => 'PIX', 'value' => '4.99']) !== null, true, 'Valor mínimo');
 verify(asaas_payment_validation_error(['billingType' => 'PIX', 'value' => '5.00']), null, 'Valor no limite');
+require_once __DIR__ . '/../modules/asaas/helpers/asaas_webhook_helper.php';
+$secret = str_repeat('a', 48);
+verify(asaas_webhook_token_validation_error($secret, null, [$secret]) !== null, true, 'Token separado da chave da API');
+verify(asaas_webhook_token_validation_error($secret, null, ['outra-chave']), null, 'Token de webhook válido');
 echo "Autenticação, repetição e cálculo dos recebimentos confirmados.\n";
