@@ -264,7 +264,7 @@ TEST_MYSQL_USER="$database_user" TEST_MYSQL_PASSWORD="$database_password" TEST_M
 
 mysql_web() {
     docker exec -e MYSQL_PWD="$database_password" "$database" mysql \
-        --protocol=tcp --host=127.0.0.1 --user="$database_user" "$database_name" \
+        --protocol=tcp --host=127.0.0.1 --user="$database_user" --default-character-set=utf8mb4 "$database_name" \
         --batch --skip-column-names "$@"
 }
 # Exercise the real PT-BR editor and native customer form with the administrator session.
@@ -280,12 +280,19 @@ grep -Fq 'Consultar CNPJ' /tmp/argws-finance-customer || { echo 'Botão de CNPJ 
 grep -Fq 'Consultar CEP' /tmp/argws-finance-customer || { echo 'Botão de CEP ausente no formulário.'; exit 1; }
 customer_csrf=$(sed -n 's/.*name="csrf_token_name" value="\([a-f0-9]*\)".*/\1/p' /tmp/argws-finance-customer | head -n 1)
 [[ -n "$customer_csrf" ]] || { echo "CSRF do formulário de cliente ausente."; exit 1; }
-customer_status=$(curl -sS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie -o /dev/null -w '%{http_code}' \
+customer_result=$(curl -sS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie -o /dev/null -w '%{http_code}|%{redirect_url}' \
     --data-urlencode "csrf_token_name=$customer_csrf" --data-urlencode 'company=Cadastro CI' \
     --data-urlencode 'billing_country=0' --data-urlencode 'shipping_country=0' --data-urlencode 'default_currency=0' --data-urlencode 'person_type=pj' --data-urlencode 'state_registration=ISENTO' \
     --data-urlencode 'address_number=20A' --data-urlencode 'billing_street=Cobrança separada' "$url/admin/clients/client")
-[[ "$customer_status" == "302" || "$customer_status" == "303" ]] || { echo "Cadastro respondeu HTTP $customer_status."; exit 1; }
-[[ "$(mysql_web -e "SELECT CONCAT(person_type,'|',state_registration,'|',address_number,'|',billing_street) FROM tblclients WHERE company='Cadastro CI'")" == 'pj|ISENTO|20A|Cobrança separada' ]] || { echo 'Dados do cliente gravados de forma divergente.'; exit 1; }
+if [[ ! "$customer_result" =~ ^30[23]\|https?://[^/]+/admin/clients/client/([0-9]+)/?$ ]]; then
+    echo "Resposta inesperada ao gravar o cliente de teste: $customer_result"; exit 1
+fi
+customer_id=${BASH_REMATCH[1]}
+customer_data=$(mysql_web -e "SELECT CONCAT_WS('|',company,person_type,state_registration,address_number,HEX(billing_street)) FROM tblclients WHERE userid=$customer_id")
+expected_street=$(printf 'Cobrança separada' | od -An -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')
+[[ "$customer_data" == "Cadastro CI|pj|ISENTO|20A|$expected_street" ]] || {
+    echo "Dados divergentes no cadastro sintético $customer_id: $customer_data"; exit 1
+}
 echo 'Editor PT-BR, marcadores e persistência do cadastro brasileiro confirmados.'
 
 setup_after_code="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' "$url/setup")"
