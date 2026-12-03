@@ -77,8 +77,8 @@ foreach ($setup_menu as $key => $item) {
         <?php } ?>
         <?php if (crm_can_open_phpmyadmin()) { $totalSetupMenuItems++; ?>
         <li class="menu-item-phpmyadmin">
-            <a href="/phpmyadmin/" target="_blank" rel="noopener noreferrer">
-                <i class="fa fa-database menu-icon"></i><span class="menu-text">phpMyAdmin</span>
+            <a href="/phpmyadmin/index.php?route=/database/structure&amp;server=1&amp;db=<?= e(rawurlencode($this->db->database)); ?>" target="_blank" rel="noopener noreferrer">
+                <span class="menu-text">phpMyAdmin</span>
             </a>
         </li>
         <?php } ?>

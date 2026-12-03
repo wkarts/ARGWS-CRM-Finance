@@ -258,8 +258,8 @@ if [ "$dashboard_status" != "200" ] || [[ "$dashboard_url" == *"/authentication"
     exit 1
 fi
 
-grep -q 'href="/phpmyadmin/" target="_blank"' /tmp/argws-crm-dashboard
-TEST_MYSQL_USER="$database_user" TEST_MYSQL_PASSWORD="$database_password" TEST_MYSQL_DATABASE="$database_name" \
+grep -q 'href="/phpmyadmin/index.php?route=/database/structure' /tmp/argws-crm-dashboard
+TEST_MYSQL_DATABASE="$database_name" \
     python3 tests/phpmyadmin_stack.py "$url" /tmp/argws-crm-admin-cookie
 
 mysql_web() {
@@ -275,6 +275,7 @@ for label in 'Português (Brasil)' 'Campos de mesclagem disponíveis' 'Nome do c
     grep -Fq "$label" /tmp/argws-finance-template || { echo "Rótulo de e-mail ausente: $label" >&2; exit 1; }
 done
 curl -fsS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie "$url/admin/clients/client" -o /tmp/argws-finance-customer
+python3 tests/crm_ui_customer_registration.py /tmp/argws-finance-customer
 echo 'Editor de chamado validado. Conferindo o formulário de clientes.'
 grep -Fq 'Consultar CNPJ' /tmp/argws-finance-customer || { echo 'Botão de CNPJ ausente no formulário.'; exit 1; }
 grep -Fq 'Consultar CEP' /tmp/argws-finance-customer || { echo 'Botão de CEP ausente no formulário.'; exit 1; }

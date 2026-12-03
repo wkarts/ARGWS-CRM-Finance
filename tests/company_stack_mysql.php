@@ -50,12 +50,35 @@ foreach (['alpha','beta'] as $slug) {
     $pdo = $app->storage('database')->connect($first);
     $service->validateApplicationPermissions($pdo,'database',$first['database'],'crm_');
     $pdo->exec('CREATE TABLE own_table(id INT)');
+    $app->db->exec('INSERT INTO pme_companies(id,organization_id,slug,name,mode,table_prefix,storage_identity,secrets,status,schema_version,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?)', [$id,$org,$slug,$slug,'database','crm_',hash('sha256',$id),
+        $app->vault->seal(['connection'=>$first]),'active',147,time()]);
     $connections[] = [$pdo,$first['database']];
 }
 verifyStack($connections[0][1]!==$connections[1][1], 'Tenants share a database');
 foreach (['finance_stack_test', $connections[1][1]] as $denied) {
     try { $connections[0][0]->exec('USE `'.$denied.'`'); throw new RuntimeException('Cross-database access allowed'); }
     catch (PDOException $e) { verifyStack((int)$e->errorInfo[1]===1044,'Unexpected DB error'); }
+}
+// Load the shipped phpMyAdmin configuration with the two registered tenant connections.
+$primaryConfig = "<?php\n";
+foreach (['HOSTNAME'=>'HOST', 'USERNAME'=>'USER', 'PASSWORD'=>'PASSWORD', 'NAME'=>'NAME'] as $constant=>$env) {
+    $primaryConfig .= "define('APP_DB_".$constant."',".var_export(getenv('ARGWS_DB_'.$env),true).");\n";
+}
+Files::write('/var/lib/argws-crm/config/app-config.php', $primaryConfig);
+$cfg = [];
+require '/opt/argws-tools/phpmyadmin/config.inc.php';
+verifyStack($cfg['ServerDefault'] === 1 && count($cfg['Servers']) === 3, 'Company database selector incomplete');
+foreach ($cfg['Servers'] as $index=>$serverConfig) {
+    verifyStack($serverConfig['auth_type'] === 'config', 'Unexpected second database login');
+    $sql = new PDO('mysql:host='.$serverConfig['host'].';port='.$serverConfig['port'], $serverConfig['user'], $serverConfig['password']);
+    $dbName = stripcslashes($serverConfig['only_db'][0]);
+    if ($index === 1) {
+        verifyStack($dbName === 'finance_stack_test', 'Primary database is not first');
+    } else {
+        verifyStack(in_array($dbName, array_column($connections,1),true), 'Unexpected company database');
+        $sql->query('SELECT id FROM `'.$dbName.'`.own_table');
+    }
 }
 foreach (['tenant.example.test','probe.edge.example.test'] as $domain) {
     $app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,0)', [$domain,$org]);

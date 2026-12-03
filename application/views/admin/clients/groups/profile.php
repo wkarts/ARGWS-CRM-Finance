@@ -84,16 +84,6 @@ if (total_rows(db_prefix() . 'customfields', ['fieldto' => 'customers', 'active'
                     </div>
                     <div
                         class="col-md-<?= ! isset($client) ? 12 : 8; ?>">
-                        <?php hooks()->do_action('before_customer_profile_company_field', $client ?? null); ?>
-                        <?php $value = (isset($client) ? $client->company : ''); ?>
-                        <?php $attrs = (isset($client) ? [] : ['autofocus' => true]); ?>
-                        <?= render_input('company', 'client_company', $value, 'text', $attrs); ?>
-                        <div id="company_exists_info" class="hide"></div>
-                        <?php hooks()->do_action('after_customer_profile_company_field', $client ?? null); ?>
-                        <?php if (get_option('company_requires_vat_number_field') == 1) {
-                            $value = (isset($client) ? $client->vat : '');
-                            echo render_input('vat', 'client_vat_number', $value);
-                        } ?>
                         <?php $this->load->view('admin/clients/registration_fields', ['record' => $client ?? null]); ?>
                         <?php hooks()->do_action('before_customer_profile_phone_field', $client ?? null); ?>
                         <?php $value = (isset($client) ? $client->phonenumber : ''); ?>
@@ -188,14 +178,7 @@ echo render_select('default_currency', $currencies, ['id', 'name', 'symbol'], 'i
 
                         <hr />
 
-                        <?php $value = (isset($client) ? $client->address : ''); ?>
-                        <?= render_textarea('address', 'client_address', $value); ?>
-                        <?php $value = (isset($client) ? $client->city : ''); ?>
-                        <?= render_input('city', 'client_city', $value); ?>
-                        <?php $value = (isset($client) ? $client->state : ''); ?>
-                        <?= render_input('state', 'client_state', $value); ?>
-                        <?php $value = (isset($client) ? $client->zip : ''); ?>
-                        <?= render_input('zip', 'client_postal_code', $value); ?>
+                        <?php $this->load->view('admin/clients/registration_address', ['record' => $client ?? null, 'addressRecord' => $client ?? null]); ?>
                         <?php $countries = get_all_countries();
 $customer_default_country                = get_option('customer_default_country');
 $selected                                = (isset($client) ? $client->country : $customer_default_country);

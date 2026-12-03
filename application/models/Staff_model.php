@@ -643,6 +643,10 @@ class Staff_model extends App_Model
             $affectedRows++;
         }
 
+        if (isset($data['admin']) && (int) $data['admin'] === 0 && $this->db->table_exists(db_prefix() . 'staff_database_access')) {
+            $this->db->delete(db_prefix() . 'staff_database_access', ['staff_id' => $id]);
+        }
+
         if ($this->update_permissions((isset($data['admin']) && $data['admin'] == 1 ? [] : $permissions), $id)) {
             $affectedRows++;
         }

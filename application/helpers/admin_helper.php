@@ -244,7 +244,29 @@ function crm_can_open_phpmyadmin()
     $primary = parse_url(APP_BASE_URL);
     $host = strtolower($primary['host'] ?? '');
     if (isset($primary['port'])) { $host .= ':'.$primary['port']; }
-    return $host !== '' && strtolower($_SERVER['HTTP_HOST'] ?? '') === $host;
+    if ($host === '' || strtolower($_SERVER['HTTP_HOST'] ?? '') !== $host) {
+        return false;
+    }
+
+    $staffId = (int) get_staff_user_id();
+    $db = get_instance()->db;
+    if (!$db->where(['staffid' => $staffId, 'active' => 1, 'admin' => 1])->count_all_results(db_prefix() . 'staff')) {
+        return false;
+    }
+
+    return $staffId === 1 || crm_has_database_grant($staffId);
+}
+
+function crm_has_database_grant(int $staffId): bool
+{
+    $db = get_instance()->db;
+    $table = db_prefix() . 'staff_database_access';
+    return $db->table_exists($table) && $db->where('staff_id', $staffId)->count_all_results($table) > 0;
+}
+
+function crm_can_manage_database_grants(): bool
+{
+    return (int) get_staff_user_id() === 1 && crm_can_open_phpmyadmin();
 }
 
 /**

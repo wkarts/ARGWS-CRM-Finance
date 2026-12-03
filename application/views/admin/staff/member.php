@@ -108,6 +108,14 @@
                                             for="administrator"><?= _l('staff_add_edit_administrator'); ?></label>
                                     </div>
                                     <?php } ?>
+                                    <?php if ((!isset($member) || (int) $member->staffid !== 1) && crm_can_manage_database_grants()) { ?>
+                                    <input type="hidden" name="database_grant_form" value="1">
+                                    <div class="checkbox checkbox-primary">
+                                        <input type="checkbox" name="database_access" value="1" id="database_access"
+                                            <?= isset($member) && crm_has_database_grant((int) $member->staffid) ? 'checked' : ''; ?>>
+                                        <label for="database_access">Autorizar acesso ao phpMyAdmin como administrador</label>
+                                    </div>
+                                    <?php } ?>
                                     <div
                                         class="is-not-staff<?= isset($member) && $member->admin == 1 ? ' hide' : ''; ?>">
                                         <div class="checkbox checkbox-primary">
