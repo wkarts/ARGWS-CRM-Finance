@@ -6,12 +6,6 @@ on:
         description: Atualizar no GHCR tags base/dependência que já existem
         type: boolean
         default: false
-  push:
-    branches: [develop, main]
-    paths:
-      - Dockerfile
-      - deploy/**
-      - .github/workflows/ghcr-sync-infrastructure.yml
   schedule:
     - cron: "17 4 * * 0"
 permissions:
@@ -19,7 +13,7 @@ permissions:
   packages: write
 jobs:
   sync:
-    if: github.repository == 'wkarts/ARGWS-CRM'
+    if: github.repository == 'wkarts/ARGWS-CRM-Finance'
     runs-on: ubuntu-latest
     steps:
       - name: Instalar skopeo
@@ -44,6 +38,6 @@ jobs:
             fi
             skopeo copy --all "docker://$source" "docker://$target"
           }
-          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-base:1-php8.3-bookworm
-          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-mysql:8.0
-          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-mariadb:11.4
+          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-finance-base:1-php8.3-bookworm
+          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-finance-mysql:8.0
+          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-finance-mariadb:11.4

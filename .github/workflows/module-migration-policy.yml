@@ -1,6 +1,7 @@
 name: Versão e migrations dos módulos
 on:
   pull_request:
+    branches: [develop]
     # edited also covers retargeting: use this event's current base SHA.
     types: [opened, synchronize, reopened, edited, ready_for_review]
 permissions:

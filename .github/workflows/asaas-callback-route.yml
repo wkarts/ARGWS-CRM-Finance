@@ -1,41 +1,57 @@
-name: Rota segura callback Asaas
+name: Contratos do Asaas Finance
 on:
   pull_request:
-    branches: [main, develop, fix/asaas-immutable-payment-origin]
-    paths: ['modules/asaas/**', 'tests/asaas_callback_*.php', '.github/workflows/asaas-callback-route.yml']
+    branches: [develop]
+    paths: &paths
+      - modules/asaas/**
+      - application/libraries/App_module_migration.php
+      - application/models/Invoices_model.php
+      - tests/asaas_*.php
+      - .github/workflows/asaas-callback-route.yml
   push:
-    branches: [main, develop]
-    paths: ['modules/asaas/**', 'tests/asaas_callback_*.php', '.github/workflows/asaas-callback-route.yml']
+    branches: [develop]
+    paths: *paths
 permissions:
   contents: read
 jobs:
-  callback:
+  contratos:
     runs-on: ubuntu-latest
     strategy:
       matrix:
         php: ['8.1', '8.5']
-    container: php:${{ matrix.php }}-cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Testar callback, autenticação, replay e valores de recebimento
+        run: |
+          find modules/asaas -path '*/vendor' -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+          php tests/asaas_callback_route.php
+          php tests/asaas_finance_receipts.php
+  mysql:
+    runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.4
+        ports: ['3306:3306']
         env:
           MYSQL_ROOT_PASSWORD: disposable_ci_only
           MYSQL_DATABASE: callback_test
         options: >-
           --health-cmd="mysqladmin ping -h localhost -pdisposable_ci_only"
-          --health-interval=10s --health-timeout=5s --health-retries=10
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v5
-      - run: docker-php-ext-install pdo_mysql
-      - run: |
-          php -l modules/asaas/controllers/gateways/Callback.php
-          php -l modules/asaas/config/routes.php
-          php -l modules/asaas/install.php
-          php -l modules/asaas/migrations/147_version_147.php
-          php tests/asaas_callback_route.php
-          php tests/asaas_callback_version.php
-          php tests/asaas_callback_migration.php
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql
+          coverage: none
+      - name: Instalar e atualizar o módulo com o executor nativo
+        run: php tests/asaas_callback_migration.php
         env:
-          ASAAS_TEST_MYSQL_DSN: mysql:host=mysql;dbname=callback_test;charset=utf8mb4
+          ASAAS_TEST_MYSQL_DSN: mysql:host=127.0.0.1;dbname=callback_test;charset=utf8mb4
           ASAAS_TEST_MYSQL_USER: root
           ASAAS_TEST_MYSQL_PASSWORD: disposable_ci_only

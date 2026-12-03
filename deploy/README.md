@@ -39,7 +39,7 @@ Toda persistência usa bind mounts relativos a `./storage`, controlados por `ARG
 
 ## GHCR e dependências
 
-As imagens são ghcr.io/wkarts/argws-crm (aplicação), ghcr.io/wkarts/argws-crm-base:1-php8.3-bookworm (FrankenPHP), ghcr.io/wkarts/argws-crm-mysql:8.0 e ghcr.io/wkarts/argws-crm-mariadb:11.4. O sincronizador copia multiarch e preserva tags existentes; somente uma execução manual com refresh_existing=true atualiza tags já espelhadas. A agenda semanal verifica imagens sem substituí-las.
+As imagens são ghcr.io/wkarts/argws-crm (aplicação), ghcr.io/wkarts/argws-crm-finance-base:1-php8.3-bookworm (FrankenPHP), ghcr.io/wkarts/argws-crm-finance-mysql:8.0 e ghcr.io/wkarts/argws-crm-finance-mariadb:11.4. O sincronizador copia multiarch e preserva tags existentes; somente uma execução manual com refresh_existing=true atualiza tags já espelhadas. A agenda semanal verifica imagens sem substituí-las.
 
 A aplicação atual declara MySQL/MariaDB. PostgreSQL e Redis não são dependências configuradas ou testadas pelo CRM e não são adicionados à stack. O database não publica porta para o host. Os Compose ficam somente no repositório e não no ZIP de aplicação.
 
@@ -63,3 +63,11 @@ No Linux, a GUI precisa de sessão desktop com X11 ou XWayland. O CLI independen
 
 Use argws-crm-deployer-win-x64.exe interactive para preparar a stack com prompts, ou generate e validate para execução não interativa. Os logs opcionais com --log-file registram apenas a operação e o resultado, nunca argumentos, senhas ou tokens. O provisionamento do primeiro administrador ocorre no navegador em /setup.
 
+
+## Promoção e instalação de módulos no Finance
+
+Abra as PRs de trabalho contra `develop`, branch padrão. Após o merge, a promoção confere a PR de origem, o SHA, os checks aplicáveis e o manifesto de homologação. O robô só abre a PR de produção quando `main` é ancestral desse commit. Depois do merge compara as árvores e despacha a release de `main`. O fluxo usa o token nativo e a permissão do repositório para o GitHub Actions criar PRs. A versão publicada vem de `VERSION`.
+
+As imagens de produção usam `ghcr.io/wkarts/argws-crm-finance`. O runtime PHP compilado possui uma imagem por arquitetura em `argws-crm-finance-runtime`. Uma alteração na receita ou no digest da base gera uma nova imagem. Para stacks existentes, confira `ARGWS_CRM_IMAGE` no arquivo `.env` antes de atualizar.
+
+Em **Recursos**, um administrador pode instalar um ZIP com a pasta do módulo e o PHP de mesmo nome, ou um ZIP com o PHP inicial na raiz. O cabeçalho `Module Name` identifica o módulo. A instalação verifica a versão mínima declarada, e a ativação executa os hooks do fornecedor. O Docker armazena os módulos manuais em `installation_config/manual-modules/` no volume da instalação. Inclua essa pasta no backup.

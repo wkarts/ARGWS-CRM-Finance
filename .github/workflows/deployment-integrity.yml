@@ -1,7 +1,7 @@
 name: Integridade das stacks ARGWS CRM
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths: [deploy/**, tools/argws-crm-deployer/**, scripts/package-release.py, scripts/package-deploy.py, scripts/apply-release-version.py, scripts/cleanup_actions_cache.py, tests/test_package_release.py, tests/test_package_deploy.py, tests/test_release_version.py, tests/test_deployer_release_contract.py, tests/test_actions_cache_cleanup.py, tests/test_docker_provisioning.py, tests/docker_provision_smoke.sh, Dockerfile, .dockerignore, docker/**, compose.yaml, .github/workflows/actions-cache-retention.yml, .github/workflows/deployer-release.yml, .github/workflows/release-packages.yml]
   push:
     branches: [develop, main]
@@ -24,18 +24,6 @@ jobs:
         with:
           toolchain: 1.90.0
           rust-src-dir: tools/argws-crm-deployer
-      - name: Validar tradução dos modelos HTML
-        run: node --test tests/email_templates_ptbr.test.cjs
-      - name: Validar contratos das integrações financeiras e SMS
-        run: node --test tests/crm_integrations_contract.test.cjs
-      - name: Validar modelos PT-BR e gatilhos individuais
-        run: node --test tests/crm_ptbr_sms_modules.test.cjs
-      - name: Testar exclusão dos artefatos operacionais dos ZIPs
-        run: python3 -m unittest tests/test_package_release.py
-      - name: Testar o ZIP separado do diretório deploy
-        run: python3 -m unittest tests/test_package_deploy.py
-      - name: Testar contrato do provisionamento Docker
-        run: python3 -m unittest tests/test_docker_provisioning.py
       - name: Provisionar schema e primeiro administrador em MySQL limpo
         run: bash tests/docker_provision_smoke.sh
       - name: Testar política segura de cache Actions

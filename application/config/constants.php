@@ -104,8 +104,8 @@ define('ADMIN_URL', 'admin');
 define('ADMIN_URI', DEFINED('CUSTOM_ADMIN_URL') ? CUSTOM_ADMIN_URL : ADMIN_URL);
 
 /** Public ARGWS release channel; no installation data is sent to this URL. */
-define('ARGWS_VERSION', '4.0.4');
-define('ARGWS_RELEASES_URL', 'https://github.com/wkarts/argws-crm/releases');
+define('ARGWS_VERSION', '4.0.5');
+define('ARGWS_RELEASES_URL', 'https://github.com/wkarts/ARGWS-CRM-Finance/releases');
 
 /**
  * Do not send sms to data eq. invoices, estimates older then X days.

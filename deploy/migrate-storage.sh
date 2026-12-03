@@ -51,7 +51,7 @@ migration_image=$(env_value ARGWS_CRM_IMAGE)
 if [ -z "$migration_image" ]; then
   version=$(env_value ARGWS_VERSION)
   if [ -z "$version" ]; then version=3.6.0; fi
-  migration_image="ghcr.io/wkarts/argws-crm:$version"
+  migration_image="ghcr.io/wkarts/argws-crm-finance:$version"
 fi
 
 storage_subdir=$(printf '%s' "$storage_root" | sed 's|^\./||')

@@ -1,7 +1,7 @@
 name: Regras recorrentes independentes
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - 'application/models/Cron_model.php'
       - 'application/models/Invoices_model.php'

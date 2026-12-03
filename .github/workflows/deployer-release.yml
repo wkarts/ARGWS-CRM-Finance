@@ -1,7 +1,7 @@
 name: ARGWS CRM Deployer - binários e releases
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths: [deploy/**, scripts/**, tests/**, tools/argws-crm-deployer/**, tools/argws-crm-deployer-gui/**, .github/workflows/deployer-release.yml]
   push:
     branches: [develop, main]

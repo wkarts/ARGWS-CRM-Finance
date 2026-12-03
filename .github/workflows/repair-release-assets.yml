@@ -1,28 +1,18 @@
 name: Repair ARGWS release packages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/first-release-base.txt
-      - .github/workflows/repair-release-assets.yml
-      - .github/workflows/deployer-release.yml
-      - deploy/**
-      - tools/argws-crm-deployer/**
-      - scripts/package-release.py
   workflow_dispatch:
     inputs:
       release_tag:
         description: Tag SemVer existente cujos pacotes serão reconstruídos
-        required: false
+        required: true
         type: string
-        default: v3.4.2
 
 permissions:
   contents: write
 
 concurrency:
-  group: argws-crm-repair-${{ inputs.release_tag || 'v3.4.2' }}
+  group: argws-crm-repair-${{ inputs.release_tag }}
   cancel-in-progress: false
 
 jobs:
@@ -40,7 +30,7 @@ jobs:
       - name: Escolher fonte da release e base de comparação
         id: source
         env:
-          RELEASE_TAG: ${{ inputs.release_tag || 'v3.4.2' }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |

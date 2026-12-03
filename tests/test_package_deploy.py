@@ -17,14 +17,14 @@ class DeploymentArchiveTest(unittest.TestCase):
         files = {
             "deploy/README.md": "Instruções",
             "deploy/migrate-storage.sh": "#!/bin/sh\n",
-            "deploy/develop/compose.yaml": "image: ghcr.io/wkarts/argws-crm:develop\n",
-            "deploy/develop/.env.example": "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:develop\n",
+            "deploy/develop/compose.yaml": "image: ghcr.io/wkarts/argws-crm-finance:develop\n",
+            "deploy/develop/.env.example": "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:develop\n",
             "deploy/production/compose.yaml": (
                 "services:\n"
                 "  web:\n"
-                "    image: " + "$" + "{ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm:3.4.2}\n"
+                "    image: " + "$" + "{ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:3.4.2}\n"
             ),
-            "deploy/production/.env.example": "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:3.4.2\n",
+            "deploy/production/.env.example": "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:3.4.2\n",
             "deploy/production/.env": "MYSQL_PASSWORD=secret\n",
         }
         for relative, contents in files.items():
@@ -49,19 +49,19 @@ class DeploymentArchiveTest(unittest.TestCase):
             })
             self.assertIsNone(archive.testzip())
             production_compose = archive.read("deploy/production/compose.yaml").decode()
-            self.assertEqual(production_compose.count("argws-crm:3.5.0"), 1)
-            self.assertNotIn("argws-crm:3.4.2", production_compose)
+            self.assertEqual(production_compose.count("argws-crm-finance:3.5.0"), 1)
+            self.assertNotIn("argws-crm-finance:3.4.2", production_compose)
             self.assertIn(
-                "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:3.5.0",
+                "ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:3.5.0",
                 archive.read("deploy/production/.env.example").decode(),
             )
-            self.assertIn("argws-crm:develop", archive.read("deploy/develop/compose.yaml").decode())
+            self.assertIn("argws-crm-finance:develop", archive.read("deploy/develop/compose.yaml").decode())
 
     def test_develop_archive_keeps_channel_and_excludes_dotenv_secrets(self):
         archive_path = PACKAGE.package_deploy(self.root, self.root / "out", develop=True)
         self.assertEqual(archive_path.name, "ARGWS-CRM-deploy-develop.zip")
         with zipfile.ZipFile(archive_path) as archive:
-            self.assertIn("argws-crm:3.4.2", archive.read("deploy/production/compose.yaml").decode())
+            self.assertIn("argws-crm-finance:3.4.2", archive.read("deploy/production/compose.yaml").decode())
             self.assertFalse(any(Path(name).name == ".env" for name in archive.namelist()))
 
     def test_rejects_invalid_version_and_ambiguous_channel(self):

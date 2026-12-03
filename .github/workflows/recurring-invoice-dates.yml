@@ -1,7 +1,7 @@
 name: Calendario das faturas recorrentes
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - application/models/Cron_model.php
       - application/services/RecurringInvoiceDates.php
