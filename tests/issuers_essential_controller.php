@@ -27,6 +27,9 @@ function _l($message): string { return $message; }
 function init_head(): void {}
 function init_tail(): void {}
 function html_escape($value): string { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
+function form_open_multipart($action): string {
+    return '<form enctype="multipart/form-data" method="post" action="' . html_escape($action) . '">';
+}
 function form_open($action, $attributes = []): string { return '<form method="post" action="' . html_escape($action) . '">'; }
 function form_close(): string { return '</form>'; }
 
@@ -299,6 +302,7 @@ try {
                 public function __construct(public App_modules $app_modules) {}
                 public function render(array $resources): string
                 {
+                    $resource_install_token = str_repeat('a', 64);
                     ob_start();
                     try { require APPPATH . 'views/admin/modules/list.php'; return ob_get_contents(); }
                     finally { ob_end_clean(); }
@@ -346,6 +350,8 @@ try {
         }
     };
     $html = $view->render($data);
+    essentialCheck(str_contains($html, 'enctype="multipart/form-data"') && str_contains($html, '/admin/modules/upload'), 'catalog exposes administrative ZIP upload');
+    essentialCheck(strlen($data['resource_install_token']) === 64 && str_contains($html, $data['resource_install_token']), 'ZIP upload carries its own session token');
     essentialCheck(str_contains($html, '/modules/upgrade_database/ideal') && str_contains($html, 'ideal_module_migration_csrf'), 'combined view preserves POST maintenance and token');
     essentialCheck(str_contains($html, 'Essencial — obrigatório') && !str_contains($html, '/modules/deactivate/issuers') && !str_contains($html, '/modules/activate/issuers'), 'combined view preserves essential issuer restrictions');
     essentialCheck(!str_contains($html, '/modules/activate/ideal'), 'hidden iDEAL maintenance does not expose activation');
