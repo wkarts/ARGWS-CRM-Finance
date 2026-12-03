@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
 
-// One-shot Compose service. Root authenticates on the database container's shared local socket.
+// The isolated provisioning service uses the database container's private Unix socket.
 if (PHP_SAPI !== 'cli') { exit(1); }
 umask(0077);
-try {
+function configureCompanyDatabases(): void
+{
     $rootPassword = getenv('MYSQL_ROOT_PASSWORD');
     $database = (string) getenv('MYSQL_DATABASE');
     if (!$rootPassword || $database === '') { throw new RuntimeException('configuration'); }
@@ -49,8 +50,42 @@ try {
     if (!chgrp($source,33) || !chmod($source,0440) || !chgrp($dir,33) || !chmod($dir,0750)
         || ($source === $pending && !rename($pending,$file))) { throw new RuntimeException('permissions'); }
     echo "Conta de provisionamento dos bancos individuais pronta.\n";
-} catch (Throwable $e) {
-    // PDO exception text can contain DSNs and account details.
-    fwrite(STDERR, 'Falha ao preparar os bancos individuais ('.($e instanceof PDOException ? (string)$e->getCode() : get_class($e)).").\n");
-    exit(1);
 }
+
+function provisioningAccountReady(): bool
+{
+    $file = '/bootstrap/database.json';
+    if (!is_readable($file)) { return false; }
+    $profile = json_decode(file_get_contents($file), true, 8, JSON_THROW_ON_ERROR);
+    $namespace = 'pme'.substr(hash('sha256', (string)getenv('MYSQL_DATABASE')), 0, 12);
+    if (($profile['namespace'] ?? '') !== $namespace) { return false; }
+    $db = new PDO('mysql:host=database;charset=utf8mb4', $profile['username'], $profile['password'], [
+        PDO::ATTR_TIMEOUT=>4, PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+    ]);
+    $createUser = false;
+    $schemaGrant = false;
+    foreach ($db->query('SHOW GRANTS')->fetchAll(PDO::FETCH_COLUMN) as $grant) {
+        $createUser = $createUser || (str_contains($grant, 'CREATE USER') && str_contains($grant, ' ON *.* '));
+        $schemaGrant = $schemaGrant || (str_contains($grant, ' ON `'.$namespace.'%`.* ') && str_contains($grant, 'WITH GRANT OPTION'));
+    }
+    return $createUser && $schemaGrant;
+}
+
+function checkProvisioningAccount(): bool
+{
+    try { return provisioningAccountReady(); } catch (Throwable) { return false; }
+}
+
+$mode = $argv[1] ?? '';
+if ($mode === '--health') { exit(checkProvisioningAccount() ? 0 : 1); }
+do {
+    try {
+        if ($mode !== '--monitor' || !checkProvisioningAccount()) { configureCompanyDatabases(); }
+    } catch (Throwable $e) {
+        // PDO exception text can contain DSNs and account details.
+        fwrite(STDERR, 'Falha ao preparar os bancos individuais ('.($e instanceof PDOException ? (string)$e->getCode() : get_class($e)).").\n");
+        if ($mode !== '--monitor') { exit(1); }
+    }
+    if ($mode !== '--monitor') { break; }
+    sleep(60);
+} while (true);

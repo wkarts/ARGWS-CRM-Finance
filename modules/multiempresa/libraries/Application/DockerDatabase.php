@@ -25,9 +25,15 @@ final class DockerDatabase
 
     public static function inherit(array $saved): bool
     {
-        if (array_key_exists('use_stack', $saved)) { return (bool)$saved['use_stack']; }
-        // Existing custom destinations and shared-prefix installations keep their selections.
         $defaults = GlobalSettings::defaults()['database'];
+        $managed = $saved['use_stack'] ?? null;
+        if (!empty($saved['manual_override'])) { return false; }
+        unset($saved['use_stack'], $saved['manual_override']);
+        if ($managed === true) { return true; }
+        // Older forms saved "automatic" with loopback and no account before a stack profile existed.
+        if (($saved['operation'] ?? '') === 'automatic' && !array_diff_assoc($saved, ['operation'=>'automatic'] + $defaults)) {
+            return true;
+        }
         return !array_diff_assoc($saved, $defaults);
     }
 }

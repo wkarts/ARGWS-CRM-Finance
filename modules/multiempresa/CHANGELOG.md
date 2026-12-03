@@ -1,3 +1,8 @@
+# 1.4.7 — Configuração pela stack
+
+- SMTP global e provisionamento herdam os parâmetros da instalação quando ainda não personalizados.
+- Reconhece o proxy do host na publicação Docker em loopback.
+
 # 1.4.6 — Provisionamento integrado ao Docker
 
 - Banco exclusivo por empresa com credencial criada pela stack.

@@ -39,6 +39,7 @@
         <summary>E-mail global (SMTP)</summary>
         <div class="pme-settings-body">
           <p>Empresas com transporte de e-mail próprio continuam usando suas configurações. As demais usam este remetente para envios pelo CRM.</p>
+          <p id="pme-smtp-env-error" class="text-warning" hidden></p>
           <label><input type="checkbox" name="smtp[enabled]"> Usar SMTP global como padrão</label>
           <div class="pme-form-grid">
             <label class="form-group pme-field">Nome do remetente<input class="form-control" name="smtp[sender_name]" maxlength="254"></label>
@@ -67,6 +68,7 @@
       <details class="pme-settings-group">
         <summary>Banco de dados</summary>
         <div class="pme-settings-body">
+          <p id="pme-stack-db-pending" class="text-warning" hidden>O perfil MySQL da stack ainda está indisponível. Confira o serviço company-databases e o volume company_provisioning no Compose desta versão.</p>
           <label class="pme-check" id="pme-stack-db" hidden><input type="checkbox" name="database[use_stack]"> Usar o MySQL da instalação para criar um banco exclusivo por empresa</label>
           <div class="pme-form-grid">
             <label class="form-group pme-field">Operação padrão <select class="form-control" name="database[operation]"><option value="manual">Conexão manual com base existente</option><option value="automatic">Criar recursos automaticamente</option></select></label>

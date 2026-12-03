@@ -156,10 +156,10 @@ $lang['template_name']                = 'Nome do Modelo';
 $lang['template_subject']             = 'Assunto';
 $lang['template_fromname']            = 'Remetente';
 $lang['template_fromemail']           = 'Do E-mail';
-$lang['send_as_plain_text']           = 'Enviar como Plaintext';
+$lang['send_as_plain_text']           = 'Enviar como texto simples';
 $lang['email_template_disabled']      = 'Desabilitar';
 $lang['email_template_email_message'] = 'Mensagem do e-mail';
-$lang['available_merge_fields']       = 'Disponibilizar mesclagem dos campos';
+$lang['available_merge_fields']       = 'Campos de mesclagem disponíveis';
 # Home
 $lang['dashboard_string']                          = 'Painel';
 $lang['home_latest_todos']                         = 'Últimas tarefas';
@@ -2465,11 +2465,12 @@ $lang['task_filter_detailed_all_months']     = 'Todos os meses';
 $lang['kb_article_slug']                     = 'Slug';
 
 # Version 1.1.7
-$lang['email_template_ticket_warning']          = 'Se o ticket for importado com o direcionamento de email e o contato não existir no CRM os campos não serão substituidos.';
+$lang['email_template_public_ticket_url_warning'] = 'Este modelo usa {ticket_public_url}, mas a URL pública do chamado está desabilitada. Use {ticket_url} ou habilite a URL pública nas configurações.';
+$lang['email_template_ticket_warning']          = 'Se o chamado for importado por encaminhamento de e-mail e o contato não existir no CRM, os campos do contato não serão substituídos.';
 $lang['auto_stop_tasks_timers_on_new_timer']    = 'Parar todos os outros cronometros, quando começar um novo?';
 $lang['notification_when_customer_pay_invoice'] = 'Receber notificação quando cliente efetuar um pagamento (embutido)';
 $lang['not_invoice_payment_recorded']           = 'Novo pagamento de fatura - %s';
-$lang['email_template_contact_warning']         = 'A ação de mesclagem de campo de contatos não será substituida se o contato não estiver logado ao mesmo tempo.';
+$lang['email_template_contact_warning']         = 'Os campos do contato só são preenchidos quando há um contato identificado na sessão.';
 $lang['change_role_permission_warning']         = 'Alterar permissões de função agora não vão afetar permissões dos Colaboradores atuais que estão usando este papel.';
 $lang['task_copied_successfully']               = 'Tarefa copiada com sucesso';
 $lang['failed_to_copy_task']                    = 'Falha ao copiar tarefa';

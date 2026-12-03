@@ -12,6 +12,8 @@ $version = (int) str_replace('.', '', ARGWS_VERSION);
 $databaseVersion = $version;
 $admin = true;
 $marker = '';
+$staffId = 1;
+$seen = [];
 $ci = new class {
     public $config;
     public $app;
@@ -25,12 +27,21 @@ $ci = new class {
 };
 $ci->config = new class { public function item($name) { return false; } };
 $ci->app = new class { public function get_current_db_version() { return $GLOBALS['databaseVersion']; } };
-$ci->load = new class { public function view($name) {} };
+$ci->load = new class { public function view($name, $data = []) {
+    if ($name === 'admin/dashboard/release_notice') {
+        extract($data, EXTR_SKIP);
+        require APPPATH . 'views/' . $name . '.php';
+    }
+} };
 function hooks() { return $GLOBALS['hooks']; }
 function &get_instance() { return $GLOBALS['ci']; }
 function is_admin() { return $GLOBALS['admin']; }
 function get_option($key) { return $GLOBALS['marker']; }
 function update_option($key, $value) { $GLOBALS['marker'] = $value; }
+function get_staff_user_id() { return $GLOBALS['staffId']; }
+function get_staff_meta($id, $key) { return $GLOBALS['seen'][$id][$key] ?? ''; }
+function update_staff_meta($id, $key, $value) { $GLOBALS['seen'][$id][$key] = $value; }
+function html_escape($text) { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
 function init_head() {}
 function init_tail() {}
 function _l($key) { return $key; }
@@ -46,17 +57,30 @@ foreach (['OI', '<div class="col-md-12"><div class="alert alert-success bold"><h
     expect(str_contains($html, 'alert alert-success bold clearfix'), 'Native green highlight missing');
     expect(str_contains($html, '<article>top-12</article>'), 'Dashboard cards missing');
 }
+$title = 'CRM atualizado para a versão ' . ARGWS_VERSION;
 hooks()->do_action('database_updated', $version, $version);
-expect(!app_dashboard_update_highlight(), 'Same-version retry rearmed highlight');
+expect(!str_contains($ci->render(), $title), 'Same-version retry rearmed notice');
 hooks()->do_action('database_updated', $version, $version - 1);
 $databaseVersion--;
-expect(!app_dashboard_update_highlight(), 'Incomplete update shown');
+expect(!str_contains($ci->render(), $title), 'Incomplete update shown');
 $databaseVersion++;
 $admin = false;
-expect(!app_dashboard_update_highlight(), 'Non-admin consumed update');
+expect(!str_contains($ci->render(), $title), 'Non-admin saw update');
 $admin = true;
-expect(app_dashboard_update_highlight(), 'Confirmed update lost its green highlight');
-expect(!app_dashboard_update_highlight(), 'Pending update consumed twice');
+$html = $ci->render();
+$notes = trim(file_get_contents(APPPATH . 'config/release-notes/' . ARGWS_VERSION . '.txt'));
+expect(str_contains($html, $title), 'Missing confirmed release');
+expect($notes !== '' && str_contains($html, nl2br(html_escape($notes))), 'Missing published release notes');
+expect(str_contains($html, ARGWS_RELEASES_URL . '/tag/v' . ARGWS_VERSION), 'Missing release link');
+expect(str_contains($html, 'alert alert-success bold clearfix') && substr_count($html, '<article>') === 8, 'Dashboard highlight or widgets missing');
+expect(!preg_match('/>\s*O[il]!?\s*</i', $html), 'Truncated greeting visible');
+expect(!str_contains($ci->render(), $title), 'Same administrator saw the update twice');
+$staffId++;
+hooks()->do_action('database_updated', $version, $version);
+expect(str_contains($ci->render(), $title), 'First administrator or a retry consumed the notice for the second');
+$staffId++;
+$marker = 'release:405:407';
+expect(!str_contains($ci->render(), $title), 'Stale update shown');
 $marker = '<script>Oi</script>';
 expect(!str_contains($ci->render(), $marker), 'Legacy HTML rendered');
-echo "Painel validado com os cartões e a faixa verde, sem saudação.\n";
+echo "Aviso e notas por administrador, cartões e faixa verde validados.\n";

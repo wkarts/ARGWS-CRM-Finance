@@ -142,13 +142,7 @@ class Emails extends AdminController
             redirect(admin_url('emails/email_template/' . $id));
         }
 
-        // portuguese_br is not included here
-        $data['available_languages'] = $this->app->get_available_languages();
-
-        if (($key = array_search('portuguese_br', $data['available_languages'])) !== false) {
-            unset($data['available_languages'][$key]);
-        }
-
+        require_once APPPATH . 'services/EmailTemplateLocale.php';
         $data['available_merge_fields'] = $this->app_merge_fields->all();
 
         $data['template'] = $this->emails_model->get_email_template_by_id($id);

@@ -12,6 +12,11 @@ RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --no-
     && php -r 'require "vendor/autoload.php"; exit(class_exists("Mustache_Engine") && class_exists("Argws\\CRM\\EInvoice\\EinvoiceHandler") ? 0 : 1);'
 
 
+FROM ${ARGWS_FRANKENPHP_IMAGE} AS database-admin
+ADD --checksum=sha256:57881348297c4412f86c410547cf76b4d8a236574dd2c6b7d6a2beebe7fc44e3 https://files.phpmyadmin.net/phpMyAdmin/5.2.3/phpMyAdmin-5.2.3-all-languages.tar.xz /tmp/phpmyadmin.tar.xz
+RUN mkdir /package && tar -xJf /tmp/phpmyadmin.tar.xz -C /package --strip-components=1 \
+    && rm -rf /package/setup /package/test /package/doc
+
 # Keep installer implementation out of the runtime image. Only the existing
 # database schema/helpers and the minimal web first-run handler are staged outside the app root.
 FROM ${ARGWS_FRANKENPHP_IMAGE} AS crm-source
@@ -47,6 +52,9 @@ WORKDIR /app
 
 COPY --from=crm-source --chown=www-data:www-data /out/app/ /app/
 COPY --from=einvoice-deps --chown=www-data:www-data /build/einvoice/vendor/ /app/modules/einvoice/vendor/
+COPY --from=database-admin --chown=root:root /package/ /opt/argws-tools/phpmyadmin/
+COPY --chown=root:root docker/phpmyadmin-config.php /opt/argws-tools/phpmyadmin/config.inc.php
+COPY --chown=root:root docker/phpmyadmin.Caddyfile /etc/caddy/phpmyadmin.Caddyfile
 COPY --from=crm-source --chown=root:root /out/provisioner/ /opt/argws-crm-provisioner/
 COPY --chown=root:root docker/domain-check.php /opt/argws-domain-check/index.php
 COPY --chown=root:root docker/domain-check.Caddyfile docker/finance-edge.Caddyfile /etc/caddy/

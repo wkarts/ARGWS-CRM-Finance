@@ -258,6 +258,43 @@ if [ "$dashboard_status" != "200" ] || [[ "$dashboard_url" == *"/authentication"
     exit 1
 fi
 
+grep -q 'href="/phpmyadmin/" target="_blank"' /tmp/argws-crm-dashboard
+TEST_MYSQL_USER="$database_user" TEST_MYSQL_PASSWORD="$database_password" TEST_MYSQL_DATABASE="$database_name" \
+    python3 tests/phpmyadmin_stack.py "$url" /tmp/argws-crm-admin-cookie
+
+mysql_web() {
+    docker exec -e MYSQL_PWD="$database_password" "$database" mysql \
+        --protocol=tcp --host=127.0.0.1 --user="$database_user" --default-character-set=utf8mb4 "$database_name" \
+        --batch --skip-column-names "$@"
+}
+# Exercise the real PT-BR editor and native customer form with the administrator session.
+ticket_model=$(mysql_web -e "SELECT emailtemplateid FROM tblemailtemplates WHERE slug='new-ticket-opened-admin' AND language='portuguese_br' LIMIT 1")
+[[ "$ticket_model" =~ ^[0-9]+$ ]] || { echo "Modelo de chamado PT-BR ausente no banco."; exit 1; }
+curl -fsS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie "$url/admin/emails/email_template/$ticket_model" -o /tmp/argws-finance-template
+for label in 'Português (Brasil)' 'Campos de mesclagem disponíveis' 'Nome do contato' 'ID do chamado' '{ticket_id}' 'Enviar como texto simples'; do
+    grep -Fq "$label" /tmp/argws-finance-template || { echo "Rótulo de e-mail ausente: $label" >&2; exit 1; }
+done
+curl -fsS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie "$url/admin/clients/client" -o /tmp/argws-finance-customer
+echo 'Editor de chamado validado. Conferindo o formulário de clientes.'
+grep -Fq 'Consultar CNPJ' /tmp/argws-finance-customer || { echo 'Botão de CNPJ ausente no formulário.'; exit 1; }
+grep -Fq 'Consultar CEP' /tmp/argws-finance-customer || { echo 'Botão de CEP ausente no formulário.'; exit 1; }
+customer_csrf=$(sed -n 's/.*name="csrf_token_name" value="\([a-f0-9]*\)".*/\1/p' /tmp/argws-finance-customer | head -n 1)
+[[ -n "$customer_csrf" ]] || { echo "CSRF do formulário de cliente ausente."; exit 1; }
+customer_result=$(curl -sS -b /tmp/argws-crm-admin-cookie -c /tmp/argws-crm-admin-cookie -o /dev/null -w '%{http_code}|%{redirect_url}' \
+    --data-urlencode "csrf_token_name=$customer_csrf" --data-urlencode 'company=Cadastro CI' \
+    --data-urlencode 'billing_country=0' --data-urlencode 'shipping_country=0' --data-urlencode 'default_currency=0' --data-urlencode 'person_type=pj' --data-urlencode 'state_registration=ISENTO' \
+    --data-urlencode 'address_number=20A' --data-urlencode 'billing_street=Cobrança separada' "$url/admin/clients/client")
+if [[ ! "$customer_result" =~ ^30[23]\|https?://[^/]+/admin/clients/client/([0-9]+)/?$ ]]; then
+    echo "Resposta inesperada ao gravar o cliente de teste: $customer_result"; exit 1
+fi
+customer_id=${BASH_REMATCH[1]}
+customer_data=$(mysql_web -e "SELECT CONCAT_WS('|',company,person_type,state_registration,address_number,HEX(billing_street)) FROM tblclients WHERE userid=$customer_id")
+expected_street=$(printf 'Cobrança separada' | od -An -tx1 | tr -d ' \n' | tr 'a-f' 'A-F')
+[[ "$customer_data" == "Cadastro CI|pj|ISENTO|20A|$expected_street" ]] || {
+    echo "Dados divergentes no cadastro sintético $customer_id: $customer_data"; exit 1
+}
+echo 'Editor PT-BR, marcadores e persistência do cadastro brasileiro confirmados.'
+
 setup_after_code="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' "$url/setup")"
 install_code="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' "$url/install/")"
 if [ "$setup_after_code" != "404" ] || [ "$install_code" != "404" ]; then
@@ -305,11 +342,6 @@ fi
 
 
 # Verificar a atualização 370 -> 371 preservando os modelos de módulos.
-mysql_web() {
-    docker exec -e MYSQL_PWD="$database_password" "$database" mysql \
-        --protocol=tcp --host=127.0.0.1 --user="$database_user" "$database_name" \
-        --batch --skip-column-names "$@"
-}
 mysql_web -e "
 INSERT INTO tblemailtemplates (type,slug,language,name,subject,message,fromname,fromemail,plaintext,active,\`order\`)
 SELECT 'order','order-to-admin','english','Success Order For Admin','Order Paid Successfully',
