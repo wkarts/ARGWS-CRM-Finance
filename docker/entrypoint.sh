@@ -42,6 +42,12 @@ run_as_web_user() {
 
 if [ "$(id -u)" -eq 0 ]; then
     prepare_storage_directories
+    # Keep Multiempresa's default private path stable across container replacements.
+    module_state="/.multiempresa-$(php -r 'echo substr(hash("sha256", "/app"), 0, 16);')"
+    if [ ! -e "$module_state" ] && [ ! -L "$module_state" ]; then
+        install -d -m 0700 -o www-data -g www-data "$config_dir/multiempresa"
+        ln -s "$config_dir/multiempresa" "$module_state"
+    fi
 fi
 
 # A instalação manual usa o volume de configuração, independente da imagem.

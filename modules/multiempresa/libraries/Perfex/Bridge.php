@@ -46,6 +46,7 @@ final class Bridge
             });
         }
         StaffAccessBridge::register();
+        SmtpBridge::register();
         hooks()->add_filter('admin_body_class',static fn($classes)=>array_merge($classes,['pme-tenant']));
         hooks()->add_action('app_admin_head',static function(){echo '<link rel="stylesheet" href="'.htmlspecialchars($GLOBALS['pme_app']->config['native_url'].'modules/multiempresa/assets/tenant.css?v='.Version::current(),ENT_QUOTES,'UTF-8').'">';});
         hooks()->add_action('before_render_aside_menu', [self::class,'selector']);

@@ -1,3 +1,14 @@
+# 1.4.4 — Catálogo das empresas
+
+- O módulo respeita os recursos retirados pela distribuição do CRM. Essa atualização remove as aprovações de código e a seleção padrão de recursos retirados das empresas vinculadas. O histórico operacional fica preservado.
+- O SMTP global introduzido na versão 1.4.3 continua disponível.
+
+# 1.4.3 — SMTP global por instalação
+
+- Em Configurações globais, o administrador pode ativar um SMTP compartilhado para as empresas que usam o envio nativo e ainda não possuem serviço próprio, inclusive a principal.
+- O serviço próprio tem prioridade. A credencial global fica cifrada no cadastro central.
+- Migração 143 sem alteração de esquema.
+
 # 1.4.2 — Backup opcional na primeira ativação
 
 - Inclui em **Configurações globais → Módulos** a opção **Criar backup antes da primeira ativação**, desmarcada por padrão.

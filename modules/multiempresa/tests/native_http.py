@@ -137,7 +137,7 @@ try:
  legacy_code="require getenv('MULTIEMPRESA_HOST').'/modules/multiempresa/autoload.php';$app=\\Multiempresa\\Application\\App::environment();$s=(new \\Multiempresa\\Application\\GlobalSettings($app))->get();unset($s['runtime']);$s['lookups']=['enabled'=>false,'custom_url'=>'retired','cnpjws_token'=>'retired-token'];$app->db->exec(\"DELETE FROM pme_settings WHERE name='global_configuration'\");$app->db->exec(\"INSERT INTO pme_settings(name,value) VALUES('global_configuration',?)\",[$app->vault->seal($s)]);"
  seeded=subprocess.run([php,'-r',legacy_code],env=dict(env,MULTIEMPRESA_HOST=str(host)),capture_output=True,text=True);assert seeded.returncode==0,seeded.stderr
  status,body,_=req('/admin/multiempresa');assert status==200,(status,body[:1000])
- assert sql("SELECT installed_version FROM core_modules WHERE module_name='multiempresa'")=='1.4.2'
+ assert sql("SELECT installed_version FROM core_modules WHERE module_name='multiempresa'")==json.loads((base/'manifest.json').read_text())['version']
  print('PASS automatic native sequential module migration 100 to 130 without a database button',flush=True)
  status,body,_=req('/admin/multiempresa/global_settings');assert status==200 and 'lookups' not in json.loads(body)['data']
  print('PASS migration retires lookup configuration without requiring administrator input',flush=True)

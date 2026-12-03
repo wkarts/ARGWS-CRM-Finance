@@ -41,6 +41,17 @@ class ModuleMigrationDelta(unittest.TestCase):
     def errors(self, before, after):
         return POLICY.validate_changes(POLICY.MemoryTree(before), POLICY.MemoryTree(after))[0]
 
+    def test_archived_issuers_retirement(self):
+        before = module("1.0.2", (101, 102), "issuers")
+        prefix = "docs/historico/issuers-1.0.2/"
+        after = {prefix + "README.md": "Retirada autorizada", "application/config/retired_modules.php": "<?php return ['issuers'];"}
+        for n in (101, 102):
+            rel = f"migrations/{n}_version_{n}.php"
+            after[prefix + rel] = before["modules/issuers/" + rel]
+        self.assertEqual([], self.errors(before, after))
+        after[prefix + "migrations/101_version_101.php"] += "// changed"
+        self.assertTrue(self.errors(before, after))
+
     def test_new_101_native_module_passes(self):
         self.assertEqual([], self.errors({}, module()))
 

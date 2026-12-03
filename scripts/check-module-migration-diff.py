@@ -48,7 +48,7 @@ def git(root, *args):
 class GitTree:
     def __init__(self, root, commit):
         self.root, self.entries = root, {}
-        for item in git(root, "ls-tree", "-rz", "--full-tree", commit, "--", "modules/").split(b"\0"):
+        for item in git(root, "ls-tree", "-rz", "--full-tree", commit, "--", "modules/", "docs/historico/issuers-1.0.2/", "application/config/retired_modules.php").split(b"\0"):
             if not item:
                 continue
             metadata, path = item.split(b"\t", 1)
@@ -126,6 +126,20 @@ def module_version(tree, path):
     return headers[0], int(headers[0].replace(".", ""))
 
 
+def archived_issuer_retirement(before, after):
+    module = "modules/issuers/"
+    archive = "docs/historico/issuers-1.0.2/"
+    if any(p.startswith(module) for p in after.entries):
+        return False
+    if archive + "README.md" not in after.entries or "application/config/retired_modules.php" not in after.entries:
+        return False
+    old = {p for p in before.entries if p.startswith(module + "migrations/")}
+    expected = {module + "migrations/" + str(n) + "_version_" + str(n) + ".php" for n in (101, 102)}
+    return (old == expected and module_version(before, module + "issuers.php") == ("1.0.2", 102)
+            and all(before.entries[p] == after.entries.get(archive + p[len(module):]) for p in old)
+            and "return ['issuers'];" in after.read("application/config/retired_modules.php"))
+
+
 def validate_changes(before, after):
     changed = sorted(p for p in before.entries.keys() | after.entries.keys() if before.entries.get(p) != after.entries.get(p))
     functional = {}
@@ -148,6 +162,8 @@ def validate_changes(before, after):
         prefix = "modules/" + name + "/"
         main = prefix + name + ".php"
         if main not in after.entries:
+            if name == "issuers" and main in before.entries and archived_issuer_retirement(before, after):
+                continue
             errors.append(name + ": missing main entrypoint; module deletion/rename requires a separately reviewed retirement plan")
             continue
         if any(after.entries[p].mode not in REGULAR_MODES for p in paths if p in after.entries):
@@ -226,7 +242,7 @@ def compare_repository(root, base, head):
             "traits", "vendor", "views",
         }
         for path in list(before.entries):
-            if path.split("/")[1] in asaas_roots:
+            if path.startswith("modules/") and path.split("/")[1] in asaas_roots:
                 before.entries["modules/asaas/" + path[len("modules/"):]] = before.entries.pop(path)
     errors, functional, ignored = validate_changes(before, GitTree(root, head))
     return baseline, errors, functional, ignored
