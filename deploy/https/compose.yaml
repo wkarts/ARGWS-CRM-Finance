@@ -8,6 +8,6 @@ services:
       - "80:8081"
       - "443:8443"
     volumes:
-      - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config/tls-edge:/edge"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_data:/data"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_config:/config"
+      - "./storage/installation_config/tls-edge:/edge"
+      - "./storage/edge_data:/data"
+      - "./storage/edge_config:/config"

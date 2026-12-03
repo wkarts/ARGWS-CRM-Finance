@@ -50,6 +50,18 @@ if [ "$(id -u)" -eq 0 ]; then
     fi
 fi
 
+# phpMyAdmin cookie authentication uses a separate persistent encryption key.
+gosu_user=""
+if [ "$(id -u)" = 0 ]; then gosu_user="gosu www-data"; fi
+$gosu_user php -r '
+    $path = "/var/lib/argws-crm/config/phpmyadmin.key";
+    umask(0077);
+    $key = fopen($path, "c+b");
+    if (!$key || !flock($key, LOCK_EX)) { exit(1); }
+    if (fstat($key)["size"] === 0 && fwrite($key, random_bytes(32)) !== 32) { exit(1); }
+    if (!is_dir("/tmp/argws-phpmyadmin") && !mkdir("/tmp/argws-phpmyadmin", 0700) && !is_dir("/tmp/argws-phpmyadmin")) { exit(1); }
+'
+
 # A instalação manual usa o volume de configuração, independente da imagem.
 export CRM_MANUAL_MODULES_DIR="$config_dir/manual-modules"
 mkdir -p "$CRM_MANUAL_MODULES_DIR"

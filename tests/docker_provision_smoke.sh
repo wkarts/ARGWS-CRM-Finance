@@ -258,6 +258,10 @@ if [ "$dashboard_status" != "200" ] || [[ "$dashboard_url" == *"/authentication"
     exit 1
 fi
 
+grep -q 'href="/phpmyadmin/" target="_blank"' /tmp/argws-crm-dashboard
+TEST_MYSQL_USER="$database_user" TEST_MYSQL_PASSWORD="$database_password" TEST_MYSQL_DATABASE="$database_name" \
+    python3 tests/phpmyadmin_stack.py "$url" /tmp/argws-crm-admin-cookie
+
 setup_after_code="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' "$url/setup")"
 install_code="$(curl --connect-timeout 2 --max-time 5 -sS -o /dev/null -w '%{http_code}' "$url/install/")"
 if [ "$setup_after_code" != "404" ] || [ "$install_code" != "404" ]; then

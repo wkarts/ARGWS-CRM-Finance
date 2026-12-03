@@ -19,6 +19,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-}
+      CRM_DATABASE_ADMIN_HOSTS: ${CRM_DATABASE_ADMIN_HOSTS:-}
       CRM_SUPPORT_EMAIL: ${CRM_SUPPORT_EMAIL:-}
       CRM_SUPPORT_SITE_URL: ${CRM_SUPPORT_SITE_URL:-}
       CRM_HIDDEN_RESOURCES: ${CRM_HIDDEN_RESOURCES:-}
@@ -35,26 +36,26 @@ services:
       database:
         condition: service_healthy
     volumes:
-      - "${ARGWS_STORAGE_ROOT:-./storage}/company_provisioning:/run/argws-company-db:ro"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config:/var/lib/argws-crm/config"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/uploads:/app/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/temp:/app/temp"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/application_cache:/app/application/cache"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/application_logs:/app/application/logs"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_accounting_uploads:/app/modules/accounting/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_finance_uploads:/app/modules/finance/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_fleet_uploads:/app/modules/fleet/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_hr_payroll_uploads:/app/modules/hr_payroll/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_hr_profile_uploads:/app/modules/hr_profile/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_invoices_builder_uploads:/app/modules/invoices_builder/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_ma_uploads:/app/modules/ma/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_products_uploads:/app/modules/products/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_purchase_uploads:/app/modules/purchase/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_service_management_uploads:/app/modules/service_management/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_si_custom_theme_uploads:/app/modules/si_custom_theme/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/module_timesheets_uploads:/app/modules/timesheets/uploads"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_data:/data"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_config:/config"
+      - "./storage/company_provisioning:/run/argws-company-db:ro"
+      - "./storage/installation_config:/var/lib/argws-crm/config"
+      - "./storage/uploads:/app/uploads"
+      - "./storage/temp:/app/temp"
+      - "./storage/application_cache:/app/application/cache"
+      - "./storage/application_logs:/app/application/logs"
+      - "./storage/module_accounting_uploads:/app/modules/accounting/uploads"
+      - "./storage/module_finance_uploads:/app/modules/finance/uploads"
+      - "./storage/module_fleet_uploads:/app/modules/fleet/uploads"
+      - "./storage/module_hr_payroll_uploads:/app/modules/hr_payroll/uploads"
+      - "./storage/module_hr_profile_uploads:/app/modules/hr_profile/uploads"
+      - "./storage/module_invoices_builder_uploads:/app/modules/invoices_builder/uploads"
+      - "./storage/module_ma_uploads:/app/modules/ma/uploads"
+      - "./storage/module_products_uploads:/app/modules/products/uploads"
+      - "./storage/module_purchase_uploads:/app/modules/purchase/uploads"
+      - "./storage/module_service_management_uploads:/app/modules/service_management/uploads"
+      - "./storage/module_si_custom_theme_uploads:/app/modules/si_custom_theme/uploads"
+      - "./storage/module_timesheets_uploads:/app/modules/timesheets/uploads"
+      - "./storage/caddy_data:/data"
+      - "./storage/caddy_config:/config"
   company-databases:
     image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.1.0}
     restart: unless-stopped
@@ -73,8 +74,8 @@ services:
       database:
         condition: service_healthy
     volumes:
-      - "${ARGWS_STORAGE_ROOT:-./storage}/database_socket:/run/mysqld"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/company_provisioning:/bootstrap"
+      - "./storage/database_socket:/run/mysqld"
+      - "./storage/company_provisioning:/bootstrap"
   database:
     image: ${ARGWS_CRM_DATABASE_IMAGE:-ghcr.io/wkarts/argws-crm-finance-mysql:8.0}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}-database
@@ -86,8 +87,8 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Gere MYSQL_PASSWORD com o deployer}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Gere MYSQL_ROOT_PASSWORD com o deployer}
     volumes:
-      - "${ARGWS_STORAGE_ROOT:-./storage}/database_data:/var/lib/mysql"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/database_socket:/var/run/mysqld"
+      - "./storage/database_data:/var/lib/mysql"
+      - "./storage/database_socket:/var/run/mysqld"
     healthcheck:
       test:
         - CMD-SHELL

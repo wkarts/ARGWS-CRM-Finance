@@ -91,18 +91,19 @@ class DockerProvisioningContractTest(unittest.TestCase):
             with self.subTest(path=path):
                 compose = read(path)
                 self.assertNotIn("\nvolumes:\n", compose)
-                self.assertIn('"${ARGWS_STORAGE_ROOT:-./storage}', compose)
+                root = "./storage" if path == "deploy/production/compose.yaml" else "${ARGWS_STORAGE_ROOT:-./storage}"
+                self.assertIn(f'"{root}/', compose)
                 self.assertNotIn("storage-init:", compose)
                 self.assertNotIn("service_completed_successfully", compose)
                 mounts = [
                     line.strip().split('"')[1].removesuffix(":ro")
                     for line in compose.splitlines()
-                    if line.strip().startswith('- "') and "${ARGWS_STORAGE_ROOT:-./storage}" in line
+                    if line.strip().startswith('- "') and root + "/" in line
                 ]
                 self.assertTrue(mounts)
                 for mount in mounts:
                     source, target = mount.rsplit(":", 1)
-                    self.assertTrue(source == "${ARGWS_STORAGE_ROOT:-./storage}" or source.startswith("${ARGWS_STORAGE_ROOT:-./storage}/"))
+                    self.assertTrue(source.startswith(root + "/"))
                     self.assertTrue(target.startswith("/"))
                 mounted_targets = {mount.rsplit(":", 1)[1] for mount in mounts}
                 self.assertTrue(targets.issubset(mounted_targets))

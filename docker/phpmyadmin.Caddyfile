@@ -1,0 +1,29 @@
+(crm_database_admin) {
+    redir /phpmyadmin /phpmyadmin/ 302
+    handle /phpmyadmin/* {
+        reverse_proxy 127.0.0.1:8080 {
+            method GET
+            rewrite /database_admin_access/check?
+            header_up Host {http.request.hostport}
+            @granted {
+                status 204
+                header X-CRM-Database-Access allowed
+            }
+            handle_response @granted {
+                route {
+                    root * /opt/argws-tools
+                    header Cache-Control "private, no-store"
+                    @entry path /phpmyadmin/ /phpmyadmin/index.php /phpmyadmin/url.php /phpmyadmin/show_config_errors.php /phpmyadmin/js/messages.php
+                    php_server @entry
+                    @asset path_regexp pma_asset ^/phpmyadmin/(?:themes|js)/.+\.(?:css|js|mjs|png|gif|ico|jpe?g|svg|webp|woff2?|ttf|eot|map)$
+                    file_server @asset
+                    respond 404
+                }
+            }
+            handle_response {
+                header Cache-Control "private, no-store"
+                respond 403
+            }
+        }
+    }
+}

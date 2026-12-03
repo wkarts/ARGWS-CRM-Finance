@@ -1,3 +1,5 @@
+import /etc/caddy/phpmyadmin.Caddyfile
+
 :8080 {
     root * /app
     encode zstd gzip
@@ -12,6 +14,8 @@
 
         @private path /application/* /system/* /temp/* /data/* /.env /.env.*
         respond @private 404
+
+        import crm_database_admin
 
         @module_php {
             path_regexp module_php ^/modules/.*\.php$
