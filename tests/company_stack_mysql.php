@@ -48,7 +48,9 @@ foreach (['finance_stack_test', $connections[1][1]] as $denied) {
     try { $connections[0][0]->exec('USE `'.$denied.'`'); throw new RuntimeException('Cross-database access allowed'); }
     catch (PDOException $e) { verifyStack((int)$e->errorInfo[1]===1044,'Unexpected DB error'); }
 }
-$app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,0)', ['tenant.example.test',$org]);
+foreach (['tenant.example.test','probe.edge.example.test'] as $domain) {
+    $app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,0)', [$domain,$org]);
+}
 $settings->save($actor,['database'=>['use_stack'=>false,'operation'=>'manual','isolation'=>'database']]);
 verifyStack(!$settings->get()['database']['use_stack'] && $settings->get()['database']['password']==='', 'Manual override used managed password');
 echo "Dois bancos reais, isolamento, credenciais de execução e reexecução verificados.\n";

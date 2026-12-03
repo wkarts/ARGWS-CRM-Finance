@@ -18,7 +18,7 @@ final class TlsPublisher
         } else {
             $socket = @stream_socket_client('unix:///run/multiempresa-tls.sock', $error, $message, 2);
             if (!$socket) {
-                throw new Failure('acme_publisher_unavailable', 'O publicador TLS está indisponível. Confira a configuração no CloudPanel.');
+                throw new Failure('acme_publisher_unavailable', 'O publicador TLS está indisponível. Confira o serviço HTTPS da stack ou o publicador do CloudPanel.');
             }
             try {
                 stream_set_timeout($socket, 24);
