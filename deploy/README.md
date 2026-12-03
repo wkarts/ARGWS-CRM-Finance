@@ -63,3 +63,11 @@ No Linux, a GUI precisa de sessão desktop com X11 ou XWayland. O CLI independen
 
 Use argws-crm-deployer-win-x64.exe interactive para preparar a stack com prompts, ou generate e validate para execução não interativa. Os logs opcionais com --log-file registram apenas a operação e o resultado, nunca argumentos, senhas ou tokens. O provisionamento do primeiro administrador ocorre no navegador em /setup.
 
+
+## Promoção e instalação de módulos no Finance
+
+A promoção abre ou reutiliza a PR de `develop` para `main` após o build de homologação. A conclusão dos checks aciona a verificação do SHA e o merge. O repositório precisa permitir que GitHub Actions crie pull requests. O token interno pode exigir aprovação dos workflows da PR pelo GitHub. Para operação sem essa intervenção, configure o secret de Actions `FINANCE_RELEASE_TOKEN` com acesso exclusivo ao repositório, escrita em Contents e Pull requests e leitura em Actions, Checks e Commit statuses. Use uma identidade habilitada pelas regras de proteção de `main`. A publicação usa a versão registrada em `VERSION`.
+
+As imagens de produção usam `ghcr.io/wkarts/argws-crm-finance`. O runtime PHP compilado possui uma imagem por arquitetura em `argws-crm-finance-runtime`. Uma alteração na receita ou no digest da base gera uma nova imagem. Para stacks existentes, confira `ARGWS_CRM_IMAGE` no arquivo `.env` antes de atualizar.
+
+Em **Recursos**, um administrador pode instalar um ZIP com a pasta do módulo e o PHP de mesmo nome, ou um ZIP com o PHP inicial na raiz. O cabeçalho `Module Name` identifica o módulo. A instalação verifica a versão mínima declarada, e a ativação executa os hooks do fornecedor. O Docker armazena os módulos manuais em `installation_config/manual-modules/` no volume da instalação. Inclua essa pasta no backup.

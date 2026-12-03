@@ -12,11 +12,20 @@ class App_module_installer
             throw new RuntimeException('Selecione um ZIP válido dentro do limite de upload do servidor.');
         }
         hooks()->do_action('pre_upload_module', $file);
-        $this->install_archive($file['tmp_name'], APP_MODULES_PATH, getenv('CRM_MANUAL_MODULES_DIR') ?: APP_MODULES_PATH);
-        hooks()->do_action('module_installed', $file);
+        $ci = &get_instance();
+        $this->install_archive($file['tmp_name'], APP_MODULES_PATH, getenv('CRM_MANUAL_MODULES_DIR') ?: APP_MODULES_PATH,
+            static function ($name) use ($ci) {
+                return (bool) $ci->app_modules->get_database_module($name);
+            });
+        try {
+            hooks()->do_action('module_installed', $file);
+        } catch (Throwable $error) {
+            log_message('error', 'Falha em hook após instalação do recurso: ' . get_class($error));
+        }
+        return ['success' => true, 'error' => ''];
     }
 
-    public function install_archive($archive, $modules, $storage)
+    public function install_archive($archive, $modules, $storage, ?callable $registered = null)
     {
         $zip = new ZipArchive();
         if ($zip->open($archive, ZipArchive::RDONLY) !== true) {
@@ -74,6 +83,9 @@ class App_module_installer
             $lock = fopen("$storage/.crm-install.lock", 'c');
             if (!$lock || !flock($lock, LOCK_EX)) {
                 throw new RuntimeException('Não foi possível obter acesso para instalar o módulo.');
+            }
+            if ($registered && $registered($name)) {
+                throw new RuntimeException('Este recurso já possui uma instalação registrada no banco.');
             }
             if (file_exists($target) || is_link($target) || file_exists($visible) || is_link($visible)) {
                 throw new RuntimeException('Já existe um módulo com esse nome.');

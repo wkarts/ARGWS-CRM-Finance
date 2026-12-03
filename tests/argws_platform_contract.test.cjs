@@ -88,10 +88,11 @@ test('migrations novas preservam valores e não reescrevem migrations antigas', 
   assert.match(core, /was_present/);
   assert.match(core, /expected_option_value/);
   assert.match(core, /if \(\$current && \$current->\{\$languageColumn\} === 'portuguese_br'\)/);
-  assert.match(asaas, /argws_asaas_145_schema_state/);
-  assert.match(asaas, /client_id_added/);
-  assert.match(asaas, /perfex_client_id/);
-  assert.match(asaas, /DROP COLUMN `client_id`/);
+  // O Finance importou a 145 como NOOP. Preserve os bytes publicados e o identificador de cliente usado pelo gateway.
+  assert.equal(require('node:crypto').createHash('sha256').update(asaas).digest('hex'),
+    'a426b89b88f7ed638fbb66004a2fde7829ee02f32895cc83561ccb72cd39f950');
+  assert.match(read('modules/asaas/install.php'), /UNIQUE KEY `perfex_client_id`/);
+  assert.match(read('modules/asaas/libraries/Asaas/AsaasAdapter.php'), /'perfex_client_id' => \$clientId/);
 });
 
 test('FrankenPHP é versionado, genérico e mantém a configuração fora da imagem', () => {
