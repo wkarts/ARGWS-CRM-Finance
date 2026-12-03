@@ -22,6 +22,23 @@ class Staff extends AdminController
         $this->load->view('admin/staff/manage', $data);
     }
 
+    private function saveDatabaseGrant(int $staffId, bool $requested): bool
+    {
+        $table = db_prefix() . 'staff_database_access';
+        $staff = db_prefix() . 'staff';
+        if ($requested) {
+            $this->db->query("INSERT INTO `$table` (staff_id) SELECT staffid FROM `$staff`
+                WHERE staffid = ? AND admin = 1 AND active = 1 ON DUPLICATE KEY UPDATE staff_id = staffid", [$staffId]);
+        } else {
+            $this->db->delete($table, ['staff_id' => $staffId]);
+        }
+        if ($this->db->affected_rows() < 1) {
+            return false;
+        }
+        log_activity('Permissão phpMyAdmin ' . ($requested ? 'concedida' : 'revogada') . ' [ID: ' . $staffId . ']');
+        return true;
+    }
+
     /* Add new staff member or edit existing */
     public function member($id = '')
     {
@@ -33,6 +50,12 @@ class Staff extends AdminController
         $this->load->model('departments_model');
         if ($this->input->post()) {
             $data = $this->input->post();
+            $grantSubmitted = isset($data['database_grant_form']);
+            $grantRequested = ($data['database_access'] ?? '') === '1';
+            unset($data['database_access'], $data['database_grant_form']);
+            if ($grantSubmitted && !crm_can_manage_database_grants()) {
+                access_denied('staff');
+            }
             // Don't do XSS clean here.
             $data['email_signature'] = $this->input->post('email_signature', false);
             $data['email_signature'] = html_entity_decode($data['email_signature']);
@@ -50,6 +73,9 @@ class Staff extends AdminController
                 }
                 $id = $this->staff_model->add($data);
                 if ($id) {
+                    if ($grantSubmitted) {
+                        $this->saveDatabaseGrant((int) $id, $grantRequested);
+                    }
                     handle_staff_profile_image_upload($id);
                     set_alert('success', _l('added_successfully', _l('staff_member')));
                     redirect(admin_url('staff/member/' . $id));
@@ -60,6 +86,9 @@ class Staff extends AdminController
                 }
                 handle_staff_profile_image_upload($id);
                 $response = $this->staff_model->update($data, $id);
+                if ($grantSubmitted && !is_array($response) && (int) $id !== 1) {
+                    $response = $this->saveDatabaseGrant((int) $id, $grantRequested) || $response;
+                }
                 if (is_array($response)) {
                     if (isset($response['cant_remove_main_admin'])) {
                         set_alert('warning', _l('staff_cant_remove_main_admin'));

@@ -1,0 +1,3 @@
+No cadastro de clientes e na conversão de leads, o tipo de pessoa organiza a identificação. Consulte o CNPJ ao lado do documento e o CEP ao lado do endereço. Revise os campos retornados antes de salvar.
+
+Na empresa principal, Definições → phpMyAdmin abre a base principal usando a sessão do CRM. As bases provisionadas das empresas ficam disponíveis no seletor do phpMyAdmin. O administrador que instalou o CRM pode autorizar ou revogar o acesso no perfil de outros administradores.
