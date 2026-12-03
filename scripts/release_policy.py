@@ -260,6 +260,18 @@ def beta_infrastructure_delta(root, ancestor, base, head, base_ref, before, afte
     return True
 
 
+# The Finance repository started with distribution scaffolding only. Its first
+# product snapshot is immutable and predates the changes under review.
+FINANCE_SCAFFOLD = '17e104f01aaa3577116af85d93ab02d1afcbfec4'
+FINANCE_IMPORT = 'ff5b438686d41d4c3e2d8383492dad97655fc3be'
+
+
+def product_baseline(root, base, ancestor, head):
+    if base == ancestor == FINANCE_SCAFFOLD and is_ancestor(root, FINANCE_IMPORT, head):
+        return FINANCE_IMPORT
+    return ancestor
+
+
 def check_delta(root, base, head, base_ref=None):
     if not all(re.fullmatch(r'[0-9a-f]{40}', ref) for ref in (base, head)):
         raise ValueError('Informe os SHAs completos de base/head do evento da PR.')
@@ -267,8 +279,9 @@ def check_delta(root, base, head, base_ref=None):
     ancestor = git(root, 'merge-base', base, head).decode().strip()
     if not ancestor:
         raise ValueError('Merge-base ausente.')
+    ancestor = product_baseline(root, base, ancestor, head)
     before = metadata(git_reader(root, ancestor), allow_legacy=True)
-    current_base = metadata(git_reader(root, base), allow_legacy=True)
+    current_base = before if base == FINANCE_SCAFFOLD and ancestor == FINANCE_IMPORT else metadata(git_reader(root, base), allow_legacy=True)
     if (current_base['migration'], current_base['version']) != (before['migration'], before['version']):
         raise ValueError('A base atual avançou o núcleo após o merge-base; sincronize a PR e gere o próximo ID disponível.')
     if before['alias']:

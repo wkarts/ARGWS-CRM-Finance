@@ -11,6 +11,9 @@ import sys
 from pathlib import Path
 
 
+from release_policy import FINANCE_IMPORT, product_baseline
+
+
 REGULAR_MODES = {"100644", "100755"}
 DOCUMENT_NAMES = {"README", "CHANGELOG", "LICENSE", "LICENCE", "COPYING", "NOTICE", "CONTRIBUTING", "AGENTS"}
 DOCUMENT_SUFFIXES = {".md", ".rst", ".txt"}
@@ -211,8 +214,22 @@ def compare_repository(root, base, head):
     merge_base = git(root, "merge-base", "--all", base, head).decode().strip()
     if not re.fullmatch(r"[0-9a-f]{40}", merge_base):
         raise ValueError("a unique merge base is required")
-    errors, functional, ignored = validate_changes(GitTree(root, merge_base), GitTree(root, head))
-    return merge_base, errors, functional, ignored
+    baseline = product_baseline(root, base, merge_base, head)
+    before = GitTree(root, baseline)
+    if baseline == FINANCE_IMPORT:
+        # Only this pinned snapshot had the contents of the Asaas archive at
+        # modules/. Keep the original blob IDs and modes when comparing paths.
+        asaas_roots = {
+            ".release-please-config.json", ".release-please-manifest.json", "CHANGELOG.md",
+            "asaas.php", "assets", "composer.json", "composer.lock", "config", "controllers",
+            "docs", "helpers", "install.php", "libraries", "migrations", "readme.md", "scripts",
+            "traits", "vendor", "views",
+        }
+        for path in list(before.entries):
+            if path.split("/")[1] in asaas_roots:
+                before.entries["modules/asaas/" + path[len("modules/"):]] = before.entries.pop(path)
+    errors, functional, ignored = validate_changes(before, GitTree(root, head))
+    return baseline, errors, functional, ignored
 
 
 def main():

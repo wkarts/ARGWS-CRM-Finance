@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 SPEC = importlib.util.spec_from_file_location("module_migration_diff", ROOT / "scripts/check-module-migration-diff.py")
 POLICY = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = POLICY
@@ -337,7 +338,7 @@ class GitBaselineIntegration(unittest.TestCase):
         self.command("checkout", "-qb", "base-with-policy", self.initial)
         self.write(base_files)
         self.write({path: (ROOT / path).read_text() for path in (
-            "scripts/check-module-migration-diff.py", "tests/test_module_migration_diff.py")})
+            "scripts/check-module-migration-diff.py", "scripts/release_policy.py", "tests/test_module_migration_diff.py")})
         base = self.commit("base adopts policy independently")
         self.command("checkout", "older-pr")
         self.command("merge", "--no-ff", "-m", "synthetic PR merge", "base-with-policy")
