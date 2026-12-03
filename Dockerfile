@@ -48,6 +48,11 @@ WORKDIR /app
 COPY --from=crm-source --chown=www-data:www-data /out/app/ /app/
 COPY --from=einvoice-deps --chown=www-data:www-data /build/einvoice/vendor/ /app/modules/einvoice/vendor/
 COPY --from=crm-source --chown=root:root /out/provisioner/ /opt/argws-crm-provisioner/
+COPY --chown=root:root docker/domain-check.php /opt/argws-domain-check/index.php
+COPY --chown=root:root docker/domain-check.Caddyfile docker/finance-edge.Caddyfile /etc/caddy/
+COPY --chown=root:root docker/edge.sh /usr/local/bin/argws-finance-edge
+COPY --chown=root:root docker/company-maintenance.php /opt/argws-crm-provisioner/company-maintenance.php
+COPY --chown=root:root docker/configure-company-databases.php /opt/argws-crm-provisioner/configure-company-databases.php
 COPY --chown=root:root docker/Caddyfile /etc/caddy/Caddyfile
 COPY --chown=root:root docker/Caddyfile.unprovisioned /etc/caddy/Caddyfile.unprovisioned
 COPY --chown=root:root docker/entrypoint.sh /usr/local/bin/argws-entrypoint
@@ -60,6 +65,7 @@ RUN mkdir -p /app/uploads /app/temp /app/application/cache /app/application/logs
     && find application modules -type f -name '*.php' \
        -not -path '*/vendor/*' -not -path '*/third_party/*' -print0 \
        | xargs -0 -r -n1 -P8 sh -c 'output="$(php -l "$1" 2>&1)" || { echo "$output" >&2; echo "Falha na validação PHP: $1" >&2; exit 255; }' argws-lint \
+    && php -l /opt/argws-crm-provisioner/configure-company-databases.php \
     && php -l /opt/argws-crm-provisioner/provision.php \
     && php -l /opt/argws-crm-provisioner/provisioner.php \
     && php -l /opt/argws-crm-provisioner/migration-cli.php \
@@ -70,7 +76,9 @@ RUN mkdir -p /app/uploads /app/temp /app/application/cache /app/application/logs
     && php -r 'require "/app/modules/einvoice/vendor/autoload.php"; exit(class_exists("Mustache_Engine") && class_exists("Argws\\CRM\\EInvoice\\EinvoiceHandler") ? 0 : 1);' \
     && php -r 'if (PHP_SAPI !== "cli") { fwrite(STDERR, "O executável php não está em modo CLI.\\n"); exit(1); }'
 
-RUN frankenphp validate --config /etc/caddy/Caddyfile --adapter caddyfile \
+RUN mkdir -p /edge/bundles \
+    && frankenphp validate --config /etc/caddy/finance-edge.Caddyfile --adapter caddyfile \
+    && frankenphp validate --config /etc/caddy/Caddyfile --adapter caddyfile \
     && frankenphp validate --config /etc/caddy/Caddyfile.unprovisioned --adapter caddyfile
 
 

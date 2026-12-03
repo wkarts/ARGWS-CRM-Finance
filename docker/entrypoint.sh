@@ -66,6 +66,10 @@ done
 mkdir -p "$(dirname "$app_config")"
 ln -sfn "$config_file" "$app_config"
 
+if [ "$1" = "frankenphp" ] && [ "${ARGWS_COMPANY_MAINTENANCE:-0}" = "1" ]; then
+    run_as_web_user php /opt/argws-crm-provisioner/company-maintenance.php &
+fi
+
 if [ -s "$config_file" ] \
     && [ -s "$provisioned_file" ] \
     && ! grep -Eq '\[(base_url|encryption_key|db_hostname|db_username|db_password|db_name)\]' "$config_file"; then

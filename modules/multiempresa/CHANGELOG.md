@@ -1,3 +1,8 @@
+# 1.4.6 — Provisionamento integrado ao Docker
+
+- Banco exclusivo por empresa com credencial criada pela stack.
+- Endereços por caminho, subdomínio ou domínio próprio com proxy existente ou HTTPS integrado.
+
 # 1.4.5 — Cadastro em massa por CNPJ e SMTP global
 
 - Importa até 50 CNPJs com acompanhamento em segundo plano por organização.

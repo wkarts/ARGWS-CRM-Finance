@@ -95,7 +95,7 @@ class DockerProvisioningContractTest(unittest.TestCase):
                 self.assertNotIn("storage-init:", compose)
                 self.assertNotIn("service_completed_successfully", compose)
                 mounts = [
-                    line.strip().split('"')[1]
+                    line.strip().split('"')[1].removesuffix(":ro")
                     for line in compose.splitlines()
                     if line.strip().startswith('- "') and "${ARGWS_STORAGE_ROOT:-./storage}" in line
                 ]

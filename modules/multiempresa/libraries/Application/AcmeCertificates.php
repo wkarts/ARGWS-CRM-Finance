@@ -117,7 +117,7 @@ final class AcmeCertificates
             'account'=>'Registrando conta ACME','order'=>'Solicitando certificado','authorize'=>'Aguardando desafio',
             'txt'=>'Criando TXT temporário','propagate'=>'Aguardando propagação DNS','challenge'=>'Enviando validação',
             'verify'=>'Aguardando validação do Let’s Encrypt','key'=>'Preparando chave e CSR','finalize'=>'Finalizando pedido',
-            'download'=>'Baixando certificado','cleanup'=>'Removendo TXT temporário','publish'=>'Aguardando publicação no Nginx',
+            'download'=>'Baixando certificado','cleanup'=>'Removendo TXT temporário','publish'=>'Aguardando publicação no servidor HTTPS',
             'cancel'=>'Cancelando pedido e removendo TXT',
         ];
         $status = $phase ? ($labels[$phase] ?? 'Em andamento') : match($state['status'] ?? '') {

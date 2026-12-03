@@ -113,6 +113,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: Detectar alterações no provisionamento Docker
+        id: stack
+        run: |
+          if ! git diff --quiet HEAD^1 HEAD -- Dockerfile docker deploy/production modules/multiempresa/libraries/Application/DatabaseProvisioning.php modules/multiempresa/libraries/Application/DockerDatabase.php tests/company_stack_mysql.php tests/company_stack_smoke.sh; then
+            echo "test=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Ler versão canônica para o container
         id: version
         run: echo "value=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
@@ -124,6 +132,8 @@ jobs:
           file: Dockerfile
           platforms: linux/amd64
           push: false
+          load: ${{ steps.stack.outputs.test == 'true' }}
+          tags: argws-finance:stack-test
           pull: true
           build-args: |
             ARGWS_VERSION=${{ steps.version.outputs.value }}
@@ -135,6 +145,12 @@ jobs:
           labels: |
             org.opencontainers.image.title=ARGWS CRM
             org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
+
+      - name: Validar bancos exclusivos e domínios na imagem compilada
+        if: steps.stack.outputs.test == 'true'
+        run: |
+          bash tests/company_stack_smoke.sh mysql:8.0
+          bash tests/company_stack_smoke.sh mariadb:11.4
 
   build-develop:
     name: Gerar develop ${{ matrix.arch }}

@@ -71,3 +71,15 @@ Abra as PRs de trabalho contra `develop`, branch padrão. Após o merge, a promo
 As imagens de produção usam `ghcr.io/wkarts/argws-crm-finance`. O runtime PHP compilado possui uma imagem por arquitetura em `argws-crm-finance-runtime`. Uma alteração na receita ou no digest da base gera uma nova imagem. Para stacks existentes, confira `ARGWS_CRM_IMAGE` no arquivo `.env` antes de atualizar.
 
 Em **Recursos**, um administrador pode instalar um ZIP com a pasta do módulo e o PHP de mesmo nome, ou um ZIP com o PHP inicial na raiz. O cabeçalho `Module Name` identifica o módulo. A instalação verifica a versão mínima declarada, e a ativação executa os hooks do fornecedor. O Docker armazena os módulos manuais em `installation_config/manual-modules/` no volume da instalação. Inclua essa pasta no backup.
+
+### Multiempresa na stack de produção
+
+Atualize também o `deploy/production/compose.yaml` ao adotar a imagem 4.0.9. O serviço `company-databases` usa o socket local do MySQL e a senha root já configurada para criar a conta de provisionamento. A aplicação recebe essa conta pelo volume privado. Cada empresa nova recebe um banco e um usuário próprios. Em **Empresas → Configurações globais → Banco de dados**, confira a conexão salva. Instalações com destino personalizado ou banco por prefixo mantêm sua escolha. Desmarque a integração Docker para indicar outra conexão.
+
+**Endereço principal.** A empresa funciona pelo caminho gerado no endereço atual do CRM. Essa modalidade dispensa mudanças no DNS.
+
+**Subdomínios.** Em **Empresas → Configurações globais → Endereços personalizados**, configure o domínio base e o padrão individual, por exemplo `{company}-{org}`. Use o wildcard do seu DNS ou configure a zona, o destino e o token da Cloudflare para o módulo publicar o registro. O hostname só passa a servir a empresa após a verificação HTTPS.
+
+**Domínio próprio.** Cadastre o domínio da empresa no Multiempresa e aponte o DNS para o proxy da instalação. A opção de hostname personalizado da Cloudflare também utiliza os dados da zona e da origem informados no módulo.
+
+**HTTPS.** Com CloudPanel, Nginx ou outro proxy já em uso, continue encaminhando os domínios para a porta HTTP configurada, preservando o cabeçalho Host. Em uma instalação sem proxy, depois de configurar o endereço principal e ativar Multiempresa, use `docker compose --profile https up -d` com as portas públicas 80 e 443 disponíveis. Para manter o perfil ativo nas próximas recriações, configure `COMPOSE_PROFILES=https` na stack. O serviço `edge` solicita certificados somente para nomes cadastrados. Para emitir um único certificado wildcard, configure o DNS-01 do Let's Encrypt no módulo. O publicador carrega o certificado renovado no proxy. O domínio e a autorização do provedor DNS pertencem à instalação.

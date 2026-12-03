@@ -18,10 +18,18 @@ final class GlobalSettings
     public function get(bool $safe=false): array
     {
         $row=$this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
-        $value=self::defaults();foreach($row?$this->app->vault->open($row['value']):[] as $section=>$fields){if(isset($value[$section])&&is_array($fields)){$value[$section]=array_replace($value[$section],$fields);}}
+        $stored = $row ? $this->app->vault->open($row['value']) : [];
+        $value=self::defaults();foreach($stored as $section=>$fields){if(isset($value[$section])&&is_array($fields)){$value[$section]=array_replace($value[$section],$fields);}}
+        $stack = DockerDatabase::profile();
+        $value['database']['use_stack'] = $stack !== null && DockerDatabase::inherit($stored['database'] ?? []);
+        if ($value['database']['use_stack']) {
+            $value['database'] = array_replace($value['database'], $stack);
+        }
         if($safe){foreach(['database'=>['password'],'dns'=>['token'],'acme'=>['token']] as $section=>$keys){foreach($keys as $key){$value[$section][$key.'_set']=$value[$section][$key]!=='';unset($value[$section][$key]);}}}
         if ($safe) { $value['smtp'] = GlobalSmtp::visible(GlobalSmtp::read($this->app)); }
-        $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);return $value;
+        $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);
+        $value['runtime']['stack_database_available'] = $stack !== null;
+        return $value;
     }
     public function save(array $actor,array $input): array
     {
@@ -30,6 +38,24 @@ final class GlobalSettings
             throw new Failure('acme_configuration', 'Configuração ACME inválida.');
         }
         $lock=new AdvisoryLock($this->app,'global-settings');$old=$this->get();$new=$old;
+        $useStack = $old['database']['use_stack'];
+        if (isset($input['database']['use_stack'])) {
+            $useStack = filter_var($input['database']['use_stack'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($useStack === null || ($useStack && !$old['runtime']['stack_database_available'])) {
+                throw new Failure('docker_db_profile', 'Perfil de provisionamento Docker indisponível.');
+            }
+        }
+        if ($old['database']['use_stack'] && !$useStack) {
+            $old['database'] = $new['database'] = self::defaults()['database'];
+            // The managed account cannot be reused against a separately configured server.
+            if (($input['database']['username'] ?? '') === DockerDatabase::profile()['username']) {
+                $input['database']['username'] = '';
+            }
+        }
+        if ($useStack) {
+            $new['database'] = DockerDatabase::profile();
+            unset($input['database']);
+        }
         $smtp = null;
         if (array_key_exists('smtp', $input)) {
             if (!is_array($input['smtp'])) { throw new Failure('smtp_profile','Configuração SMTP inválida.'); }
@@ -85,6 +111,17 @@ final class GlobalSettings
         }
         if(isset($input['runtime'])){\Multiempresa\Perfex\Installer::configureRuntime($this->app,$input['runtime']);}
         unset($new['runtime']);
+        if ($useStack) {
+            $new['database'] = ['use_stack'=>true];
+        } elseif (isset($input['database'])) {
+            $new['database']['use_stack'] = false;
+        } else {
+            // Preserve an implicit default when saving unrelated preferences before the stack is ready.
+            unset($new['database']['use_stack']);
+            $prior = $this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
+            $priorDb = $prior ? ($this->app->vault->open($prior['value'])['database'] ?? []) : [];
+            if (array_key_exists('use_stack',$priorDb)) { $new['database']['use_stack'] = $priorDb['use_stack']; }
+        }
         $this->app->db->transaction(function()use($new,$smtp){
             if ($smtp !== null) { GlobalSmtp::store($this->app, $smtp); }
             $this->app->db->exec("DELETE FROM pme_settings WHERE name='global_configuration'");$this->app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['global_configuration',$this->app->vault->seal($new)]);});
