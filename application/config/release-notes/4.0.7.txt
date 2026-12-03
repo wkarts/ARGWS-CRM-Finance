@@ -1,0 +1,1 @@
+Ao concluir a atualização, o CRM abre o painel principal e mostra a versão instalada. Cada administrador pode consultar o aviso no primeiro acesso após a atualização. A página permanece aberta durante a leitura.
