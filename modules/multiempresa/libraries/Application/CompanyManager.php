@@ -83,9 +83,10 @@ final class CompanyManager
     public function modules(): array
     {
         $release=$this->release(); $result=[];
+        $retired = Modules::retired($release['root']);
         foreach(glob($release['root'].'/modules/*',GLOB_ONLYDIR)?:[] as $path) {
             $name=basename($path);
-            if (strtolower($name)==='multiempresa' || !preg_match('/\A[a-zA-Z][a-zA-Z0-9_]{0,63}\z/',$name) || !is_file($path.'/'.$name.'.php')) {continue;}
+            if (in_array($name, $retired, true) || strtolower($name)==='multiempresa' || !preg_match('/\A[a-zA-Z][a-zA-Z0-9_]{0,63}\z/',$name) || !is_file($path.'/'.$name.'.php')) {continue;}
             $header=file_get_contents($path.'/'.$name.'.php',false,null,0,8192);
             $value=static function(string $key) use($header): string {
                 return preg_match('/^\s*'.preg_quote($key,'/').':\s*(.+)$/mi',$header,$m)?trim(strip_tags($m[1])):'';

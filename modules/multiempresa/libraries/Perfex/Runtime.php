@@ -74,8 +74,9 @@ final class Runtime
             }
             $approved = $this->app->db->all('SELECT m.name,COALESCE(r.fingerprint,m.fingerprint) AS fingerprint,m.active FROM pme_modules m LEFT JOIN pme_module_reviews r ON r.company_id=m.company_id AND r.name=m.name AND r.release_id=? WHERE m.company_id=?', [$release['id'],$ctx->companyId]);
             $allowed = []; $active = [];
+            $retired = \Multiempresa\Application\Modules::retired($root);
             foreach ($approved as $module) {
-                if(strtolower($module['name'])==='multiempresa'){continue;}
+                if(strtolower($module['name'])==='multiempresa' || in_array($module['name'], $retired, true)){continue;}
                 $path = $root.'/modules/'.$module['name'];
                 $private=$base.'/modules/'.$module['name'];
                 // Requests execute the approved private copy. Hash the shared package only when

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 define('BASEPATH', __DIR__);
+define('APPPATH', dirname(__DIR__) . '/application/');
 define('ARGWS_VERSION', '4.0.5');
 require dirname(__DIR__) . '/application/libraries/App_module_installer.php';
 

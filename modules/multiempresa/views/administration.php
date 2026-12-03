@@ -15,7 +15,7 @@
   </div>
 </section>
 <section id="pme-settings-page" hidden>
-  <div class="pme-page-heading"><div><h1>Configurações globais</h1><p>Defina as preferências de acesso, banco de dados, módulos e HTTPS.</p></div></div>
+  <div class="pme-page-heading"><div><h1>Configurações globais</h1><p>Defina as preferências de acesso, banco de dados, módulos, e-mail e HTTPS.</p></div></div>
   <?php if(!(int)$actor['platform_admin']): ?><div class="alert alert-info pme-alert">Configurações disponíveis apenas ao administrador global.</div><?php else: ?>
   <form id="pme-installation-settings" class="pme-settings-block">
     <h2>Empresa desta instalação</h2>
@@ -35,6 +35,22 @@
   </form>
   <form id="pme-global-form" autocomplete="off">
     <div class="pme-settings-sections">
+      <details class="pme-settings-group">
+        <summary>E-mail global (SMTP)</summary>
+        <div class="pme-settings-body">
+          <p>Empresas com transporte de e-mail próprio continuam usando suas configurações. As demais usam este remetente para envios pelo CRM.</p>
+          <label><input type="checkbox" name="smtp[enabled]"> Usar SMTP global como padrão</label>
+          <div class="pme-form-grid">
+            <label class="form-group pme-field">Nome do remetente<input class="form-control" name="smtp[sender_name]" maxlength="254"></label>
+            <label class="form-group pme-field">E-mail do remetente<input class="form-control" type="email" name="smtp[sender]"></label>
+            <label class="form-group pme-field">Servidor SMTP<input class="form-control" name="smtp[host]"></label>
+            <label class="form-group pme-field">Porta<input class="form-control" type="number" min="1" max="65535" name="smtp[port]"></label>
+            <label class="form-group pme-field">Criptografia<select class="form-control" name="smtp[encryption]"><option value="ssl">TLS implícito (SSL)</option><option value="tls">STARTTLS</option></select></label>
+            <label class="form-group pme-field">Usuário SMTP<input class="form-control" name="smtp[username]" autocomplete="off"></label>
+            <label class="form-group pme-field">Senha SMTP<input class="form-control" type="password" autocomplete="new-password" name="smtp[password]"></label>
+          </div>
+        </div>
+      </details>
       <details class="pme-settings-group">
         <summary>Usuários e políticas administrativas</summary>
         <div class="pme-settings-body">

@@ -37,11 +37,11 @@ function fixture(){
  $GLOBALS['cli']=true;$GLOBALS['events']=[];$GLOBALS['loads']=[];$GLOBALS['coreCalls']=0;return [$app,$ci];
 }
 [$app,$ci]=fixture();$result=$app->apply_pending_migrations_for_provisioning();
-check($result['success']===true,'controlled provisioning confirms success');check($ci->app_modules->calls===1,'module reconciliation follows core migration');
-check(in_array(['app_modules','app_module_migration'],$GLOBALS['loads'],true),'isolated CI controller explicitly loads native module libraries');
-check(in_array('database_updated',$GLOBALS['events'],true),'completion hook after essential confirmation');
-foreach(['false','throw'] as $mode){[$app,$ci]=fixture();$ci->app_modules->mode=$mode;$result=$app->apply_pending_migrations_for_provisioning();check($result['success']===false,'essential failure prevents provisioning success');check($ci->app_modules->calls===1,'essential attempted once');check(!in_array('database_updated',$GLOBALS['events'],true),'no completion hook for essential failure');}
+check($result['success']===true,'provisioning completes without issuer registry');
+check($ci->app_modules->calls===0,'no removed module reconciliation');
+check(!in_array(['app_modules','app_module_migration'],$GLOBALS['loads'],true),'provisioning only runs core migrations');
+check(in_array('database_updated',$GLOBALS['events'],true),'successful upgrade emits completion');
 [$app,$ci]=fixture();$ci->migration->fail=true;$result=$app->apply_pending_migrations_for_provisioning();check($result['success']===false,'core failure propagated');check($ci->app_modules->calls===0,'core failure never activates module');
 [$app,$ci]=fixture();$GLOBALS['cli']=false;$result=$app->apply_pending_migrations_for_provisioning();check($result['success']===false,'HTTP cannot invoke provisioning path');check($GLOBALS['coreCalls']===0 && $ci->app_modules->calls===0,'HTTP rejection before any migration');
-[$app,$ci]=fixture();$GLOBALS['cli']=false;try{$app->upgrade_database();}catch(UpgradeStop $e){check($e->getMessage()==='/admin/authentication','web core upgrade returns to authentication');}check($GLOBALS['coreCalls']===1,'legacy core upgrade remains functional');check($ci->app_modules->calls===0,'web upgrade defers essential setup to mandatory CSRF action');
+[$app,$ci]=fixture();$GLOBALS['cli']=false;try{$app->upgrade_database();}catch(UpgradeStop $e){check($e->getMessage()==='/admin/authentication','web core upgrade returns to authentication');}check($GLOBALS['coreCalls']===1,'legacy core upgrade remains functional');check($ci->app_modules->calls===0,'web upgrade is independent of removed modules');
 echo "Issuer essential upgrade orchestration: {$checks} checks passed (real App methods; explicit migration/transport doubles).\n";
