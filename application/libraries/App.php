@@ -193,7 +193,7 @@ class App
             set_alert('success', 'O banco de dados está atualizado.');
             update_option('last_updated_date', time());
             if (is_staff_logged_in()) {
-                redirect(admin_url('settings?group=update'), 'refresh');
+                redirect(admin_url(), 'refresh');
             } else {
                 redirect(admin_url('authentication'));
             }
@@ -469,7 +469,7 @@ class App
         delete_option('upgraded_from_version');
         add_option('upgraded_from_version', $beforeUpdateVersion);
 
-        hooks()->do_action('database_updated', $updateToVersion);
+        hooks()->do_action('database_updated', $updateToVersion, $beforeUpdateVersion);
 
         return ['success' => true];
     }

@@ -9,6 +9,7 @@ on:
       - modules/asaas/**
       - modules/pige_bridge/**
       - tests/finance_resource_catalog.php
+      - tests/dashboard_release_notice.php
       - tests/finance_provision_upgrade.php
       - tests/test_module_migration_convention.py
       - docs/module-migrations.md
@@ -23,6 +24,7 @@ on:
       - modules/asaas/**
       - modules/pige_bridge/**
       - tests/finance_resource_catalog.php
+      - tests/dashboard_release_notice.php
       - tests/finance_provision_upgrade.php
       - tests/test_module_migration_convention.py
       - docs/module-migrations.md
@@ -48,6 +50,7 @@ jobs:
         run: |
           php tests/finance_resource_catalog.php
           php tests/finance_provision_upgrade.php
+          php tests/dashboard_release_notice.php
       - name: Validar SMTP global e módulos retirados
         run: |
           php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'

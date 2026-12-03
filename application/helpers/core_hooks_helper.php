@@ -18,7 +18,7 @@ hooks()->add_action('clients_login_form_start', '_maybe_mistaken_login_area_chec
 hooks()->add_action('new_ticket_admin_page_loaded', 'ticket_message_save_as_predefined_reply_javascript');
 hooks()->add_action('ticket_admin_single_page_loaded', 'ticket_message_save_as_predefined_reply_javascript');
 
-hooks()->add_action('database_updated', 'app_set_update_message_info');
+hooks()->add_action('database_updated', 'app_set_update_message_info', 10, 2);
 hooks()->add_action('before_update_database', 'app_set_pipe_php_permissions');
 hooks()->add_action('admin_init', 'app_init_admin_sidebar_menu_items');
 hooks()->add_action('admin_init', 'app_init_customer_profile_tabs');
