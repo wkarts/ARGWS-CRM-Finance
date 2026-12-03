@@ -136,7 +136,10 @@ pub(crate) fn validate(dir: &Path) -> Result<(), String> {
     let db = get(&env, "ARGWS_CRM_DATABASE_IMAGE").unwrap();
     if db != MYSQL && db != MARIADB { return Err("banco deve usar a imagem MySQL ou MariaDB do GHCR".into()); }
     if get(&env,"MYSQL_PASSWORD") == get(&env,"MYSQL_ROOT_PASSWORD") { return Err("as senhas MySQL devem ser diferentes".into()); }
-    for key in ["ARGWS_CRM_IMAGE","ARGWS_CRM_DATABASE_IMAGE","MYSQL_PASSWORD","ARGWS_SETUP_TOKEN","ARGWS_STORAGE_ROOT"] {
+    if !compose.contains("${ARGWS_STORAGE_ROOT") && !compose.contains(&format!("- \"{}/database_data:/var/lib/mysql", storage_root.trim_end_matches('/'))) {
+        return Err("Raiz dos volumes no Compose incompatível com o .env".into());
+    }
+    for key in ["ARGWS_CRM_IMAGE","ARGWS_CRM_DATABASE_IMAGE","MYSQL_PASSWORD","ARGWS_SETUP_TOKEN"] {
         if !compose.contains(&format!("{}{{{}", "$", key)) { return Err(format!("compose não usa {key}")); }
     }
     #[cfg(unix)]
@@ -169,7 +172,16 @@ pub(crate) fn generate_stack(environment: &str, version: Option<&str>, database:
     } else {
         false
     };
-    write_compose(&compose_path, compose, force)?;
+    let compose_contents = if environment == "production" {
+        let env_path = output.join(".env");
+        let root = if env_path.exists() {
+            let saved = fs::read_to_string(&env_path).map_err(|e| e.to_string())?;
+            get(&saved, "ARGWS_STORAGE_ROOT").unwrap_or_else(|| "./storage".to_owned())
+        } else { "./storage".to_owned() };
+        if !valid_storage_root(&root) { return Err("Raiz de volumes inválida no .env".into()); }
+        compose.replace("- \"./storage/", &format!("- \"{}/", root.trim_end_matches('/')))
+    } else { compose.to_owned() };
+    write_compose(&compose_path, &compose_contents, force)?;
     fs::write(output.join("migrate-storage.sh"), STORAGE_MIGRATION)
         .map_err(|e| format!("não foi possível gravar migrate-storage.sh: {e}"))?;
     let env_path = output.join(".env");

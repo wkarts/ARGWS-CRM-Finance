@@ -75,6 +75,13 @@ foreach ($setup_menu as $key => $item) {
         </li>
         <?php hooks()->do_action('after_render_single_setup_menu', $item); ?>
         <?php } ?>
+        <?php if (crm_can_open_phpmyadmin()) { $totalSetupMenuItems++; ?>
+        <li class="menu-item-phpmyadmin">
+            <a href="/phpmyadmin/" target="_blank" rel="noopener noreferrer">
+                <i class="fa fa-database menu-icon"></i><span class="menu-text">phpMyAdmin</span>
+            </a>
+        </li>
+        <?php } ?>
         <?php $supportDestination = support_contact_destination();
         if (get_option('show_help_on_setup_menu') == 1 && is_admin() && $supportDestination) {
             $totalSetupMenuItems++; ?>

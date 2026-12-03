@@ -1,6 +1,6 @@
 # Multiempresa — módulo nativo para Perfex CRM
 
-Versão **1.4.6**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
+Versão **1.4.7**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
 
 A administração utiliza login, funcionários, permissões, menus e formulários do Perfex. O módulo não distribui o núcleo do CRM. Para reconhecer os endereços curtos antes de iniciar o Perfex, instala automaticamente um trecho identificado em `index.php` e um hook em `application/config/my_hooks.php`, com backup privado e remoção reversível. O restante desses arquivos e os arquivos de negócio são preservados. Extensões nativas gravadas por módulos ficam em cópias privadas empresariais. A entrada `tenant.php` estabelece o contexto da empresa antes de carregar o núcleo compartilhado. O módulo Multiempresa pertence exclusivamente à central: não entra na lista de seleção, não é instalado nem ativado nas empresas.
 

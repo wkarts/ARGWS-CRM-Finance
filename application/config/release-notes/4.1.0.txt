@@ -1,0 +1,7 @@
+Após atualizar o banco de dados, o CRM volta ao painel principal. No primeiro acesso de cada administrador, a faixa verde exibe a versão instalada, as notas da atualização e o link para a publicação.
+
+O Multiempresa usa sua entrada oficial na imagem Docker. O SMTP global aceita os parâmetros do .env, e empresas novas podem usar o banco exclusivo da stack mesmo após salvar uma configuração automática sem credenciais. O Compose de produção publica somente a porta de navegação e mantém ativo o serviço interno que verifica a conta de provisionamento.
+
+Em Definições, o administrador da instalação principal pode abrir o phpMyAdmin em outra guia e gerenciar os servidores MySQL/MariaDB configurados, usando o mesmo endereço do CRM.
+
+O cadastro de clientes e a conversão de leads permitem consultar CNPJ e CEP, revisar os dados e escolher os campos que serão preenchidos. O editor de modelos de e-mail mostra em português os nomes dos campos de mesclagem. O mural abre abaixo da barra superior, com o autor e o botão de fechar visíveis.

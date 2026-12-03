@@ -19,6 +19,8 @@ final class Gateway
         \Multiempresa\Perfex\Installer::assertEnabled($this->app);
         $tls = !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
         $trusted = $this->app->config['trusted_proxies'] ?? [];
+        $hostProxy = getenv('ARGWS_STACK_HOST_PROXY');
+        if ($hostProxy && filter_var($hostProxy, FILTER_VALIDATE_IP)) { $trusted[] = $hostProxy; }
         if (!$tls && \Multiempresa\Integration\DockerTlsPublisher::online((string)getenv('ARGWS_COMPANY_TLS_DIRECTORY'))) {
             $trusted = array_merge($trusted, gethostbynamel('edge') ?: []);
         }

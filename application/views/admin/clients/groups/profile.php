@@ -94,6 +94,7 @@ if (total_rows(db_prefix() . 'customfields', ['fieldto' => 'customers', 'active'
                             $value = (isset($client) ? $client->vat : '');
                             echo render_input('vat', 'client_vat_number', $value);
                         } ?>
+                        <?php $this->load->view('admin/clients/registration_fields', ['record' => $client ?? null]); ?>
                         <?php hooks()->do_action('before_customer_profile_phone_field', $client ?? null); ?>
                         <?php $value = (isset($client) ? $client->phonenumber : ''); ?>
                         <?= render_input('phonenumber', 'client_phonenumber', $value); ?>

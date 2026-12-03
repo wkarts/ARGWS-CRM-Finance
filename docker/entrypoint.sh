@@ -50,6 +50,18 @@ if [ "$(id -u)" -eq 0 ]; then
     fi
 fi
 
+# phpMyAdmin cookie authentication uses a separate persistent encryption key.
+gosu_user=""
+if [ "$(id -u)" = 0 ]; then gosu_user="gosu www-data"; fi
+$gosu_user php -r '
+    $path = "/var/lib/argws-crm/config/phpmyadmin.key";
+    umask(0077);
+    $key = fopen($path, "c+b");
+    if (!$key || !flock($key, LOCK_EX)) { exit(1); }
+    if (fstat($key)["size"] === 0 && fwrite($key, random_bytes(32)) !== 32) { exit(1); }
+    if (!is_dir("/tmp/argws-phpmyadmin") && !mkdir("/tmp/argws-phpmyadmin", 0700) && !is_dir("/tmp/argws-phpmyadmin")) { exit(1); }
+'
+
 # A instalação manual usa o volume de configuração, independente da imagem.
 export CRM_MANUAL_MODULES_DIR="$config_dir/manual-modules"
 mkdir -p "$CRM_MANUAL_MODULES_DIR"
@@ -65,6 +77,21 @@ done
 
 mkdir -p "$(dirname "$app_config")"
 ln -sfn "$config_file" "$app_config"
+
+# Only a port published on loopback can infer the local host's reverse proxy.
+case "${ARGWS_HTTP_BIND:-}" in
+    127.0.0.1|::1)
+        ARGWS_STACK_HOST_PROXY=$(php -r '
+            foreach (file("/proc/net/route", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+                $fields = preg_split("/\s+/", trim($line));
+                if (($fields[1] ?? "") === "00000000" && preg_match("/^[0-9A-Fa-f]{8}$/D", $fields[2])) {
+                    echo inet_ntop(strrev(hex2bin($fields[2])));
+                    break;
+                }
+            }')
+        export ARGWS_STACK_HOST_PROXY
+        ;;
+esac
 
 if [ "$1" = "frankenphp" ] && [ "${ARGWS_COMPANY_MAINTENANCE:-0}" = "1" ]; then
     run_as_web_user php /opt/argws-crm-provisioner/company-maintenance.php &

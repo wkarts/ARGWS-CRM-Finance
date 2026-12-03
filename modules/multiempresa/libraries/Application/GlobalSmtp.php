@@ -16,10 +16,42 @@ final class GlobalSmtp
             'sender' => 'suporte@wwsoftwares.com.br', 'sender_name' => 'CRM'];
     }
 
+    private static function environment(): ?array
+    {
+        $host = trim((string) getenv('SMTP_ADDRESS'));
+        if ($host === '') { return null; }
+        $sender = trim((string) getenv('MAILER_SENDER_EMAIL'));
+        $name = 'CRM';
+        if (preg_match('/^([^<>]*)<([^<>]+)>$/D', $sender, $parts)) {
+            $name = trim($parts[1], " \t\"");
+            $sender = trim($parts[2]);
+        }
+        $port = getenv('SMTP_PORT') ?: '465';
+        $username = trim((string) getenv('SMTP_USERNAME'));
+        $password = (string) getenv('SMTP_PASSWORD');
+        $profile = [
+            'host'=>$host, 'port'=>$port, 'username'=>$username, 'password'=>$password,
+            'sender'=>$sender, 'sender_name'=>$name,
+            'encryption'=>getenv('SMTP_ENCRYPTION') ?: ((string)$port === '465' ? 'ssl' : 'tls'),
+            'enabled'=>$sender !== '' && ($username === '' || $password !== ''),
+        ];
+        try {
+            return self::settings($profile, self::defaults());
+        } catch (Failure $failure) {
+            // A malformed environment must not block administration or expose its values.
+            return self::defaults() + ['environment_error'=>$failure->getMessage()];
+        }
+    }
+
     public static function read(App $app): array
     {
         $row = $app->db->one('SELECT value FROM pme_settings WHERE name=?', [self::KEY]);
-        return $row ? $app->vault->open($row['value']) : self::defaults();
+        $saved = $row ? $app->vault->open($row['value']) : [];
+        if ($saved && $saved != self::defaults()) {
+            unset($saved['configured_in_panel']);
+            return $saved;
+        }
+        return self::environment() ?? self::defaults();
     }
 
     public static function visible(array $smtp): array
@@ -65,7 +97,9 @@ final class GlobalSmtp
     /** Caller holds the global settings lock and database transaction. */
     public static function store(App $app, array $smtp): void
     {
-        $sealed = $app->vault->seal($smtp);
+        // Saving another settings section must keep inherited credentials live for rotation.
+        if ($smtp == self::read($app)) { return; }
+        $sealed = $app->vault->seal($smtp + ['configured_in_panel'=>true]);
         $app->db->exec('DELETE FROM pme_settings WHERE name=?', [self::KEY]);
         $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)', [self::KEY, $sealed]);
     }

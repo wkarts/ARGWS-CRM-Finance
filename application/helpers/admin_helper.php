@@ -234,6 +234,19 @@ function get_admin_uri()
     return ADMIN_URI;
 }
 
+/** Access to database administration is limited to the installed primary CRM. */
+function crm_can_open_phpmyadmin()
+{
+    if (!is_file('/opt/argws-tools/phpmyadmin/index.php') || defined('PME_CONTEXT_READY')
+        || !defined('APP_BASE_URL') || !is_staff_logged_in() || !is_admin()) {
+        return false;
+    }
+    $primary = parse_url(APP_BASE_URL);
+    $host = strtolower($primary['host'] ?? '');
+    if (isset($primary['port'])) { $host .= ':'.$primary['port']; }
+    return $host !== '' && strtolower($_SERVER['HTTP_HOST'] ?? '') === $host;
+}
+
 /**
  * @since  1.0.0
  * Check if current user is admin

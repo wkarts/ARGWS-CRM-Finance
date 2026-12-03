@@ -77,6 +77,9 @@
          if(($this->app->db->one('SELECT state FROM pme_gate WHERE id=1')['state']??'')!=='active'){throw new Failure('maintenance','O ambiente está em manutenção.',409);}
          // DNS is optional and is validated in its own stage, never in database preflight.
          if(!$exclude&&$p['slug']!==''&&$this->app->db->one('SELECT id FROM pme_companies WHERE organization_id=? AND slug=?',[$p['organization_id'],$p['slug']])){throw new Failure('existing_registration','Já existe um cadastro com este identificador. Use Retomar ou Reprovisionar no cadastro existente.',409);}
+         if ($p['db_operation'] === 'automatic' && !empty($p['global_snapshot']['runtime']['stack_database_pending'])) {
+             throw new Failure('docker_db_profile','O perfil MySQL da stack ainda não está disponível. Atualize o Compose de produção e confira se o serviço company-databases está saudável.');
+         }
          if($p['db_operation']==='automatic'){(new DatabaseProvisioning($this->app))->check($p['global_snapshot']['database']);return;}
          if($p['mode']==='prefix'&&$p['prefix']===''){throw new Failure('manual_prefix','No modo manual com banco compartilhado, informe o prefixo já autorizado para a credencial.');}
          $prefix=$p['prefix'];$driver=$this->app->storage($p['mode']);$pdo=$driver->connect($p['connection']);

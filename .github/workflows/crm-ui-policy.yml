@@ -7,6 +7,7 @@ on:
       - modules/ideal/**
       - install/**
       - docker/setup-web.php
+      - modules/multiempresa/assets/tenant.css
       - tests/crm_ui_*
       - tests/manual_module_install.php
       - tests/payment_gateway_catalog.php
@@ -19,6 +20,7 @@ on:
     paths:
       - application/**
       - modules/ideal/**
+      - modules/multiempresa/assets/tenant.css
       - tests/crm_ui_*
       - tests/manual_module_install.php
       - tests/payment_gateway_catalog.php
@@ -40,6 +42,7 @@ jobs:
         run: |
           php -v
           php tests/crm_ui_language.php
+          php tests/customer_registration_lookup.php
           php tests/crm_ui_branding.php
           php tests/crm_support_contact.php
           php tests/payment_gateway_catalog.php
@@ -52,7 +55,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Validar contratos e propagação do ambiente
-        run: node --test tests/crm_ui_policy.test.cjs
+        run: node --test tests/crm_ui_policy.test.cjs tests/email_templates_ptbr.test.cjs
+      - name: Conferir o mural abaixo da barra no navegador
+        run: python tests/crm_ui_newsfeed.py
   manual-modules:
     name: Instalar ZIP de recurso no PHP
     runs-on: ubuntu-latest
