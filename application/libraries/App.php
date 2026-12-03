@@ -193,7 +193,7 @@ class App
             set_alert('success', 'O banco de dados está atualizado.');
             update_option('last_updated_date', time());
             if (is_staff_logged_in()) {
-                redirect(admin_url(), 'refresh');
+                redirect(admin_url('settings?group=update'), 'refresh');
             } else {
                 redirect(admin_url('authentication'));
             }

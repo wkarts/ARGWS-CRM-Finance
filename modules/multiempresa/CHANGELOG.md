@@ -1,3 +1,8 @@
+# 1.4.5 — Cadastro em massa por CNPJ e SMTP global
+
+- Importa até 50 CNPJs com acompanhamento em segundo plano por organização.
+- Preserva a prioridade do serviço de e-mail local, aceita relay sem senha e incorpora as configurações SMTP de instalações Perfex 1.4.4.
+
 # 1.4.4 — Catálogo das empresas
 
 - O módulo respeita os recursos retirados pela distribuição do CRM. Essa atualização remove as aprovações de código e a seleção padrão de recursos retirados das empresas vinculadas. O histórico operacional fica preservado.

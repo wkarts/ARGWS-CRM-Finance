@@ -1,8 +1,17 @@
 # Multiempresa — módulo nativo para Perfex CRM
 
-Versão **1.4.4**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
+Versão **1.4.5**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
 
 A administração utiliza login, funcionários, permissões, menus e formulários do Perfex. O módulo não distribui o núcleo do CRM. Para reconhecer os endereços curtos antes de iniciar o Perfex, instala automaticamente um trecho identificado em `index.php` e um hook em `application/config/my_hooks.php`, com backup privado e remoção reversível. O restante desses arquivos e os arquivos de negócio são preservados. Extensões nativas gravadas por módulos ficam em cópias privadas empresariais. A entrada `tenant.php` estabelece o contexto da empresa antes de carregar o núcleo compartilhado. O módulo Multiempresa pertence exclusivamente à central: não entra na lista de seleção, não é instalado nem ativado nas empresas.
+
+## Cadastro em massa por CNPJ
+
+1. Em **Empresas → Cadastro em massa**, selecione a organização e cole até 50 CNPJs. O formulário aceita uma coluna de planilha e CNPJs separados por vírgulas.
+2. Marque **Cadastrar e preparar para uso** para aplicar o provisionamento padrão. Essa opção requer banco automático e uma conta que pertença à organização selecionada. Essa conta será o administrador inicial das empresas do lote. A ativação dos módulos padrão pode ser escolhida no mesmo formulário.
+3. Acompanhe a consulta e a implantação por empresa. O processamento continua em segundo plano e pode ser reaberto em **Último lote**. CNPJs já cadastrados na organização são ignorados. Cadastros com endereço incompleto ficam como rascunho. A inscrição estadual é preenchida quando a consulta retorna o dado para a UF do estabelecimento.
+
+O cadastro em rascunho também funciona com banco manual. Para concluir cada rascunho, use a ação **Provisionar empresa** na listagem. A rotina em segundo plano usa o PHP CLI configurado no módulo.
+
 
 ## E-mail global (SMTP)
 

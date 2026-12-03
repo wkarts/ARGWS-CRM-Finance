@@ -18,8 +18,12 @@ final class SmtpBridge
         self::$registered = true;
         $ci = get_instance();
         // The native settings editor must read and save the company's own values.
-        if (isset($ci->router) && strtolower((string)$ci->router->fetch_class()) === 'settings'
-            && strtolower((string)$ci->router->fetch_method()) === 'index') { return; }
+        if (isset($ci->router)) {
+            $controller = strtolower((string)$ci->router->fetch_class());
+            $method = strtolower((string)$ci->router->fetch_method());
+            if ($controller === 'settings' || ($controller === 'emails'
+                && in_array($method, ['sent_smtp_test_email','send_smtp_test_email'], true))) { return; }
+        }
         $protocol = strtolower(trim((string)get_option('email_protocol')));
         if (!in_array($protocol, ['', 'smtp'], true) || trim((string)get_option('smtp_host')) !== '') { return; }
 
@@ -42,22 +46,25 @@ final class SmtpBridge
         if (trim((string)($mailer->smtp_host ?? '')) !== ''
             || (!$implicitMail && !in_array($nativeProtocol, ['', 'smtp'], true))) { return; }
 
+        $auth = $smtp['password'] !== '';
+        $username = $auth ? ($smtp['username'] !== '' ? $smtp['username'] : $smtp['sender']) : '';
+        $encryption = $smtp['encryption'] === 'none' ? '' : $smtp['encryption'];
         $mailer->initialize([
             'protocol' => 'smtp',
             'smtp_host' => $smtp['host'],
             'smtp_port' => $smtp['port'],
-            'smtp_crypto' => $smtp['encryption'],
-            'smtp_user' => $smtp['username'],
+            'smtp_crypto' => $encryption,
+            'smtp_auth' => $auth,
+            'smtp_user' => $username,
             'smtp_pass' => $smtp['password'],
-            'smtp_auth' => true,
             'smtp_conn_options' => [],
         ]);
         // Legacy modules check for a saved password before using the native mailer.
         // Its actual credential is used only by that transport.
         self::$options = [
             'smtp_host' => $smtp['host'], 'smtp_port' => (string)$smtp['port'],
-            'smtp_encryption' => $smtp['encryption'], 'smtp_username' => $smtp['username'],
-            'smtp_email' => $smtp['sender'], 'smtp_password' => 'multiempresa:managed',
+            'smtp_encryption' => $encryption, 'smtp_username' => $username,
+            'smtp_email' => $smtp['sender'], 'smtp_password' => $auth ? 'multiempresa:managed' : '',
             'email_protocol' => 'smtp',
         ];
         self::$senderName = $smtp['sender_name'];

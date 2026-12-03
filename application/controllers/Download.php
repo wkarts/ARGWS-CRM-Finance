@@ -208,6 +208,9 @@ class Download extends App_Controller
                 $path = get_upload_path_by_type('customer') . $attachment->rel_id . '/' . $attachment->file_name;
             }
         } elseif ($folder_indicator == 'estimate_request_attachment') {
+            if (!estimate_requests_enabled()) {
+                show_404();
+            }
             if (! is_staff_logged_in() && strpos($_SERVER['HTTP_REFERER'], 'forms/l/') === false) {
                 show_404();
             }

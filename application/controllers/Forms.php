@@ -19,7 +19,7 @@ class Forms extends ClientsController
      */
     public function quote($key = '')
     {
-        if (! $key) {
+        if (!estimate_requests_enabled() || !$key) {
             show_404();
         }
 
