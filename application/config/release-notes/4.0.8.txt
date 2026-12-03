@@ -1,3 +1,3 @@
 O painel mantém a faixa verde e os cartões da atualização sem exibir a saudação truncada.
 
-A captação de pedidos de orçamento por formulário público passa a ser opcional. Para reativá-la, abra Configurações → Finanças → Geral e marque “Ativar pedidos de orçamento por formulário público”. Os formulários, pedidos anteriores e orçamentos de Vendas são preservados.
+Pedido de Orçamento permanece ativo por padrão. A opção “Ativar pedidos de orçamento por formulário público”, em Configurações → Finanças → Geral, permite desligar e religar o recurso. Os links, formulários, solicitações anteriores e orçamentos de Vendas são preservados.

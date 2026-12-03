@@ -4,7 +4,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 function estimate_requests_enabled()
 {
-    return (string) get_option('enable_estimate_requests') === '1';
+    $setting = (string) get_option('enable_estimate_requests');
+    return $setting === '' || $setting === '1';
 }
 
 /**

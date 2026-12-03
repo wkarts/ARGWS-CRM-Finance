@@ -6,7 +6,7 @@ class Migration_Version_408 extends CI_Migration
 {
     public function up(): void
     {
-        add_option('enable_estimate_requests', '0');
+        add_option('enable_estimate_requests', '1');
     }
 
     public function down(): void
