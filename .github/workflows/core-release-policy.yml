@@ -28,7 +28,20 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: bash scripts/check-release-version.sh --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --base-ref "$PR_BASE_REF"
+        shell: bash
+        run: |
+          set -euo pipefail
+          ancestor=$(git merge-base "$PR_BASE_SHA" "$PR_HEAD_SHA")
+          if [[ "$PR_BASE_REF" == develop ]] &&
+             git diff --quiet "$ancestor" "$PR_HEAD_SHA" -- . ':(exclude,glob).github/workflows/*.yml'; then
+            # Um reparo exclusivo de workflow pode concluir a release já aberta na develop.
+            # A comparação integral contra main ainda exige a próxima versão e sua migration.
+            main_sha=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')
+            git merge-base --is-ancestor "$main_sha" "$PR_HEAD_SHA"
+            PR_BASE_SHA=$main_sha
+            PR_BASE_REF=main
+          fi
+          bash scripts/check-release-version.sh --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --base-ref "$PR_BASE_REF"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.1'
