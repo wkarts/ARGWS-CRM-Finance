@@ -1,0 +1,3 @@
+Após atualizar o banco de dados, o CRM volta ao painel principal. No primeiro acesso de cada administrador, a faixa verde exibe a versão instalada, as notas da atualização e o link para a publicação.
+
+O Multiempresa usa sua entrada oficial na imagem Docker. O SMTP global aceita os parâmetros do .env, e empresas novas podem usar o banco exclusivo da stack mesmo após salvar uma configuração automática sem credenciais.

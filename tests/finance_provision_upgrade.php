@@ -6,7 +6,7 @@ require __DIR__.'/../application/libraries/App.php';
 class UpgradeStop extends RuntimeException {}
 function db_prefix(){return 'test_';}
 function is_cli(){return $GLOBALS['cli'];}
-function is_staff_logged_in(){return false;}
+function is_staff_logged_in(){return $GLOBALS['staffLoggedIn'] ?? false;}
 function set_alert($type,$message){}
 function admin_url($path=''){return '/admin/'.$path;}
 function redirect($url,$mode=null){throw new UpgradeStop($url);}
@@ -44,4 +44,11 @@ check(in_array('database_updated',$GLOBALS['events'],true),'successful upgrade e
 [$app,$ci]=fixture();$ci->migration->fail=true;$result=$app->apply_pending_migrations_for_provisioning();check($result['success']===false,'core failure propagated');check($ci->app_modules->calls===0,'core failure never activates module');
 [$app,$ci]=fixture();$GLOBALS['cli']=false;$result=$app->apply_pending_migrations_for_provisioning();check($result['success']===false,'HTTP cannot invoke provisioning path');check($GLOBALS['coreCalls']===0 && $ci->app_modules->calls===0,'HTTP rejection before any migration');
 [$app,$ci]=fixture();$GLOBALS['cli']=false;try{$app->upgrade_database();}catch(UpgradeStop $e){check($e->getMessage()==='/admin/authentication','web core upgrade returns to authentication');}check($GLOBALS['coreCalls']===1,'legacy core upgrade remains functional');check($ci->app_modules->calls===0,'web upgrade is independent of removed modules');
+[$app,$ci]=fixture();
+$GLOBALS['staffLoggedIn']=true;
+$GLOBALS['cli']=false;
+check($app->is_db_upgrade_required(381), 'older database requires the update prompt');
+check(!$app->is_db_upgrade_required(382), 'current database no longer requires the update prompt');
+try { $app->upgrade_database(); throw new RuntimeException('Missing redirect'); }
+catch (UpgradeStop $stop) { check($stop->getMessage()==='/admin/','logged-in administrator returns to the dashboard'); }
 echo "Issuer essential upgrade orchestration: {$checks} checks passed (real App methods; explicit migration/transport doubles).\n";

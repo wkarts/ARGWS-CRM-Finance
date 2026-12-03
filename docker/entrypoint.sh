@@ -66,6 +66,21 @@ done
 mkdir -p "$(dirname "$app_config")"
 ln -sfn "$config_file" "$app_config"
 
+# Only a port published on loopback can infer the local host's reverse proxy.
+case "${ARGWS_HTTP_BIND:-}" in
+    127.0.0.1|::1)
+        ARGWS_STACK_HOST_PROXY=$(php -r '
+            foreach (file("/proc/net/route", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+                $fields = preg_split("/\s+/", trim($line));
+                if (($fields[1] ?? "") === "00000000" && preg_match("/^[0-9A-Fa-f]{8}$/D", $fields[2])) {
+                    echo inet_ntop(strrev(hex2bin($fields[2])));
+                    break;
+                }
+            }')
+        export ARGWS_STACK_HOST_PROXY
+        ;;
+esac
+
 if [ "$1" = "frankenphp" ] && [ "${ARGWS_COMPANY_MAINTENANCE:-0}" = "1" ]; then
     run_as_web_user php /opt/argws-crm-provisioner/company-maintenance.php &
 fi

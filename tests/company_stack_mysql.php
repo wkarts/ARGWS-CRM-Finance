@@ -14,12 +14,18 @@ function verifyStack(bool $ok, string $message): void {
 $config = ['central'=>['dsn'=>'mysql:host=database;dbname=finance_stack_test;charset=utf8mb4',
     'username'=>getenv('ARGWS_DB_USER'),'password'=>getenv('ARGWS_DB_PASSWORD'),'table_prefix'=>'crm_multiempresa_'],
     'root'=>'/app','state_dir'=>dirname(Installer::configPath()),'native_prefix'=>'crm_',
+    'base_url'=>'https://crm.example.test/modules/multiempresa/tenant.php', 'require_https'=>true,
     'master_key'=>base64_encode(random_bytes(32)),'native_url'=>'https://crm.example.test/'];
 $app = new App($config);
 Files::write(Installer::configPath(), '<?php return '.var_export($config,true).';');
 Schema::install($app->db,146);
 $app->db->pdo->exec('CREATE TABLE crm_modules(module_name VARCHAR(50), active INT)');
 $app->db->pdo->exec("INSERT INTO crm_modules VALUES('multiempresa',1)");
+$legacy = GlobalSettings::defaults()['database'];
+$legacy['operation'] = 'automatic';
+$legacy['use_stack'] = false;
+$app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['global_configuration',$app->vault->seal(['database'=>$legacy])]);
+verifyStack(!DockerDatabase::inherit(['isolation'=>'prefix']) && !DockerDatabase::inherit(['host'=>'outro.example.test']), 'Custom database replaced');
 $settings = new GlobalSettings($app);
 $db = $settings->get()['database'];
 verifyStack($db['use_stack'] && $db['operation']==='automatic' && $db['isolation']==='database','Stack database was not selected');

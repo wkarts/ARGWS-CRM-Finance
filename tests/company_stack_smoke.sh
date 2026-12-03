@@ -45,6 +45,22 @@ foreach (["crm.example.test"=>200,"tenant.example.test"=>200,"unknown.example.te
     if (!$ok) { fwrite(STDERR,"Estado de domínio divergente: ".$host." ".($http_response_header[0]??"sem resposta").PHP_EOL);exit(1); }
 }'
 
+# A fresh stack serves setup until provisioned. Then both Caddy configurations
+# must dispatch the official module gateway through the host's HTTPS proxy.
+web_port=$("${stack[@]}" port web 8080)
+health_url="http://$web_port/modules/multiempresa/tenant.php?__pme_route=/__health"
+headers=(-H 'Host: crm.example.test' -H 'X-Forwarded-Proto: https')
+[[ $(curl -s -o /dev/null -w '%{http_code}' "${headers[@]}" "$health_url") == 404 ]]
+"${stack[@]}" exec -T -u 33:33 web sh -c 'touch /var/lib/argws-crm/config/provisioned'
+verify_gateway() {
+    curl --retry 10 --retry-all-errors --retry-delay 1 -fsS "${headers[@]}" "$health_url" | jq -e '.module=="multiempresa" and .ready==true'
+    [[ $(curl -s -o /dev/null -w '%{http_code}' "${headers[@]}" "http://$web_port/modules/multiempresa/install.php") == 404 ]]
+}
+verify_gateway
+"${stack[@]}" exec -T -u 33:33 web sh -c 'echo "<?php" > /var/lib/argws-crm/config/app-config.php'
+"${stack[@]}" restart web
+verify_gateway
+
 # Exercise the real TLS listener without a public CA or a live DNS zone.
 "${stack[@]}" --profile https up -d --no-deps edge
 "${stack[@]}" exec -T -u 33:33 web sh -eu <<'SHELL'

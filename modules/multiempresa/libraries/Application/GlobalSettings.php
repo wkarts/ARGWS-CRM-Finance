@@ -29,6 +29,7 @@ final class GlobalSettings
         if ($safe) { $value['smtp'] = GlobalSmtp::visible(GlobalSmtp::read($this->app)); }
         $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);
         $value['runtime']['stack_database_available'] = $stack !== null;
+        $value['runtime']['stack_database_pending'] = !$stack && getenv('ARGWS_COMPANY_DB_PROFILE') && getenv('ARGWS_DB_HOST') === 'database';
         return $value;
     }
     public function save(array $actor,array $input): array
@@ -114,7 +115,13 @@ final class GlobalSettings
         if ($useStack) {
             $new['database'] = ['use_stack'=>true];
         } elseif (isset($input['database'])) {
-            $new['database']['use_stack'] = false;
+            unset($new['database']['use_stack']);
+            if (isset($input['database']['use_stack']) && $old['runtime']['stack_database_available']) {
+                $new['database']['manual_override'] = true;
+            }
+            if (!DockerDatabase::inherit($new['database'])) {
+                $new['database']['use_stack'] = false;
+            }
         } else {
             // Preserve an implicit default when saving unrelated preferences before the stack is ready.
             unset($new['database']['use_stack']);

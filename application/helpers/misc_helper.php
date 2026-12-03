@@ -498,28 +498,36 @@ function _maybe_mistaken_login_area_check_performed()
 }
 
 /**
- * Keep the native green dashboard highlight for a pending update.
+ * Return notice data for this administrator, an empty array for a legacy highlight, or null.
  * Old databases can contain just the opening alert markup and "Ol".
  */
-function app_dashboard_update_highlight()
+function app_dashboard_update_notice(): ?array
 {
     if (!is_admin()) {
-        return false;
+        return null;
     }
 
     $marker = trim((string) get_option('update_info_message'));
     $release = str_replace('.', '', ARGWS_VERSION);
     if (preg_match('/^release:([0-9]+):([0-9]+)$/D', $marker, $match)) {
         if ($match[2] !== $release || (int) $match[1] >= (int) $release
-            || (int) get_instance()->app->get_current_db_version() !== (int) $release) {
-            return false;
+            || (int) get_instance()->app->get_current_db_version() !== (int) $release
+            || (string) get_staff_meta(get_staff_user_id(), 'dashboard_release_seen') === $release) {
+            return null;
         }
-    } elseif (!preg_match('~^(?:<div class="col-md-12">\s*<div class="alert alert-success bold">\s*<h4 class="bold">)?O[il]!?$~iD', $marker)) {
-        return false;
+        $notesFile = APPPATH . 'config/release-notes/' . ARGWS_VERSION . '.txt';
+        return [
+            'previousVersion' => (int) $match[1],
+            'notes' => is_readable($notesFile) ? trim((string) file_get_contents($notesFile)) : '',
+        ];
+    }
+
+    if (!preg_match('~^(?:<div class="col-md-12">\s*<div class="alert alert-success bold">\s*<h4 class="bold">)?O[il]!?$~iD', $marker)) {
+        return null;
     }
 
     update_option('update_info_message', '');
-    return true;
+    return [];
 }
 
 function show_pdf_unable_to_get_image_size_error()

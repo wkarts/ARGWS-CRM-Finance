@@ -63,6 +63,32 @@ if ($mode === 'empty-protocol') {
     };
 }
 $settings = new GlobalSettings($app);
+if ($mode === 'environment') {
+    $actor = ['platform_admin'=>true,'id'=>null];
+    putenv('SMTP_ADDRESS=smtp.example.test');
+    putenv('SMTP_PORT=465');
+    putenv('SMTP_USERNAME=conta');
+    putenv('MAILER_SENDER_EMAIL=Financeiro <contato@example.test>');
+    putenv('SMTP_PASSWORD=');
+    verify(!$settings->get(true)['smtp']['enabled'], 'SMTP autenticado incompleto fica desligado');
+    putenv('SMTP_PASSWORD=temporary-one');
+    $smtp = $settings->get(true)['smtp'];
+    verify($smtp['enabled'] && $smtp['password_set'] && !isset($smtp['password']) && $smtp['sender_name']==='Financeiro'
+        && $smtp['sender']==='contato@example.test' && $smtp['encryption']==='ssl', 'SMTP seguro herdado do ambiente');
+    $settings->save($actor, ['smtp'=>$smtp + ['password'=>'']]);
+    putenv('SMTP_PASSWORD=temporary-two');
+    verify(GlobalSmtp::read($app)['password']==='temporary-two', 'Salvar formulário mantém rotação pelo ambiente');
+    $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['smtp_default',$app->vault->seal(GlobalSmtp::defaults())]);
+    verify(GlobalSmtp::read($app)['enabled'], 'Padrão legado vazio também herda o ambiente');
+    $settings->save($actor,['smtp'=>['enabled'=>false]]);
+    verify(!GlobalSmtp::read($app)['enabled'], 'Desativação explícita preservada');
+    $settings->save($actor,['smtp'=>['host'=>'manual.example.test','password'=>'manual-test','enabled'=>true]]);
+    verify(GlobalSmtp::read($app)['host']==='manual.example.test', 'Personalização tem prioridade');
+    $app->db->exec('DELETE FROM pme_settings WHERE name=?',['smtp_default']);
+    putenv('SMTP_PORT=invalid');
+    verify(!GlobalSmtp::read($app)['enabled'] && !empty($settings->get(true)['smtp']['environment_error']), 'Ambiente inválido mantém acesso ao painel');
+    echo "OK SMTP ambiente\n"; exit;
+}
 verify(!$settings->get(true)['smtp']['enabled'], 'Padrão inicial desligado');
 $actor=['platform_admin'=>true,'id'=>null];
 $password='synthetic-secret-'.bin2hex(random_bytes(10));

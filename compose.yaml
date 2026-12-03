@@ -1,7 +1,7 @@
 name: argws-crm
 services:
   web:
-    image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-4.0.9}
+    image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-4.1.0}
     restart: unless-stopped
     environment:
       ARGWS_DB_HOST: ${ARGWS_DB_HOST:-}
@@ -10,6 +10,13 @@ services:
       ARGWS_DB_PASSWORD: ${ARGWS_DB_PASSWORD:-}
       ARGWS_SETUP_TOKEN: ${ARGWS_SETUP_TOKEN:-}
       CRM_SUPPORT_WHATSAPP: ${CRM_SUPPORT_WHATSAPP:-}
+      ARGWS_HTTP_BIND: ${ARGWS_HTTP_BIND:-127.0.0.1}
+      MAILER_SENDER_EMAIL: ${MAILER_SENDER_EMAIL:-}
+      SMTP_ADDRESS: ${SMTP_ADDRESS:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_ENCRYPTION: ${SMTP_ENCRYPTION:-}
       CRM_SUPPORT_EMAIL: ${CRM_SUPPORT_EMAIL:-}
       CRM_SUPPORT_SITE_URL: ${CRM_SUPPORT_SITE_URL:-}
       CRM_HIDDEN_RESOURCES: ${CRM_HIDDEN_RESOURCES:-}

@@ -16,9 +16,13 @@
         <div class="row">
             <?php $this->load->view('admin/includes/alerts'); ?>
 
-            <?php $updateHighlight = app_dashboard_update_highlight(); ?>
-            <?php if ($updateHighlight) { ?>
+            <?php $updateNotice = app_dashboard_update_notice(); ?>
+            <?php if ($updateNotice !== null) { ?>
                 <div class="col-md-12"><div class="alert alert-success bold clearfix">
+                <?php if ($updateNotice) {
+                    $this->load->view('admin/dashboard/release_notice', $updateNotice);
+                    update_staff_meta(get_staff_user_id(), 'dashboard_release_seen', str_replace('.', '', ARGWS_VERSION));
+                } ?>
             <?php } ?>
 
             <?php hooks()->do_action('before_start_render_dashboard_content'); ?>
@@ -61,7 +65,7 @@
 
             <?php hooks()->do_action('after_dashboard'); ?>
 
-            <?php if ($updateHighlight) { ?>
+            <?php if ($updateNotice !== null) { ?>
                 </div></div>
             <?php } ?>
         </div>
