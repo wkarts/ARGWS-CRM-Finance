@@ -4,6 +4,8 @@ on:
     workflows:
       - "Rota segura callback Asaas"
       - "Origem e remocao segura Asaas"
+      - "Versão e migrations dos módulos"
+      - "Versão e migrations do núcleo"
       - "Containers ARGWS CRM"
       - "Interface CRM e catálogo de pagamentos"
       - "ARGWS CRM Deployer - binários e releases"

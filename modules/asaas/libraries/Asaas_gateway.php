@@ -376,6 +376,11 @@ class Asaas_gateway extends App_gateway
         $this->adapter = new \Asaas\AsaasAdapter($this->provider, $this);
     }
 
+    public function getAdapter(): \Asaas\AsaasAdapter
+    {
+        return $this->adapter;
+    }
+
     public function getProvider(): AsaasSdkProvider
     {
         return $this->provider;
