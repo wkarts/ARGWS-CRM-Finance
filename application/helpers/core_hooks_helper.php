@@ -66,6 +66,9 @@ function core_merge_fields($fields)
  */
 function _maybe_add_estimate_request_link_in_customers_area()
 {
+    if (!estimate_requests_enabled()) {
+        return;
+    }
     $formId = get_option('show_estimate_request_in_customers_area');
 
     if ($formId != 0) {

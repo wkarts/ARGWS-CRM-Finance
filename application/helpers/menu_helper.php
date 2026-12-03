@@ -191,7 +191,7 @@ function app_init_admin_sidebar_menu_items()
         ]);
     }
 
-    if ((staff_can('view',  'estimate_request') || staff_can('view_own',  'estimate_request'))) {
+    if (estimate_requests_enabled() && (staff_can('view',  'estimate_request') || staff_can('view_own',  'estimate_request'))) {
         $CI->app_menu->add_sidebar_menu_item('estimate_request', [
             'name'     => _l('estimate_request'),
             'href'     => admin_url('estimate_request'),
@@ -550,28 +550,28 @@ function app_init_admin_sidebar_menu_items()
         ]);
     }
 
-    if (staff_can('view',  'settings')) {
+    if (estimate_requests_enabled() && staff_can('view',  'settings')) {
         $CI->app_menu->add_setup_menu_item('estimate_request', [
             'collapse' => true,
             'name'     => _l('acs_estimate_request'),
             'position' => 34,
             'badge'    => [],
         ]);
+
+        $CI->app_menu->add_setup_children_item('estimate_request', [
+            'slug'     => 'estimate-request-forms',
+            'name'     => _l('acs_estimate_request_forms'),
+            'href'     => admin_url('estimate_request/forms'),
+            'position' => 5,
+            'badge'    => [],
+        ]);
+
+        $CI->app_menu->add_setup_children_item('estimate_request', [
+            'slug'     => 'estimate-request-statuses',
+            'name'     => _l('acs_estimate_request_statuses_submenu'),
+            'href'     => admin_url('estimate_request/statuses'),
+            'position' => 10,
+            'badge'    => [],
+        ]);
     }
-
-    $CI->app_menu->add_setup_children_item('estimate_request', [
-        'slug'     => 'estimate-request-forms',
-        'name'     => _l('acs_estimate_request_forms'),
-        'href'     => admin_url('estimate_request/forms'),
-        'position' => 5,
-        'badge'    => [],
-    ]);
-
-    $CI->app_menu->add_setup_children_item('estimate_request', [
-        'slug'     => 'estimate-request-statuses',
-        'name'     => _l('acs_estimate_request_statuses_submenu'),
-        'href'     => admin_url('estimate_request/statuses'),
-        'position' => 10,
-        'badge'    => [],
-    ]);
 }

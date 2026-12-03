@@ -37,7 +37,7 @@ $statusClasses = ['active'=>'success','provisioning'=>'info','maintenance'=>'war
     <div><h1><?= $tab==='modules'?'Módulos por empresa':'Empresas' ?></h1><?php if ($tab === 'modules'): ?><p class="text-muted">Selecione uma empresa para gerenciar seus módulos.</p><?php endif; ?></div>
     <div class="pme-heading-actions">
       <?php if($orgs || (int)$actor['platform_admin']): ?><button type="button" class="btn btn-default pme-btn pme-btn-secondary" data-page="organizations"><i class="fa fa-sitemap" aria-hidden="true"></i> Organizações</button><?php endif; ?>
-      <?php if($canCreate): ?><button type="button" class="btn btn-primary pme-btn" id="pme-new"><i class="fa fa-plus" aria-hidden="true"></i> Nova empresa</button><?php endif; ?>
+      <?php if($canCreate): ?><button type="button" class="btn btn-default pme-btn" id="pme-import-open"><i class="fa fa-list" aria-hidden="true"></i> Cadastro em massa</button><button type="button" class="btn btn-primary pme-btn" id="pme-new"><i class="fa fa-plus" aria-hidden="true"></i> Nova empresa</button><?php endif; ?>
     </div>
   </div>
   <section class="pme-metrics" aria-label="Resumo das empresas">
@@ -194,5 +194,6 @@ $statusClasses = ['active'=>'success','provisioning'=>'info','maintenance'=>'war
       </div>
     </div>
   </div>
+  <?php if ($canCreate): include __DIR__.'/company_import.php'; endif; ?>
   <script type="application/json" id="pme-bootstrap"><?= json_encode($bootstrap,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
 </div>

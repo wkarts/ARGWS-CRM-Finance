@@ -16,6 +16,7 @@
          if(!$existing&&!empty($input['company_id'])){throw new Failure('impact_required','Revise e confirme o impacto antes de reprovisionar.',409);}
          $registration=$existing&&$existing['status']==='draft'&&($this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$existing['id']])['status']??'')==='draft';
          $global=(new GlobalSettings($this->app))->get();
+         unset($global['smtp']);
          $org=(string)($existing['organization_id']??$input['organization_id']??'');$this->app->catalog->assertManager($actor,$org);
          if(!$this->app->db->one('SELECT id FROM pme_organizations WHERE id=? AND active=1',[$org])){throw new Failure('organization_inactive','Selecione uma organização ativa.');}
          $prefix=(string)($registration?($input['prefix']??$existing['table_prefix']):($existing['table_prefix']??$input['prefix']??''));
@@ -107,13 +108,21 @@
          if(!empty($p['certificate_required'])){$s[]=['type'=>'certificate','label'=>'Validar certificado A1 da empresa','status'=>'pending'];}
          $s[]=['type'=>'dns','label'=>GlobalSettings::customDns($p['global_snapshot']['dns'])?'Aplicar endereços personalizados':'Usar endereço atual da aplicação','status'=>'pending'];$s[]=['type'=>'verify','label'=>'Verificar recursos e liberar acesso','status'=>'pending'];return $s;
      }
-     public function begin(array $actor,array $input,bool $keepSuspended=false): array
+     public function begin(array $actor,array $input,bool $keepSuspended=false,bool $companyImport=false): array
      {
          $key=(string)($input['request_key']??'');if(!preg_match('/\A[a-f0-9]{32,64}\z/',$key)){throw new Failure('request_key','Abra novamente o assistente para iniciar uma solicitação válida.');}
          $p=$this->normalize($actor,$input);if($keepSuspended){if($p['mode']!=='database'){throw new Failure('restore_exclusive','A criação por backup exige banco exclusivo.');}$p['keep_suspended']=true;}$digest=$this->app->vault->mac(json_encode($p,JSON_THROW_ON_ERROR));$lock=new AdvisoryLock($this->app,'onboarding-request:'.$key);
          $existing=$this->app->db->one('SELECT * FROM pme_onboardings WHERE request_key=?',[$key]);if($existing){if($existing['actor_id']!==$actor['id']||!hash_equals($existing['digest'],$digest)){throw new Failure('request_conflict','Solicitação já utilizada com outros dados.',409);}return $this->status($actor,$existing['id']);}
          $orgLock=new AdvisoryLock($this->app,'organization:'.$p['organization_id']);
          if(!$this->app->db->one('SELECT id FROM pme_organizations WHERE id=? AND active=1',[$p['organization_id']])){throw new Failure('organization_inactive','Organização inativa.');}
+         if ($companyImport) {
+             if ((new CompanyProfile($this->app))->registeredCnpj($p['organization_id'], $p['profile']['cnpj'])) {
+                 throw new Failure('cnpj_registered', 'CNPJ já cadastrado nesta organização.', 409);
+             }
+             if (empty($input['save_only']) && $p['db_operation'] !== 'automatic') {
+                 throw new Failure('batch_database_mode', 'O provisionamento em lote exige o modo automático de banco de dados.');
+             }
+         }
          $draft=!empty($input['save_only']);if(!$draft){$this->preflight($p);}elseif($this->app->db->one('SELECT id FROM pme_companies WHERE organization_id=? AND slug=?',[$p['organization_id'],$p['slug']])){throw new Failure('existing_registration','Este identificador já está cadastrado nesta organização.',409);}$p['registration_only']=$draft;$company=Id::new();if($p['mode']==='prefix'&&$p['prefix']===''){$p['prefix']='e'.substr($company,0,12).'_';}$release=(new CompanyManager($this->app))->release();$p['release_id']=$release['id'];$p['execution_id']=Id::new();
          $p['resume_authorized']=true;
          $this->app->db->transaction(function()use($actor,$p,$company,$key,$digest,$release,$draft){
@@ -162,6 +171,7 @@
          $p=$old?$this->app->vault->open($old['payload']):[];$release=$manager->release();
          if($operation==='retry'&&$p){
              $currentGlobal=(new GlobalSettings($this->app))->get();
+             unset($currentGlobal['smtp']);
              if(($p['db_operation']??'manual')==='automatic'){
                  // Destination naming is immutable after reservation; only credentials and service preferences refresh.
                  foreach(['host','port','shared_database','database_pattern','user_host'] as $key){$currentGlobal['database'][$key]=$p['global_snapshot']['database'][$key];}

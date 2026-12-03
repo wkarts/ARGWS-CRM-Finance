@@ -77,6 +77,7 @@
 <hr />
 <?php render_yes_no_option('knowledge_base_without_registration', 'settings_clients_allow_kb_view_without_registration'); ?>
 <hr />
+<?php if (estimate_requests_enabled()) { ?>
 <div class="form-group">
 	<?php
     $this->load->model('estimate_request_model');
@@ -104,6 +105,7 @@
 		<?php } ?>
 	</select>
 </div>
+<?php } ?>
 <?php $default_contact_permissions = unserialize(get_option('default_contact_permissions')); ?>
 <div class="form-group">
 	<label for="" class="control-label"><?php echo _l('default_contact_permissions'); ?></label>

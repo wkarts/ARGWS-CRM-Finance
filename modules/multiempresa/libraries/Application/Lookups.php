@@ -13,19 +13,21 @@ final class Lookups
     private const BUDGET=12;
     public function __construct(private App $app,private ?HttpClient $http=null){$this->http??=new HttpClient();}
 
-    public function lookup(array $actor,string $type,string $value): array
+    public function lookup(array $actor,string $type,string $value,bool $withStateRegistration=false): array
     {
         if(!in_array($type,['cnpj','cep'],true)){throw new Failure('lookup_type','Consulta inválida.');}
         $value=$type==='cnpj'?CompanyProfile::cnpj($value):preg_replace('/[\s-]/','',$value);
         if($type==='cep'&&!preg_match('/\A[0-9]{8}\z/',$value)){throw new Failure('cep','CEP inválido.');}
-        $key=hash('sha256','public-lookup-v1:'.$type.':'.$value);
+        $withStateRegistration = $withStateRegistration && $type === 'cnpj';
+        $key=hash('sha256','public-lookup-v1:'.$type.':'.$value.($withStateRegistration ? ':ie' : ''));
         $cached=$this->cached($key);
         if($cached!==null){return $this->response($cached);}
         try{$lock=new AdvisoryLock($this->app,'lookup:'.$key);}catch(Failure $e){if($e->reason!=='operation_busy'){throw $e;}return $this->response([]);}
         $cached=$this->cached($key);
         if($cached!==null){return $this->response($cached);}
         $result=[];$attempts=[];$deadline=microtime(true)+self::BUDGET;
-        foreach(self::PROVIDERS[$type] as $provider){
+        $providers = $withStateRegistration ? ['cnpjws','brasilapi','receitaws'] : self::PROVIDERS[$type];
+        foreach($providers as $provider){
             $remaining=(int)floor($deadline-microtime(true));if($remaining<1){break;}
             try{
                 // Public CNPJWS/ReceitaWS quotas are per origin, not per logged-in user.
@@ -40,11 +42,12 @@ final class Lookups
                 if(!array_intersect($useful,array_keys($data))){$data=[];}
                 foreach($data as $k=>$v){if(!isset($result[$k])){$result[$k]=$v;}}
                 $attempts[]=['provider'=>$provider,'status'=>$data?'ok':'empty'];
-                if($this->complete($type,$result)){break;}
+                if($this->complete($type,$result) && (!$withStateRegistration || isset($result['state_registration']))){break;}
             }catch(\Throwable $e){$attempts[]=['provider'=>$provider,'status'=>'failed','reason'=>$e instanceof Failure?$e->reason:'provider_error'];}
         }
         if($result){
-            $expires=time()+($this->complete($type,$result)?21600:300);
+            $complete = $this->complete($type,$result) && (!$withStateRegistration || isset($result['state_registration']));
+            $expires=time()+($complete?21600:300);
             $this->app->db->transaction(function()use($key,$result,$expires){
                 $this->app->db->exec('DELETE FROM pme_lookup_cache WHERE cache_key=? OR expires_at<?',[$key,time()]);
                 $this->app->db->exec('INSERT INTO pme_lookup_cache(cache_key,data,expires_at) VALUES(?,?,?)',[$key,$this->app->vault->seal($result),$expires]);

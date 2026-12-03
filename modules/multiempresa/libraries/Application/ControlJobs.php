@@ -24,8 +24,8 @@ final class ControlJobs
             throw $e;
         }
         // A prior process may have died in a DDL operation. Do not repeat it automatically.
-        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change')");
-        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' AND type NOT IN ('restore','module_change') ORDER BY created_at,id LIMIT 1");
+        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change','company_import')");
+        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' AND type NOT IN ('restore','module_change','company_import') ORDER BY created_at,id LIMIT 1");
         if (!$j) {
             return false;
         }

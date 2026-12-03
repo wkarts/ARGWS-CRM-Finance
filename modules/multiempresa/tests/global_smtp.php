@@ -75,6 +75,27 @@ verify(!str_contains(json_encode($app->db->all('SELECT value FROM pme_settings')
 $settings->save($actor,['smtp'=>['password'=>'','port'=>465]]);
 verify(GlobalSmtp::read($app)['password']===$password, 'Edição mantém senha');
 refuse(fn()=>$settings->save($actor,['smtp'=>['host'=>'outro.test']]));
+if ($mode === 'relay') {
+    $settings->save($actor,['smtp'=>['enabled'=>true,'username'=>'','clear_password'=>true,'encryption'=>'none']]);
+    verify(!GlobalSmtp::visible(GlobalSmtp::read($app))['password_set'], 'Remoção explícita da senha');
+    SmtpBridge::register();
+    verify(get_instance()->email->config['smtp_auth'] === false && get_option('smtp_password') === '', 'Relay sem autenticação');
+    echo "OK SMTP relay\n"; exit;
+}
+if ($mode === 'perfex-import') {
+    $legacy = ['enabled'=>true, 'host'=>'smtp.perfex.test','port'=>587,'encryption'=>'tls',
+        'username'=>'', 'password'=>$password, 'sender'=>'legacy@example.test'];
+    $app->db->exec('DELETE FROM pme_settings WHERE name=?',['smtp_default']);
+    $app->db->exec('UPDATE pme_settings SET value=? WHERE name=?',
+        [$app->vault->seal(['smtp'=>$legacy,'users'=>['initial_admin'=>'current']]),'global_configuration']);
+    GlobalSmtp::importLegacy($app); GlobalSmtp::importLegacy($app);
+    $stored = GlobalSmtp::read($app);
+    verify($stored['password']===$password && $stored['host']===$legacy['host'], 'Upgrade do SMTP Perfex');
+    verify($settings->get()['users']['initial_admin']==='current' && !$settings->get(true)['smtp']['username'], 'Preferências preservadas');
+    SmtpBridge::register();
+    verify(get_instance()->email->config['smtp_user']===$legacy['sender'], 'Autenticação com o remetente');
+    echo "OK SMTP perfex-import\n"; exit;
+}
 if ($mode === 'disabled') { $settings->save($actor,['smtp'=>['enabled'=>false]]); }
 if ($mode === 'vault-error') {
     $app->db->exec('UPDATE pme_settings SET value=? WHERE name=?', ['invalido','smtp_default']);

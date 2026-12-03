@@ -10,6 +10,7 @@ on:
       - modules/pige_bridge/**
       - tests/finance_resource_catalog.php
       - tests/dashboard_release_notice.php
+      - tests/estimate_request_setting.php
       - tests/finance_provision_upgrade.php
       - tests/test_module_migration_convention.py
       - docs/module-migrations.md
@@ -25,6 +26,7 @@ on:
       - modules/pige_bridge/**
       - tests/finance_resource_catalog.php
       - tests/dashboard_release_notice.php
+      - tests/estimate_request_setting.php
       - tests/finance_provision_upgrade.php
       - tests/test_module_migration_convention.py
       - docs/module-migrations.md
@@ -51,10 +53,13 @@ jobs:
           php tests/finance_resource_catalog.php
           php tests/finance_provision_upgrade.php
           php tests/dashboard_release_notice.php
+          php tests/estimate_request_setting.php
       - name: Validar SMTP global e módulos retirados
         run: |
           php -r 'exit(extension_loaded("pdo_sqlite") ? 0 : 1);'
-          for scenario in global local primary primary-local oauth mail editor disabled native-file vault-error empty-protocol; do
+          php modules/multiempresa/tests/company_import.php
+          php modules/multiempresa/tests/lookups.php
+          for scenario in relay perfex-import global local primary primary-local oauth mail editor disabled native-file vault-error empty-protocol; do
             php modules/multiempresa/tests/global_smtp.php "$scenario"
           done
           php modules/multiempresa/tests/retired_resources.php

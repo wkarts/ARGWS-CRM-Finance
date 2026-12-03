@@ -45,9 +45,10 @@
             <label class="form-group pme-field">E-mail do remetente<input class="form-control" type="email" name="smtp[sender]"></label>
             <label class="form-group pme-field">Servidor SMTP<input class="form-control" name="smtp[host]"></label>
             <label class="form-group pme-field">Porta<input class="form-control" type="number" min="1" max="65535" name="smtp[port]"></label>
-            <label class="form-group pme-field">Criptografia<select class="form-control" name="smtp[encryption]"><option value="ssl">TLS implícito (SSL)</option><option value="tls">STARTTLS</option></select></label>
+            <label class="form-group pme-field">Criptografia<select class="form-control" name="smtp[encryption]"><option value="ssl">TLS implícito (SSL)</option><option value="tls">STARTTLS</option><option value="none">Sem criptografia (relay sem senha)</option></select></label>
             <label class="form-group pme-field">Usuário SMTP<input class="form-control" name="smtp[username]" autocomplete="off"></label>
             <label class="form-group pme-field">Senha SMTP<input class="form-control" type="password" autocomplete="new-password" name="smtp[password]"></label>
+            <label><input type="checkbox" name="smtp[clear_password]"> Remover a senha SMTP salva</label>
           </div>
         </div>
       </details>

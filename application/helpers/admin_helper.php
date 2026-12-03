@@ -572,8 +572,6 @@ function _maybe_system_setup_warnings()
         hooks()->add_action('smtp_test_email_success', [new PopupMessage('app\services\messages\MailConfigured'), 'check']);
     }
 
-    // Check for just updates message
-    hooks()->add_action('before_start_render_dashboard_content', '_maybe_show_just_updated_message');
     // Check whether mod_security is enabled
     hooks()->add_action('before_start_render_dashboard_content', [new Message('app\services\messages\ModSecurityEnabled'), 'check']);
     // Check if there is index.html file in the root crm directory, on some servers if this file exists eq default server index.html file the authentication/login page may not work properly

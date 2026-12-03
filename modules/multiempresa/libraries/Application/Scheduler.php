@@ -13,6 +13,8 @@ final class Scheduler
         try {
             (new RestoreJobs($this->app))->runQueued();
             (new ModuleJobs($this->app))->runQueued();
+            $imports = new CompanyImport($this->app);
+            if ($id = $imports->next()) { $imports->launch($id); }
             (new CoreMaintenance($this->app))->synchronize();
             // Failed automatic maintenance resumes without requiring an administrator to repair SQL.
             foreach($this->app->db->all("SELECT c.id FROM pme_companies c LEFT JOIN pme_settings s ON s.name=CONCAT('core:',c.id) JOIN pme_gate g ON g.id=1 JOIN pme_releases r ON r.id=g.release_id WHERE c.schema_version>0 AND (c.schema_version<>r.version OR s.name IS NOT NULL) AND c.status<>'removed' ORDER BY c.id") as $pending){

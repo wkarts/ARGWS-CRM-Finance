@@ -1,3 +1,5 @@
+<?php render_yes_no_option('enable_estimate_requests', 'enable_estimate_requests'); ?>
+<hr />
 <div class="row">
     <div class="col-md-6">
         <div class="form-group">

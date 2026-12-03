@@ -2,6 +2,12 @@
 
 defined('BASEPATH') or exit('No direct script access allowed');
 
+function estimate_requests_enabled()
+{
+    $setting = (string) get_option('enable_estimate_requests');
+    return $setting === '' || $setting === '1';
+}
+
 /**
  * Get Estimate short_url
  * @since  Version 2.7.3
