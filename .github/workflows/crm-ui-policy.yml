@@ -1,7 +1,7 @@
 name: Interface CRM e catálogo de pagamentos
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - application/**
       - modules/ideal/**

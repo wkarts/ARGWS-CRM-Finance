@@ -6,12 +6,6 @@ on:
         description: Atualizar no GHCR tags base/dependência que já existem
         type: boolean
         default: false
-  push:
-    branches: [develop, main]
-    paths:
-      - Dockerfile
-      - deploy/**
-      - .github/workflows/ghcr-sync-infrastructure.yml
   schedule:
     - cron: "17 4 * * 0"
 permissions:

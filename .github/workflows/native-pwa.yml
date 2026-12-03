@@ -1,6 +1,7 @@
 name: PWA nativo sem cache privado
 on:
   pull_request:
+    branches: [develop]
     paths: ['pwa.php', 'assets/pwa/**', 'application/config/branding.php', 'application/helpers/pwa_helper.php', 'application/helpers/assets_helper.php', 'assets/images/argws/**', 'tests/brand_assets_smoke.php', 'tests/crm_ui_branding.php', 'application/views/**', 'tests/*native_pwa*', '.github/workflows/native-pwa.yml']
   push:
     branches: [main, develop]

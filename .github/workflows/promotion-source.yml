@@ -1,0 +1,19 @@
+name: Origem da promoção para main
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+permissions: {}
+jobs:
+  origem:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir origem da PR de produção
+        env:
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [[ "$SOURCE" != "$GITHUB_REPOSITORY" || "$BRANCH" != develop ]]; then
+            echo "::error::Envie a PR de trabalho para develop. A promoção de develop é automática."
+            exit 1
+          fi

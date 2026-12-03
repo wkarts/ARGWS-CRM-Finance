@@ -2,61 +2,104 @@ name: Promover Finance de develop para main
 on:
   workflow_run:
     workflows:
-      - "Contratos do Asaas Finance"
-      - "Versão e migrations dos módulos"
-      - "Versão e migrations do núcleo"
-      - "Containers ARGWS CRM"
-      - "Interface CRM e catálogo de pagamentos"
-      - "ARGWS CRM Deployer - binários e releases"
-      - "Integridade das stacks ARGWS CRM"
-      - "Fundação cadastral de emitentes"
-      - "PWA nativo sem cache privado"
-      - "Ponte opcional PIGE"
-      - "Calendario das faturas recorrentes"
-      - "Regras recorrentes independentes"
-    types: [completed]
+      - Containers ARGWS CRM
+      - Contratos do Asaas Finance
+      - ARGWS CRM Deployer - binários e releases
+      - Integridade das stacks ARGWS CRM
+      - Fundação cadastral de emitentes
+      - PWA nativo sem cache privado
+      - Ponte opcional PIGE
     branches: [develop]
-permissions:
-  contents: read
+    types: [completed]
+  workflow_dispatch:
+permissions: {}
+concurrency: finance-promotion
 jobs:
-  merge-promotion:
-    concurrency: finance-merge-promotion
+  validar:
     if: >-
       github.repository == 'wkarts/ARGWS-CRM-Finance' &&
-      github.event_name == 'workflow_run' &&
-      github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      checks: read
+      statuses: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.candidate.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - id: candidate
+        name: Conferir a PR integrada e a homologação do mesmo commit
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          sha=$(gh api "$repo/git/ref/heads/develop" --jq '.object.sha')
+          if [[ -n "$EVENT_SHA" && "$sha" != "$EVENT_SHA" ]]; then exit 0; fi
+          relation=$(gh api "$repo/compare/main...$sha" --jq '.status')
+          if [[ "$relation" == identical || "$relation" == behind ]]; then exit 0; fi
+          [[ "$relation" == ahead ]] || { echo "::error::A main divergiu de develop."; exit 1; }
+          number=$(gh api "$repo/commits/$sha/pulls" --jq ".[] | select(.base.ref == \"develop\" and .merged_at != null and .merge_commit_sha == \"$sha\") | .number")
+          [[ "$number" =~ ^[0-9]+$ ]] || { echo "O commit não corresponde ao merge de uma PR em develop."; exit 0; }
+          gh pr checks "$number" --repo "$GH_REPO" --json name,bucket --jq '.' > "$RUNNER_TEMP/feature.json"
+          jq -e '([.[] | select(.bucket == "pass") | .name] as $ok |
+            (["core-release-delta","module-migration-delta","Compilar FrankenPHP sem publicar (pull request)"] - $ok | length) == 0)
+            and all(.[]; .bucket == "pass" or .bucket == "skipping")' "$RUNNER_TEMP/feature.json"
+          runs=$(gh api --paginate "$repo/actions/runs?branch=develop&event=push&head_sha=$sha&per_page=100" --jq '.workflow_runs[] | {name,status,conclusion}')
+          if ! jq -se 'any(.[]; .name == "Containers ARGWS CRM" and .conclusion == "success") and
+            all(.[]; .status == "completed" and .conclusion == "success")' <<<"$runs"; then
+            echo "Aguardando a aprovação dos workflows de push da develop."
+            exit 0
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  promover:
+    needs: validar
+    if: needs.validar.outputs.sha != ''
+    runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
+      actions: write
       checks: read
       statuses: read
-      actions: write
     env:
-      GH_TOKEN: ${{ secrets.FINANCE_RELEASE_TOKEN || github.token }}
-      INTERNAL_TOKEN: ${{ secrets.FINANCE_RELEASE_TOKEN == '' }}
+      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      CANDIDATE: ${{ needs.validar.outputs.sha }}
     steps:
-      - name: Mesclar após a conclusão de todos os checks
-        shell: bash
+      - name: Abrir a PR de promoção, integrar e despachar a release
         run: |
           set -euo pipefail
-          pr=$(gh pr list --repo "$GH_REPO" --base main --head develop --state open \
-            --json number,headRepositoryOwner,headRefOid,reviewDecision,mergeStateStatus,statusCheckRollup)
-          # Este job apenas lê metadados e nunca executa código da branch candidata.
-          if ! jq -e --arg sha "$HEAD_SHA" --arg owner "${GH_REPO%%/*}" '
-            length == 1 and (.[0] |
-              .headRefOid == $sha and .headRepositoryOwner.login == $owner and
-              .mergeStateStatus == "CLEAN" and .reviewDecision != "CHANGES_REQUESTED" and
-              ([.statusCheckRollup[] | select(.conclusion == "SUCCESS") | .name] as $names |
-                (["core-release-delta","module-migration-delta","Compilar FrankenPHP sem publicar (pull request)"] - $names | length) == 0) and
-              all(.statusCheckRollup[]; (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")) or .state == "SUCCESS")
-            )' <<<"$pr" >/dev/null; then exit 0; fi
-          number=$(jq -r '.[0].number' <<<"$pr")
-          gh pr merge "$number" --repo "$GH_REPO" --merge --match-head-commit "$HEAD_SHA"
-          if [[ "$INTERNAL_TOKEN" == true ]]; then
-            gh workflow run release-packages.yml --repo "$GH_REPO" --ref main
+          repo="repos/$GH_REPO"
+          [[ "$(gh api "$repo/git/ref/heads/develop" --jq '.object.sha')" == "$CANDIDATE" ]] || exit 0
+          [[ "$(gh api "$repo/compare/main...$CANDIDATE" --jq '.status')" == ahead ]] || exit 0
+          version=$(gh api "$repo/contents/VERSION?ref=$CANDIDATE" --jq '.content' | base64 -d)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          number=$(gh pr list --repo "$GH_REPO" --head develop --base main --state open --json number --jq '.[0].number // empty')
+          if [[ -z "$number" ]]; then
+            url=$(gh pr create --repo "$GH_REPO" --base main --head develop --title "release: publica o Finance $version" \
+              --body "Promove o commit $CANDIDATE, validado na PR de trabalho e na homologação em develop. Publica a imagem multiarquitetura, os pacotes e o instalador da versão $version.")
+            number=${url##*/}
           fi
+          # A PR pode receber checks adicionais ou uma revisão obrigatória por ruleset.
+          for attempt in {1..30}; do
+            pr=$(gh pr view "$number" --repo "$GH_REPO" --json headRefOid,baseRefOid,mergeStateStatus,reviewDecision,statusCheckRollup)
+            [[ "$(jq -r .headRefOid <<<"$pr")" == "$CANDIDATE" ]] || exit 0
+            if jq -e '.mergeStateStatus == "CLEAN" and (.reviewDecision | IN("CHANGES_REQUESTED","REVIEW_REQUIRED") | not) and
+              all(.statusCheckRollup[]; (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")) or .state == "SUCCESS")' <<<"$pr" >/dev/null; then break; fi
+            if [[ "$attempt" == 30 ]]; then echo "::error::A PR de promoção ainda possui um bloqueio."; exit 1; fi
+            sleep 5
+          done
+          base=$(jq -r .baseRefOid <<<"$pr")
+          [[ "$(gh api "$repo/compare/$base...$CANDIDATE" --jq '.status')" == ahead ]]
+          gh pr merge "$number" --repo "$GH_REPO" --merge --match-head-commit "$CANDIDATE"
+          merged=$(gh pr view "$number" --repo "$GH_REPO" --json mergeCommit --jq '.mergeCommit.oid')
+          [[ "$(gh api "$repo/git/commits/$merged" --jq .tree.sha)" == "$(gh api "$repo/git/commits/$CANDIDATE" --jq .tree.sha)" ]]
+          [[ "$(gh api "$repo/git/ref/heads/main" --jq '.object.sha')" == "$merged" ]]
+          gh workflow run release-packages.yml --repo "$GH_REPO" --ref main

@@ -1,7 +1,7 @@
 name: Contratos do Asaas Finance
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths: &paths
       - modules/asaas/**
       - application/libraries/App_module_migration.php

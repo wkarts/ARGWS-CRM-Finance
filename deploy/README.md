@@ -66,7 +66,7 @@ Use argws-crm-deployer-win-x64.exe interactive para preparar a stack com prompts
 
 ## Promoção e instalação de módulos no Finance
 
-Abra as PRs de trabalho contra `develop`. O check de versão reserva `main` para a promoção da própria `develop`. O job final da publicação de homologação abre ou reutiliza a PR de `develop` para `main` após o build de homologação. A conclusão dos checks aciona a verificação do SHA e o merge. O repositório precisa permitir que GitHub Actions crie pull requests. O token interno pode exigir aprovação dos workflows da PR pelo GitHub. Para operação sem essa intervenção, configure o secret de Actions `FINANCE_RELEASE_TOKEN` com acesso exclusivo ao repositório, escrita em Contents e Pull requests e leitura em Actions, Checks e Commit statuses. Use uma identidade habilitada pelas regras de proteção de `main`. A publicação usa a versão registrada em `VERSION`.
+Abra as PRs de trabalho contra `develop`, branch padrão. Após o merge, a promoção confere a PR de origem, o SHA, os checks aplicáveis e o manifesto de homologação. O robô só abre a PR de produção quando `main` é ancestral desse commit. Depois do merge compara as árvores e despacha a release de `main`. O fluxo usa o token nativo e a permissão do repositório para o GitHub Actions criar PRs. A versão publicada vem de `VERSION`.
 
 As imagens de produção usam `ghcr.io/wkarts/argws-crm-finance`. O runtime PHP compilado possui uma imagem por arquitetura em `argws-crm-finance-runtime`. Uma alteração na receita ou no digest da base gera uma nova imagem. Para stacks existentes, confira `ARGWS_CRM_IMAGE` no arquivo `.env` antes de atualizar.
 
