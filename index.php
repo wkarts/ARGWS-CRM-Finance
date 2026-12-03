@@ -1,4 +1,7 @@
 <?php
+// BEGIN MULTIEMPRESA BOOTSTRAP
+if (is_file(__DIR__.'/modules/multiempresa/routing-bootstrap.php')) { require __DIR__.'/modules/multiempresa/routing-bootstrap.php'; }
+// END MULTIEMPRESA BOOTSTRAP
 if( ! ini_get('date.timezone') )
 {
    date_default_timezone_set('GMT');

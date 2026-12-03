@@ -1,0 +1,9 @@
+:8091 {
+    @ask path /authorize
+    handle @ask {
+        root * /opt/argws-domain-check
+        rewrite * /index.php
+        php_server
+    }
+    respond 404
+}

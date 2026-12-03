@@ -13,6 +13,8 @@ final class TlsPublisher
         $request = ['domain'=>$domain,'operation'=>$operation] + $certificate;
         if ($this->transport !== null) {
             $response = ($this->transport)($request);
+        } elseif (DockerTlsPublisher::online((string)getenv('ARGWS_COMPANY_TLS_DIRECTORY'))) {
+            $response = DockerTlsPublisher::request(getenv('ARGWS_COMPANY_TLS_DIRECTORY'),$domain,$operation,$certificate);
         } else {
             $socket = @stream_socket_client('unix:///run/multiempresa-tls.sock', $error, $message, 2);
             if (!$socket) {

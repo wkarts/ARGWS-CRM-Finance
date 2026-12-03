@@ -19,3 +19,5 @@
         php_server
     }
 }
+
+import /etc/caddy/domain-check.Caddyfile

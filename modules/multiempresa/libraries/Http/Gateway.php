@@ -18,7 +18,11 @@ final class Gateway
     {
         \Multiempresa\Perfex\Installer::assertEnabled($this->app);
         $tls = !empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off';
-        if (!$tls && in_array($_SERVER['REMOTE_ADDR'] ?? '', $this->app->config['trusted_proxies'] ?? [], true)) {
+        $trusted = $this->app->config['trusted_proxies'] ?? [];
+        if (!$tls && \Multiempresa\Integration\DockerTlsPublisher::online((string)getenv('ARGWS_COMPANY_TLS_DIRECTORY'))) {
+            $trusted = array_merge($trusted, gethostbynamel('edge') ?: []);
+        }
+        if (!$tls && in_array($_SERVER['REMOTE_ADDR'] ?? '', $trusted, true)) {
             $tls = ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
         }
         if ($this->secure() && !$tls) {

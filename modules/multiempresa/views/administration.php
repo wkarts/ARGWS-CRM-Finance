@@ -67,6 +67,7 @@
       <details class="pme-settings-group">
         <summary>Banco de dados</summary>
         <div class="pme-settings-body">
+          <label class="pme-check" id="pme-stack-db" hidden><input type="checkbox" name="database[use_stack]"> Usar o MySQL da instalação para criar um banco exclusivo por empresa</label>
           <div class="pme-form-grid">
             <label class="form-group pme-field">Operação padrão <select class="form-control" name="database[operation]"><option value="manual">Conexão manual com base existente</option><option value="automatic">Criar recursos automaticamente</option></select></label>
             <label class="form-group pme-field">Isolamento <select class="form-control" name="database[isolation]"><option value="database">Banco exclusivo por empresa</option><option value="prefix">Prefixo exclusivo em banco compartilhado</option></select></label>

@@ -1,0 +1,54 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli' || getenv('ARGWS_DB_NAME') !== 'finance_stack_test') { exit(1); }
+require '/app/modules/multiempresa/autoload.php';
+
+use Multiempresa\Application\{App,DatabaseProvisioning,DockerDatabase,GlobalSettings};
+use Multiempresa\Domain\Id;
+use Multiempresa\Infrastructure\{Files,Schema};
+use Multiempresa\Perfex\Installer;
+
+function verifyStack(bool $ok, string $message): void {
+    if (!$ok) { throw new RuntimeException($message); }
+}
+$config = ['central'=>['dsn'=>'mysql:host=database;dbname=finance_stack_test;charset=utf8mb4',
+    'username'=>getenv('ARGWS_DB_USER'),'password'=>getenv('ARGWS_DB_PASSWORD'),'table_prefix'=>'crm_multiempresa_'],
+    'root'=>'/app','state_dir'=>dirname(Installer::configPath()),'native_prefix'=>'crm_',
+    'master_key'=>base64_encode(random_bytes(32)),'native_url'=>'https://crm.example.test/'];
+$app = new App($config);
+Files::write(Installer::configPath(), '<?php return '.var_export($config,true).';');
+Schema::install($app->db,146);
+$app->db->pdo->exec('CREATE TABLE crm_modules(module_name VARCHAR(50), active INT)');
+$app->db->pdo->exec("INSERT INTO crm_modules VALUES('multiempresa',1)");
+$settings = new GlobalSettings($app);
+$db = $settings->get()['database'];
+verifyStack($db['use_stack'] && $db['operation']==='automatic' && $db['isolation']==='database','Stack database was not selected');
+verifyStack(!isset($settings->get(true)['database']['password']) && !getenv('MYSQL_ROOT_PASSWORD'), 'Administrative secret exposed');
+$actor = ['platform_admin'=>true,'id'=>null];
+$settings->save($actor,['database'=>['use_stack'=>true]]);
+$row = $app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
+verifyStack($app->vault->open($row['value'])['database']===['use_stack'=>true], 'Managed secret was copied');
+$org = $app->catalog->createOrganization($actor,'Stack','stack');
+$service = new DatabaseProvisioning($app);
+$connections = [];
+foreach (['alpha','beta'] as $slug) {
+    $id = Id::new();
+    $payload = ['mode'=>'database','db_operation'=>'automatic','global_snapshot'=>['database'=>$db],
+        'organization_id'=>$org,'slug'=>$slug,'prefix'=>'crm_'];
+    $first = $service->prepare($payload,$id)['runtime_connection'];
+    $again = $service->prepare($payload,$id)['runtime_connection'];
+    verifyStack($first===$again && $first['username']!==$db['username'], 'Retry changed tenant ownership');
+    $pdo = $app->storage('database')->connect($first);
+    $service->validateApplicationPermissions($pdo,'database',$first['database'],'crm_');
+    $pdo->exec('CREATE TABLE own_table(id INT)');
+    $connections[] = [$pdo,$first['database']];
+}
+verifyStack($connections[0][1]!==$connections[1][1], 'Tenants share a database');
+foreach (['finance_stack_test', $connections[1][1]] as $denied) {
+    try { $connections[0][0]->exec('USE `'.$denied.'`'); throw new RuntimeException('Cross-database access allowed'); }
+    catch (PDOException $e) { verifyStack((int)$e->errorInfo[1]===1044,'Unexpected DB error'); }
+}
+$app->db->exec('INSERT INTO pme_organization_hosts(host,organization_id,verified) VALUES(?,?,0)', ['tenant.example.test',$org]);
+$settings->save($actor,['database'=>['use_stack'=>false,'operation'=>'manual','isolation'=>'database']]);
+verifyStack(!$settings->get()['database']['use_stack'] && $settings->get()['database']['password']==='', 'Manual override used managed password');
+echo "Dois bancos reais, isolamento, credenciais de execução e reexecução verificados.\n";
