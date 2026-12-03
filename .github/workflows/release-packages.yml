@@ -418,3 +418,14 @@ jobs:
               exit 1
             }
           done
+      - name: Sincronizar develop com a release por fast-forward
+        env:
+          RELEASE_SHA: ${{ steps.version-source.outputs.release_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin refs/heads/develop:refs/remotes/origin/develop
+          if git merge-base --is-ancestor origin/develop "$RELEASE_SHA"; then
+            git push origin "$RELEASE_SHA:refs/heads/develop"
+          else
+            echo "Develop contém trabalho posterior independente da release." >> "$GITHUB_STEP_SUMMARY"
+          fi
