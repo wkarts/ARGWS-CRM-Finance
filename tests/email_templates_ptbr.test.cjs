@@ -145,3 +145,16 @@ test('a migração apenas insere ausentes ou atualiza defaults intactos', () => 
   assert.doesNotMatch(migration, /\bTRUNCATE\b|->delete\(/);
   assert.match(engine, /if \(\$oldTags\[0\] !== \$newTags\[0\] \|\| \$oldVariables\[0\] !== \$newVariables\[0\]\)/);
 });
+
+test('o editor resolve rótulos de fábrica preservando os marcadores e os nomes personalizados', () => {
+  const labels = JSON.parse(read('application/services/email_templates_ptbr/interface.json'));
+  assert.equal(labels.languages.portuguese_br, 'Português (Brasil)');
+  assert.equal(labels.groups.ticket, 'Chamado');
+  assert.equal(labels.groups.other, 'Outros');
+  assert.equal(labels.fields['{contact_firstname}']['Contact Firstname'] ?? Object.values(labels.fields['{contact_firstname}'])[0], 'Nome do contato');
+  assert.ok(Object.values(labels.fields['{ticket_id}']).includes('ID do chamado'));
+  const view = read('application/views/admin/emails/template.php');
+  assert.match(view, /EmailTemplateLocale::fieldLabel/);
+  assert.match(view, /echo e\(\$_field\['key'\]\)/);
+  assert.doesNotMatch(view, />English</);
+});

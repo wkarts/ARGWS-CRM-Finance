@@ -314,6 +314,26 @@ mysql_web() {
         --protocol=tcp --host=127.0.0.1 --user="$database_user" "$database_name" \
         --batch --skip-column-names "$@"
 }
+# Exercise the real PT-BR editor and native customer form with the administrator session.
+ticket_model=$(mysql_web -e "SELECT emailtemplateid FROM tblemailtemplates WHERE slug='new-ticket-opened-admin' AND language='portuguese_br' LIMIT 1")
+[[ "$ticket_model" =~ ^[0-9]+$ ]]
+curl -fsS -b /tmp/argws-crm-admin-cookie "$url/admin/emails/email_template/$ticket_model" -o /tmp/argws-finance-template
+for label in 'Português (Brasil)' 'Campos de mesclagem disponíveis' 'Nome do contato' 'ID do chamado' '{ticket_id}' 'Enviar como texto simples'; do
+    grep -Fq "$label" /tmp/argws-finance-template || { echo "Rótulo de e-mail ausente: $label" >&2; exit 1; }
+done
+curl -fsS -b /tmp/argws-crm-admin-cookie "$url/admin/clients/client" -o /tmp/argws-finance-customer
+grep -Fq 'Consultar CNPJ' /tmp/argws-finance-customer
+grep -Fq 'Consultar CEP' /tmp/argws-finance-customer
+customer_csrf=$(sed -n 's/.*name="csrf_token_name" value="\([a-f0-9]*\)".*/\1/p' /tmp/argws-finance-customer | head -n 1)
+[[ -n "$customer_csrf" ]]
+customer_status=$(curl -sS -b /tmp/argws-crm-admin-cookie -o /dev/null -w '%{http_code}' \
+    --data-urlencode "csrf_token_name=$customer_csrf" --data-urlencode 'company=Cadastro CI' \
+    --data-urlencode 'person_type=pj' --data-urlencode 'state_registration=ISENTO' \
+    --data-urlencode 'address_number=20A' --data-urlencode 'billing_street=Cobrança separada' "$url/admin/clients/client")
+[[ "$customer_status" == "302" || "$customer_status" == "303" ]]
+[[ "$(mysql_web -e "SELECT CONCAT(person_type,'|',state_registration,'|',address_number,'|',billing_street) FROM tblclients WHERE company='Cadastro CI'")" == 'pj|ISENTO|20A|Cobrança separada' ]]
+echo 'Editor PT-BR, marcadores e persistência do cadastro brasileiro confirmados.'
+
 mysql_web -e "
 INSERT INTO tblemailtemplates (type,slug,language,name,subject,message,fromname,fromemail,plaintext,active,\`order\`)
 SELECT 'order','order-to-admin','english','Success Order For Admin','Order Paid Successfully',
