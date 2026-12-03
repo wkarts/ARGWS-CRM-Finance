@@ -63,3 +63,4 @@ jobs:
             php modules/multiempresa/tests/global_smtp.php "$scenario"
           done
           php modules/multiempresa/tests/retired_resources.php
+          php modules/multiempresa/tests/tenant_gateway.php

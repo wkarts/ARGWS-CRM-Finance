@@ -8,6 +8,12 @@ use Multiempresa\Domain\{Failure,Id};
 /** Track native extension files installed by a module inside one company's private application. */
 final class ModuleExtensions
 {
+    // install.php copies these module files into the native autoload and controller directories.
+    private const EFI_FILES = [
+        'libraries/gateways/Gerencianet_gateway.php' => 'libraries/Gerencianet_gateway.php',
+        'controllers/gateways/Gerencia_net.php' => 'controllers/Gerencia_net.php',
+    ];
+
     public function __construct(private App $app) {}
     private function runtime(string $company,array $release): string {return $this->app->state('companies/'.$company.'/releases/'.$release['id'].'/application');}
     public function snapshot(string $company,array $release): array
@@ -31,8 +37,27 @@ final class ModuleExtensions
     }
     public function reconcile(string $company,array $release,array $active): void
     {
-        $root=$this->runtime($company,$release);$base=$this->app->state('companies/'.$company.'/extensions');$index=$base.'/index.json';if(!is_file($index)){return;}
-        $owners=json_decode(file_get_contents($index),true,64,JSON_THROW_ON_ERROR);
+        $root=$this->runtime($company,$release);$base=$this->app->state('companies/'.$company.'/extensions');$index=$base.'/index.json';
+        $owners=is_file($index)?json_decode(file_get_contents($index),true,64,JSON_THROW_ON_ERROR):[];
+        // A primary installation can contribute these files even before a tenant has an extension index.
+        $efiActive = in_array('gerencianet_gateway', $active, true);
+        foreach (self::EFI_FILES as $relative => $source) {
+            if (isset($owners[$relative]) && $owners[$relative]['module'] !== 'gerencianet_gateway') {
+                throw new Failure('module_extension_conflict', 'A extensão do Efí pertence a outro módulo.');
+            }
+            unset($owners[$relative]);
+            $target = $root.'/'.$relative;
+            if (!$efiActive) {
+                if (is_file($target) || is_link($target)) { ModuleRuntime::remove($target); }
+                continue;
+            }
+            // Use the approved tenant copy, whose SDK paths have already been adapted by ModuleRuntime.
+            $private = dirname($root).'/public/modules/gerencianet_gateway/'.$source;
+            if (!is_file($private)) { throw new Failure('module_extension_missing', 'Arquivo do Efí ausente no módulo da empresa.', 503); }
+            if (is_link($target) || !is_file($target) || hash_file('sha256', $private) !== hash_file('sha256', $target)) {
+                Files::write($target, file_get_contents($private));
+            }
+        }
         foreach($owners as $relative=>$owner){
             if(!preg_match('~\A(?:controllers|libraries)/[A-Za-z0-9_./-]+\z~',$relative)||str_contains($relative,'/../')){throw new Failure('module_extension_path','Extensão privada contém caminho inválido.');}
             $module=Id::identifier($owner['module']);$target=$root.'/'.$relative;

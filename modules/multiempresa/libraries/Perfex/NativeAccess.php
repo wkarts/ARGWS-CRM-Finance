@@ -25,7 +25,8 @@ final class NativeAccess
         if($controller==='multiempresa'&&in_array($method,['authorize','switch_company','return_to_installation'],true)){return;}
         $can=(new Installation($app))->canAccess($actor);
         if(!$can){self::enter($app,$actor);return;}
-        if($controller==='multiempresa'||$controller==='mods'){return;}
+        // An explicit, authorized primary URL takes precedence over the last company.
+        if(defined('PME_PRIMARY_ROUTE')||$controller==='multiempresa'||$controller==='mods'){return;}
         $destination=(new StaffAccess($app))->destination($actor);
         if($destination&&$destination!==Installation::ID&&self::enabled($app)){self::enter($app,$actor);return;}
         // Old native links remain usable, with subsequent navigation on the opaque address.

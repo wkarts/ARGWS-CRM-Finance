@@ -35,6 +35,9 @@ def run(req,sql,DB,org,host,base,work,env,php):
   status,body,_=req(entry+'admin/staff',dict(csrf(body),draw='1',start='0',length='10'),headers={'X-Requested-With':'XMLHttpRequest'})
   check(status==200 and 'aaData' in json.loads(body),'native employee table AJAX '+slug)
   status,body,_=req(entry+'admin/staff/member');check('Acesso às empresas' in body,'native employee company field '+slug)
+ # The last company is beta. Explicit primary navigation must still resolve to the authorized primary dashboard.
+ status,body,where=req(main+'admin')
+ check(status==200 and main+'admin' in where and 'id="wrapper"' in body,'explicit primary dashboard survives remembered tenant')
  main=principal();status,body,where=req(main+'admin/staff/member');check(status==200 and 'Acesso às empresas' in body,'primary native employee form has company grants')
  alfa=sql("SELECT id FROM core_multiempresa_companies WHERE slug='alfa'");beta=sql("SELECT id FROM core_multiempresa_companies WHERE slug='beta'")
  alfa_storage=json.loads(call("$c=$app->catalog->company('"+alfa+"');echo json_encode(['database'=>$app->vault->open($c['secrets'])['connection']['database'],'prefix'=>$c['table_prefix']]);"))
