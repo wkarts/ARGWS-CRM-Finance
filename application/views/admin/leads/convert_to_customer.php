@@ -31,6 +31,11 @@
                 <?php echo render_input('title', 'contact_position', $lead->title); ?>
                 <?php echo render_input('email', 'lead_convert_to_email', $lead->email); ?>
                 <?php echo render_input('company', 'lead_company', $lead->company); ?>
+                <?php if (get_option('company_requires_vat_number_field') == 1) {
+                    echo render_input('vat', 'client_vat_number');
+                }
+                $this->load->view('admin/clients/registration_fields', ['record' => null]);
+                ?>
                 <?php echo render_input('phonenumber', 'lead_convert_to_client_phone', $lead->phonenumber); ?>
                 <?php echo render_input('website', 'client_website', $lead->website); ?>
                 <?php echo render_textarea('address', 'client_address', $lead->address); ?>

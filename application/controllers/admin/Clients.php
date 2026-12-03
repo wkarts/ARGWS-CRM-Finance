@@ -70,6 +70,33 @@ class Clients extends AdminController
         $this->load->view('admin/clients/all_contacts', $data);
     }
 
+    public function registration_lookup($id = '')
+    {
+        if ($this->input->method(true) !== 'POST') {
+            show_error('Utilize POST.', 405);
+        }
+        if ($id === '' ? staff_cant('create', 'customers') :
+            (!ctype_digit((string) $id) || !is_customer_admin($id) && (staff_cant('view', 'customers') || staff_cant('edit', 'customers')))) {
+            ajax_access_denied();
+            return;
+        }
+        require_once APPPATH . 'services/CustomerRegistrationLookup.php';
+        $this->output->set_content_type('application/json')->set_header('Cache-Control: no-store');
+        if (time() - (int) $this->session->userdata('customer_registration_lookup_at') < 3) {
+            $this->output->set_status_header(429)->set_output(json_encode(['error' => 'Aguarde alguns segundos antes da próxima consulta.']));
+            return;
+        }
+        $this->session->set_userdata('customer_registration_lookup_at', time());
+        try {
+            $fields = CustomerRegistrationLookup::lookup((string) $this->input->post('kind'), (string) $this->input->post('value'));
+            $this->output->set_output(json_encode(['fields' => $fields]));
+        } catch (InvalidArgumentException $error) {
+            $this->output->set_status_header(422)->set_output(json_encode(['error' => $error->getMessage()]));
+        } catch (Throwable $error) {
+            $this->output->set_status_header(503)->set_output(json_encode(['error' => 'Consulta indisponível. Você pode preencher o cadastro manualmente.']));
+        }
+    }
+
     /* Edit client or add new client*/
     public function client($id = '')
     {
