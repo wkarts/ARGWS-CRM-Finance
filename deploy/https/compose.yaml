@@ -1,0 +1,13 @@
+services:
+  edge:
+    image: ${ARGWS_CRM_IMAGE:?Defina a mesma imagem versionada do CRM no .env}
+    entrypoint: ["/usr/local/bin/argws-finance-edge"]
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:8081"
+      - "443:8443"
+    volumes:
+      - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config/tls-edge:/edge"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_data:/data"
+      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_config:/config"

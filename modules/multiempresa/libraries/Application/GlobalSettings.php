@@ -29,7 +29,8 @@ final class GlobalSettings
         if ($safe) { $value['smtp'] = GlobalSmtp::visible(GlobalSmtp::read($this->app)); }
         $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);
         $value['runtime']['stack_database_available'] = $stack !== null;
-        $value['runtime']['stack_database_pending'] = !$stack && getenv('ARGWS_COMPANY_DB_PROFILE') && getenv('ARGWS_DB_HOST') === 'database';
+        $value['runtime']['stack_database_pending'] = !$stack && getenv('ARGWS_DB_HOST') === 'database'
+            && getenv('ARGWS_CONFIG_DIR') === '/var/lib/argws-crm/config' && DockerDatabase::inherit($stored['database'] ?? []);
         return $value;
     }
     public function save(array $actor,array $input): array

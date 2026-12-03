@@ -3,7 +3,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli' || getenv('ARGWS_DB_NAME') !== 'finance_stack_test') { exit(1); }
 require '/app/modules/multiempresa/autoload.php';
 
-use Multiempresa\Application\{App,DatabaseProvisioning,DockerDatabase,GlobalSettings};
+use Multiempresa\Application\{App,DatabaseProvisioning,DockerDatabase,GlobalSettings,Onboarding};
 use Multiempresa\Domain\Id;
 use Multiempresa\Infrastructure\{Files,Schema};
 use Multiempresa\Perfex\Installer;
@@ -18,7 +18,7 @@ $config = ['central'=>['dsn'=>'mysql:host=database;dbname=finance_stack_test;cha
     'master_key'=>base64_encode(random_bytes(32)),'native_url'=>'https://crm.example.test/'];
 $app = new App($config);
 Files::write(Installer::configPath(), '<?php return '.var_export($config,true).';');
-Schema::install($app->db,146);
+Schema::install($app->db,147);
 $app->db->pdo->exec('CREATE TABLE crm_modules(module_name VARCHAR(50), active INT)');
 $app->db->pdo->exec("INSERT INTO crm_modules VALUES('multiempresa',1)");
 $legacy = GlobalSettings::defaults()['database'];
@@ -35,6 +35,9 @@ $settings->save($actor,['database'=>['use_stack'=>true]]);
 $row = $app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
 verifyStack($app->vault->open($row['value'])['database']===['use_stack'=>true], 'Managed secret was copied');
 $org = $app->catalog->createOrganization($actor,'Stack','stack');
+$app->db->exec("UPDATE pme_gate SET state='active' WHERE id=1");
+$probe = (new Onboarding($app))->check($actor, ['organization_id'=>$org,'slug'=>'empresa-teste']);
+verifyStack($probe['connected'] && $probe['database_operation']==='automatic', 'Wizard connection test did not use the stack account');
 $service = new DatabaseProvisioning($app);
 $connections = [];
 foreach (['alpha','beta'] as $slug) {

@@ -3,6 +3,7 @@ set -euo pipefail
 route_dir=$(mktemp -d)
 project=finance-test-${GITHUB_RUN_ID:-$$}
 cp deploy/production/compose.yaml "$route_dir/compose.yaml"
+cp deploy/https/compose.yaml "$route_dir/https.yaml"
 cat > "$route_dir/.env" <<EOF
 COMPOSE_PROJECT_NAME=$project
 ARGWS_CRM_IMAGE=argws-finance:stack-test
@@ -15,14 +16,16 @@ MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)
 ARGWS_HTTP_PORT=0
 EOF
 stack=(docker compose --project-directory "$route_dir" -f "$route_dir/compose.yaml")
+edge_stack=("${stack[@]}" -f "$route_dir/https.yaml")
 cleanup() {
-    "${stack[@]}" --profile https down --remove-orphans --volumes >/dev/null || true
+    "${edge_stack[@]}" down --remove-orphans --volumes >/dev/null || true
     sudo rm -rf "$route_dir"
 }
 trap cleanup EXIT
 "${stack[@]}" up -d --wait database
-"${stack[@]}" run --rm --no-deps company-databases
-"${stack[@]}" run --rm --no-deps company-databases
+"${stack[@]}" up -d --wait --wait-timeout 120 company-databases
+"${stack[@]}" run --rm --no-deps company-databases --once
+"${stack[@]}" config --format json | jq -e '(.services | has("edge") | not) and ([.services[] | (.ports // [])[] | .target] == [8080])'
 "${stack[@]}" up -d --no-deps web
 "${stack[@]}" exec -T -u 33:33 web php -r '
 require "/app/modules/multiempresa/autoload.php";
@@ -53,6 +56,8 @@ headers=(-H 'Host: crm.example.test' -H 'X-Forwarded-Proto: https')
 [[ $(curl -s -o /dev/null -w '%{http_code}' "${headers[@]}" "$health_url") == 404 ]]
 "${stack[@]}" exec -T -u 33:33 web sh -c 'touch /var/lib/argws-crm/config/provisioned'
 verify_gateway() {
+    web_port=$("${stack[@]}" port web 8080)
+    health_url="http://$web_port/modules/multiempresa/tenant.php?__pme_route=/__health"
     curl --retry 10 --retry-all-errors --retry-delay 1 -fsS "${headers[@]}" "$health_url" | jq -e '.module=="multiempresa" and .ready==true'
     [[ $(curl -s -o /dev/null -w '%{http_code}' "${headers[@]}" "http://$web_port/modules/multiempresa/install.php") == 404 ]]
 }
@@ -62,7 +67,7 @@ verify_gateway
 verify_gateway
 
 # Exercise the real TLS listener without a public CA or a live DNS zone.
-"${stack[@]}" --profile https up -d --no-deps edge
+"${edge_stack[@]}" up -d --no-deps edge
 "${stack[@]}" exec -T -u 33:33 web sh -eu <<'SHELL'
 umask 077
 cert_dir=$(mktemp -d)

@@ -55,23 +55,17 @@ services:
       - "${ARGWS_STORAGE_ROOT:-./storage}/module_timesheets_uploads:/app/modules/timesheets/uploads"
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_data:/data"
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_config:/config"
-  edge:
-    profiles: ["https"]
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.1.0}
-    entrypoint: ["/usr/local/bin/argws-finance-edge"]
-    restart: unless-stopped
-    depends_on: [web]
-    ports:
-      - "80:8081"
-      - "443:8443"
-    volumes:
-      - "${ARGWS_STORAGE_ROOT:-./storage}/installation_config/tls-edge:/edge"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_data:/data"
-      - "${ARGWS_STORAGE_ROOT:-./storage}/edge_config:/config"
   company-databases:
     image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.1.0}
-    restart: "no"
+    restart: unless-stopped
     entrypoint: ["php", "/opt/argws-crm-provisioner/configure-company-databases.php"]
+    command: ["--monitor"]
+    healthcheck:
+      test: ["CMD", "php", "/opt/argws-crm-provisioner/configure-company-databases.php", "--health"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?Defina MYSQL_DATABASE no arquivo .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Gere MYSQL_ROOT_PASSWORD com o deployer}
