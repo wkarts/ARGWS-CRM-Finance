@@ -88,8 +88,14 @@ final class Panel
         }
         if ($action === 'backup') {
             $c = $this->managedCompany();
-            $this->enqueue('backup', $c['id']);
-            return ['Backup agendado para o próximo ciclo do worker.',null];
+            $when = trim((string)($p['scheduled_at'] ?? ''));
+            (new \Multiempresa\Application\ControlJobs($this->app))->queueBackup($a, $c['id'], $when);
+            return [$when === '' ? 'Backup solicitado.' : 'Backup agendado.',null];
+        }
+        if ($action === 'prepare_recovery') {
+            $this->platform();
+            (new \Multiempresa\Application\CompanyManager($this->app))->suspendForRecovery($a,(string)($p['company_id'] ?? ''));
+            return ['Empresa suspensa. Selecione o backup para restaurar nesta tela.',null];
         }
         if ($action === 'plan_update') {
             $this->platform();
@@ -104,7 +110,7 @@ final class Panel
         if ($action === 'module_approve') {
             $c=$this->managedCompany();
             (new \Multiempresa\Application\Modules($this->app))->approve($c['id'],(string)($p['module'] ?? ''),!empty($p['reviewed']),($p['release_id'] ?? '') ?: null);
-            return ['Módulo aprovado; backup anterior preservado.',null];
+            return ['Módulo aprovado.',null];
         }
         if ($action === 'module_disable') {
             $c=$this->managedCompany();
@@ -279,7 +285,22 @@ final class Panel
             }
             if(!$eventCount){echo '<div class="pme-empty"><strong>Nenhum evento nos filtros selecionados.</strong><p>Os webhooks configurados em Integrações alimentarão esta fila. Ajuste os filtros para consultar eventos anteriores.</p></div>';}
         } elseif ($tab === 'updates') {
-            echo '<h1>Atualizações e backups</h1><p class="text-muted">A versão instalada é reconhecida automaticamente. Antes de atualizar uma base empresarial, o módulo cria um backup e executa as migrações necessárias. As opções manuais abaixo são de uso administrativo.</p>';
+            echo '<h1>Atualizações e backups</h1><p class="text-muted">A versão instalada é reconhecida automaticamente. A manutenção das empresas ocorre em segundo plano. As opções manuais abaixo são de uso administrativo.</p>';
+            $available = array_filter($companies, static fn(array $company): bool => in_array($company['status'], ['active','suspended'], true));
+            if ($available) {
+                echo '<details><summary>Fazer ou agendar backup</summary>';
+                $this->form('backup');
+                $this->select('company_id','Empresa',$available);
+                echo '<label class="form-group">Agendar para ('.self::e(date_default_timezone_get()).')<input class="form-control" type="datetime-local" name="scheduled_at"></label>';
+                echo '<p class="text-muted">Deixe a data em branco para executar no próximo ciclo.</p><button class="btn btn-primary">Solicitar backup</button></form></details>';
+            }
+            $review = array_filter($companies, static fn(array $company): bool => $company['status']==='maintenance' && in_array($company['error_code'], ['core_review','module_update_review'], true));
+            if ($admin && $review) {
+                echo '<details><summary>Recuperar empresa após falha de migração</summary>';
+                $this->form('prepare_recovery');
+                $this->select('company_id','Empresa em revisão',$review);
+                echo '<button class="btn btn-default">Suspender para restauração</button></form></details>';
+            }
             if ($admin) {
                 $gate = $db->one('SELECT g.state,r.version FROM pme_gate g LEFT JOIN pme_releases r ON r.id=g.release_id WHERE g.id=1');
                 echo '<article><strong>Estado global: '.self::e(self::state($gate['state'])).'</strong><p>Esquema publicado: '.self::e($gate['version']).'</p></article>';
@@ -295,7 +316,7 @@ final class Panel
                 foreach ($db->all('SELECT * FROM pme_updates ORDER BY created_at DESC LIMIT 50') as $u) {
                     echo '<article><strong>Plano de '.date('d/m/Y H:i',(int)$u['created_at']).'</strong><details><summary>Identificador técnico</summary>'.self::e($u['id']).'</details><p>Situação: '.self::e(self::state($u['status'])).'</p>';
                     $this->form('execute_update', ['id' => $u['id']]);
-                    echo '<button class="btn btn-default">Executar / retomar plano</button></form><ul>';
+                    echo '<button class="btn btn-default">Fazer backup e executar / retomar plano</button></form><ul>';
                     foreach ($db->all('SELECT s.*,c.name FROM pme_update_steps s JOIN pme_companies c ON c.id=s.company_id WHERE s.update_id=?', [$u['id']]) as $step) {
                         echo '<li>'.self::e($step['name'].' — '.self::state($step['status']).' '.$step['error_code']).'</li>';
                     }
@@ -342,11 +363,11 @@ final class Panel
                 echo '</fieldset><footer class="pme-form-actions"><button class="btn btn-primary">Restaurar backup</button></footer></form></details>';
             }
             echo '<h2>Histórico de backups e rotinas</h2><p class="text-muted">Até 100 rotinas recentes nos filtros selecionados.</p>';
-            $this->filters($companies,['pending'=>'Pendente','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida']);
+            $this->filters($companies,['scheduled'=>'Agendado','pending'=>'Pendente','running'=>'Em execução','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida']);
             $params=$admin?[]:[$a['id']];$where=$admin?'1=1':'j.actor_id=?';$where.=$this->filterSql($params,'j.target','j.type','j.status','j.created_at');
             $jobs=$db->all('SELECT j.*,c.name AS company_name FROM pme_jobs j LEFT JOIN pme_companies c ON c.id=j.target WHERE '.$where.' ORDER BY j.created_at DESC LIMIT 100',$params);
-            foreach($jobs as &$job){$job['restore_id']=$job['type']==='restore'?$job['id']:null;$job['date']=date('d/m/Y H:i:s',(int)$job['created_at']);$job['type']=self::state($job['type']);$job['company_name']=$job['company_name']??'Administração central';$job['status']=self::state($job['status']);}unset($job);
-            $this->simpleTable($jobs,['date'=>'Data','company_name'=>'Empresa','type'=>'Rotina','status'=>'Situação','error_code'=>'Diagnóstico','restore_id'=>'Andamento']);
+            foreach($jobs as &$job){$job['appointment']=empty($job['scheduled_at'])?'':date('d/m/Y H:i',(int)$job['scheduled_at']);$job['restore_id']=$job['type']==='restore'?$job['id']:null;$job['date']=date('d/m/Y H:i:s',(int)$job['created_at']);$job['type']=self::state($job['type']);$job['company_name']=$job['company_name']??'Administração central';$job['status']=self::state($job['status']);}unset($job);
+            $this->simpleTable($jobs,['date'=>'Solicitado em','appointment'=>'Agendado para','company_name'=>'Empresa','type'=>'Rotina','status'=>'Situação','error_code'=>'Diagnóstico','restore_id'=>'Andamento']);
         } elseif ($tab === 'audit') {
             echo '<h1>Auditoria</h1><p class="text-muted">Registros com assinatura de integridade e sem senhas ou tokens.</p>';
             $this->filters($companies,[],true);
@@ -384,7 +405,7 @@ final class Panel
     }
     private static function state(string $state): string
     {
-        return ['active'=>'Ativo','suspended'=>'Suspenso','pending'=>'Pendente','running'=>'Em execução','processing'=>'Em processamento','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida','dead'=>'Falha definitiva','review'=>'Revisão necessária','maintenance'=>'Em manutenção','planned'=>'Planejado','ready'=>'Pronto','cancelled'=>'Cancelado','backup'=>'Backup','update'=>'Atualização','restore'=>'Restauração','module_change'=>'Alteração de módulos','queued'=>'Na fila'][$state]??$state;
+        return ['active'=>'Ativo','suspended'=>'Suspenso','pending'=>'Pendente','running'=>'Em execução','processing'=>'Em processamento','done'=>'Concluído','failed'=>'Falha','interrupted'=>'Interrompida','dead'=>'Falha definitiva','review'=>'Revisão necessária','maintenance'=>'Em manutenção','planned'=>'Planejado','ready'=>'Pronto','cancelled'=>'Cancelado','backup'=>'Backup','update'=>'Atualização','restore'=>'Restauração','module_change'=>'Alteração de módulos','queued'=>'Na fila','scheduled'=>'Agendado'][$state]??$state;
     }
     private static function actionName(string $action): string
     {

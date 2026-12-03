@@ -128,7 +128,6 @@ final class ModuleMaintenance
         // UPDATE drains native requests holding a shared company lease before any file/SQL change.
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_updating' WHERE id=?",[$company]);$this->save($key,$state);
         try{
-            $state['backup']=(new Backups($this->app))->create($company);$state['checksum']=hash_file('sha256',$state['backup']);
             $state['before']=(new ModuleExtensions($this->app))->snapshot($company,$release);
             $state['phase']='migrating';$state['attempt']=Id::new();$this->save($key,$state);
             (new ModuleRuntime($this->app))->mount($path,$this->app->state('companies/'.$company.'/modules/'.$name),$c['table_prefix'],$source['fingerprint']);
@@ -151,7 +150,11 @@ final class ModuleMaintenance
         }catch(\Throwable $e){
             $this->diagnosis($c,$name,$e);
             $worker->close();$worker=new AdvisoryLock($this->app,'module-worker:'.$company);
-            try{$this->restore($c,$name,$state);}
+            try{
+                $state=$this->read($key) ?? $state;
+                if ($state['phase']==='applied') { $this->complete($c,$name,$state,$pdo); }
+                else { $this->restore($c,$name,$state); }
+            }
             catch(\Throwable $recovery){$this->diagnosis($c,$name,$recovery);throw new Failure('module_update_pending','Não foi possível concluir a atualização automática. A recuperação será retomada.',503);}
         }
     }
@@ -173,6 +176,12 @@ final class ModuleMaintenance
     }
     private function restore(array $c,string $name,array $state): void
     {
+        if (empty($state['backup']) && $state['phase'] !== 'backup') {
+            $state['phase']='review';
+            $this->save(self::key($c['id'],$name),$state);
+            $this->app->db->exec("UPDATE pme_companies SET error_code='module_update_review' WHERE id=?",[$c['id']]);
+            throw new Failure('module_update_review','A empresa aguarda revisão da atualização interrompida.',503);
+        }
         $state['phase']='restoring';$this->save(self::key($c['id'],$name),$state);
         if(!empty($state['backup'])){(new Backups($this->app))->rollbackOwned($c['id'],$state['backup'],$state['checksum']);}
         $this->app->db->transaction(function()use($c,$name,$state){

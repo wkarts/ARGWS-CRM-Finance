@@ -31,6 +31,23 @@ $id = (new Provisioner($app))->create($admin, ['admin_mode'=>'current', 'organiz
     'connection'=>['host'=>getenv('ARGWS_DB_HOST'), 'database'=>'finance_ci_tenant',
         'username'=>getenv('ARGWS_DB_USER'), 'password'=>getenv('ARGWS_DB_PASSWORD')]]);
 (new Modules($app))->makeAvailable($id,'gerencianet_gateway',true);
+// Simulate an existing 4.1.2 company whose upgrade timed out while creating its ZIP.
+$c = $app->catalog->company($id);
+$pdo = $app->storage($c['mode'])->connect($app->vault->open($c['secrets'])['connection']);
+$pdo->exec("INSERT INTO tblclients(company,datecreated) VALUES('Cliente anterior ao upgrade',NOW())");
+$prior = (int)$c['schema_version'] - 1;
+$pdo->exec("UPDATE tblmigrations SET version=".$prior);
+$app->db->exec("UPDATE pme_companies SET schema_version=?,status='maintenance',error_code='core_updating' WHERE id=?",[$prior,$id]);
+$app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',['core:'.$id,$app->vault->seal([
+    'status'=>'active','schema_version'=>$prior,'phase'=>'backup','backup'=>null
+])]);
+(new \Multiempresa\Application\Scheduler($app))->tick(true);
+if ($app->catalog->company($id)['status'] !== 'active' ||
+    (int)$pdo->query("SELECT COUNT(*) FROM tblclients WHERE company='Cliente anterior ao upgrade'")->fetchColumn() !== 1 ||
+    (int)$pdo->query('SELECT version FROM tblmigrations')->fetchColumn() !== (int)$c['schema_version'] ||
+    glob($app->state('backups/'.$id.'/*/snapshot.pme'))) {
+    throw new RuntimeException('Falha ao recuperar a empresa existente sem gerar backup.');
+}
 $routes = new CompanyRoutes($app);
 echo $routes->key($id).' '.$routes->key(Installation::ID);
 PHP
@@ -48,6 +65,37 @@ PHP
     grep -Fq 'id="pme-company-selector"' "$page"
     test -n "$csrf"
     "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
+    for attempt in 1 2 3; do
+        effective=$("${request[@]}" -w '%{url_effective} %{time_total}' "$url/$tenant_key/__pme/start")
+        [[ "$effective" == "$url/$tenant_key/admin"* ]]
+        grep -Fq 'aria-label="Empresa atual: Empresa Efí CI"' "$page"
+        echo "Entrada na empresa provisionada, tentativa $attempt: ${effective##* } s"
+        csrf=$(sed -n 's/.*name="csrf" value="\([A-Za-z0-9_-]*\)".*/\1/p' "$page" | sed -n '1p')
+        "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
+        grep -Fq 'id="wrapper"' "$page"
+    done
+    docker exec -i -u 33:33 "$web" php <<'PHP'
+<?php
+require '/app/modules/multiempresa/autoload.php';
+$app = \Multiempresa\Application\App::environment();
+$actor = $app->auth->syncNative(1);
+$id = $app->catalog->bySlug('acesso-ci','empresa-efi-ci')['id'];
+$pattern = $app->state('backups/'.$id.'/*/snapshot.pme');
+if (glob($pattern)) { throw new RuntimeException('Trocar de empresa criou um backup'); }
+$jobs = new \Multiempresa\Application\ControlJobs($app);
+$scheduled = $jobs->queueBackup($actor,$id,date('Y-m-d\TH:i',time()+3600));
+$jobs->runOne();
+if (glob($pattern)) { throw new RuntimeException('Backup agendado iniciou antes da hora'); }
+$manual = $jobs->queueBackup($actor,$id);
+$jobs->runOne();
+if (count(glob($pattern)) !== 1) { throw new RuntimeException('Backup manual não concluiu'); }
+$app->db->exec('UPDATE pme_jobs SET scheduled_at=? WHERE id=?',[time()-1,$scheduled]);
+$jobs->runOne();
+$done = $app->db->all("SELECT id FROM pme_jobs WHERE id IN (?,?) AND status='done'",[$scheduled,$manual]);
+if (count($done) !== 2 || count(glob($pattern)) !== 2 || $app->catalog->company($id)['status'] !== 'active') {
+    throw new RuntimeException('Falha no backup agendado');
+}
+PHP
     echo 'SSO e painéis da empresa e da principal verificados por HTTP.'
 )
 tenant_dashboard_smoke

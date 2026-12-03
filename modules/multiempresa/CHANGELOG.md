@@ -1,3 +1,7 @@
+# 1.4.9 — Alternância de empresas e backups
+
+A manutenção funciona em segundo plano. Abertura de painel e ativação de módulos dispensam backup completo. O painel permite solicitar uma cópia imediata ou escolher data e hora.
+
 # 1.4.8 — Acesso às empresas
 
 O painel respeita o endereço da empresa principal. As extensões do Efí acompanham a ativação do módulo de cada empresa, inclusive em ambientes já provisionados.

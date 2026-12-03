@@ -13,6 +13,27 @@ final class ControlJobs
     public function __construct(private App $app)
     {
     }
+    public function queueBackup(array $actor, string $company, string $when = ''): string
+    {
+        $c = $this->app->catalog->company($company);
+        $this->app->catalog->assertManager($actor, $c['organization_id']);
+        if (!in_array($c['status'], ['active','suspended'], true)) {
+            throw new Failure('backup_state', 'A empresa precisa estar ativa ou suspensa para solicitar um backup.');
+        }
+        $at = null;
+        if ($when !== '') {
+            $date = \DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i', $when);
+            if (!$date || $date->format('Y-m-d\\TH:i') !== $when || $date->getTimestamp() <= time()) {
+                throw new Failure('backup_schedule', 'Informe uma data e hora futuras para agendar o backup.');
+            }
+            $at = $date->getTimestamp();
+        }
+        $id = \Multiempresa\Domain\Id::new();
+        $this->app->db->exec("INSERT INTO pme_jobs(id,type,target,actor_id,status,created_at,scheduled_at) VALUES(?,'backup',?,?,?,?,?)",
+            [$id,$company,$actor['id'],$at === null ? 'pending' : 'scheduled',time(),$at]);
+        return $id;
+    }
+
     public function runOne(): bool
     {
         try {
@@ -23,9 +44,16 @@ final class ControlJobs
             }
             throw $e;
         }
+        foreach ($this->app->db->all("SELECT * FROM pme_jobs WHERE status='running' AND type='backup'") as $interrupted) {
+            $previous = json_decode($interrupted['result'] ?? '', true)['previous_status'] ?? null;
+            if (in_array($previous, ['active','suspended'], true)) {
+                $this->app->db->exec("UPDATE pme_companies SET status=?,error_code=NULL WHERE id=? AND status='maintenance' AND error_code=?",
+                    [$previous,$interrupted['target'],'backup:'.$interrupted['id']]);
+            }
+        }
         // A prior process may have died in a DDL operation. Do not repeat it automatically.
         $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change','company_import')");
-        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' AND type NOT IN ('restore','module_change','company_import') ORDER BY created_at,id LIMIT 1");
+        $j = $this->app->db->one("SELECT * FROM pme_jobs WHERE status='pending' AND type NOT IN ('restore','module_change','company_import') ORDER BY COALESCE(scheduled_at,created_at),id LIMIT 1",[time()]);
         if (!$j) {
             return false;
         }
@@ -50,9 +78,16 @@ final class ControlJobs
                 if ($gate['state'] !== 'active') {
                     throw new Failure('maintenance', 'Existe manutenção global.');
                 }
-                $this->app->db->exec("UPDATE pme_companies SET status='maintenance' WHERE id=?", [$c['id']]);
-                $result['backup'] = (new Backups($this->app))->create($c['id']);
-                $this->app->db->exec('UPDATE pme_companies SET status=? WHERE id=?', [$c['status'],$c['id']]);
+                $marker = 'backup:'.$j['id'];
+                $this->app->db->transaction(function () use ($j,$c,$marker) {
+                    $this->app->db->exec('UPDATE pme_jobs SET result=? WHERE id=?', [json_encode(['previous_status'=>$c['status']]),$j['id']]);
+                    $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code=? WHERE id=?", [$marker,$c['id']]);
+                });
+                try {
+                    $result['backup'] = (new Backups($this->app))->create($c['id']);
+                } finally {
+                    $this->app->db->exec("UPDATE pme_companies SET status=?,error_code=NULL WHERE id=? AND status='maintenance' AND error_code=?", [$c['status'],$c['id'],$marker]);
+                }
             } else {
                 throw new Failure('job_type', 'Rotina desconhecida.');
             }

@@ -7,7 +7,6 @@ namespace Multiempresa\Application;
 use Multiempresa\Domain\{Id, Failure};
 use Multiempresa\Infrastructure\{AdvisoryLock, Files, Process};
 
-/** Activations honor the installation backup policy. Updates keep their own recovery workflow. */
 final class Modules
 {
     public function __construct(private App $app)
@@ -134,16 +133,8 @@ final class Modules
         }
         $workflow=$this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$companyId]);
         $firstManualActivation = !$native && (!$workflow || $workflow['status'] === 'done');
-        $needsBackup = !$stateOnly && ($native || (new GlobalSettings($this->app))->get()['modules']['backup_before_first_activation']);
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_installing' WHERE id=?", [$companyId]);
-        $backup = null;
-        $backupHash = null;
         try {
-            if ($needsBackup) {
-                $progress?->__invoke('Criando backup de segurança');
-                $backup = (new Backups($this->app))->create($companyId);
-                $backupHash = hash_file('sha256', $backup);
-            }
             $this->app->db->transaction(function () use ($companyId, $name, $fingerprint) {
                 $this->app->db->exec('DELETE FROM pme_modules WHERE company_id=? AND name=?', [$companyId, $name]);
                 $this->app->db->exec('INSERT INTO pme_modules(company_id,name,fingerprint,active,approved_by) VALUES(?,?,?,1,?)', [$companyId, $name, $fingerprint, 'operator']);
@@ -157,14 +148,14 @@ final class Modules
             if(!$stateOnly){\Multiempresa\Perfex\SchemaTemplate::finalizeDependencies($this->app,$company);}
             $this->app->db->exec('UPDATE pme_companies SET status=?,error_code=NULL WHERE id=?', [$company['status'], $companyId]);
             Files::write($this->installedMarker($company,$name),$fingerprint);
-            $this->app->audit->log('module.approved', null, $companyId, ['module' => $name, 'fingerprint' => $fingerprint, 'backup' => $backup]);
-            return ['fingerprint' => $fingerprint, 'backup' => $backup];
+            $this->app->audit->log('module.approved', null, $companyId, ['module' => $name, 'fingerprint' => $fingerprint, 'backup' => null]);
+            return ['fingerprint' => $fingerprint, 'backup' => null];
         } catch (\Throwable $e) {
             if($firstManualActivation&&!$stateOnly){
-                try{if($backup&&$backupHash){(new Backups($this->app))->rollbackOwned($companyId,$backup,$backupHash);}$this->failedToggle($company,$name);}
-                catch(\Throwable $recovery){$this->app->db->exec("UPDATE pme_companies SET error_code='module_recovery_failed' WHERE id=?",[$companyId]);throw new Failure('module_recovery_failed','A recuperação do módulo não terminou. O backup foi mantido para retomar com segurança.',503,ExecutionLog::exception($recovery));}
+                try{$this->failedToggle($company,$name);}
+                catch(\Throwable $recovery){$this->app->db->exec("UPDATE pme_companies SET error_code='module_recovery_failed' WHERE id=?",[$companyId]);throw new Failure('module_recovery_failed','A recuperação do módulo não terminou. Consulte os logs administrativos.',503,ExecutionLog::exception($recovery));}
             }elseif($stateOnly){$this->failedToggle($company,$name);}else{$this->app->db->exec("UPDATE pme_companies SET error_code='module_failed' WHERE id=?", [$companyId]);}
-            $this->app->audit->log('module.failed', null, $companyId, ['module' => $name, 'backup' => $backup]);
+            $this->app->audit->log('module.failed', null, $companyId, ['module' => $name, 'backup' => null]);
             throw $e;
         }
     }

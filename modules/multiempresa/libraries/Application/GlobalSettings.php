@@ -11,7 +11,7 @@ final class GlobalSettings
     public function __construct(private App $app) {}
     public static function defaults(): array
     {
-        return ['users'=>['global_access'=>'explicit','initial_admin'=>'new','grant_creator_default'=>false,'central_staff_primary_default'=>false,'tenant_new_staff_access'=>true,'tenant_staff_management'=>true],'modules'=>['defaults'=>[], 'backup_before_first_activation'=>false],'database'=>['operation'=>'manual','isolation'=>'database','host'=>'127.0.0.1','port'=>3306,'username'=>'','password'=>'','shared_database'=>'','database_pattern'=>'org_{org}_emp_{company}','user_host'=>'localhost'],
+        return ['users'=>['global_access'=>'explicit','initial_admin'=>'new','grant_creator_default'=>false,'central_staff_primary_default'=>false,'tenant_new_staff_access'=>true,'tenant_staff_management'=>true],'modules'=>['defaults'=>[]],'database'=>['operation'=>'manual','isolation'=>'database','host'=>'127.0.0.1','port'=>3306,'username'=>'','password'=>'','shared_database'=>'','database_pattern'=>'org_{org}_emp_{company}','user_host'=>'localhost'],
             'acme'=>AcmeCertificates::defaults(),
             'dns'=>['enabled'=>false,'manual_confirmed'=>false,'token'=>'','zone_id'=>'','base_domain'=>'','organization_pattern'=>'{org}','company_pattern'=>'{company}-{org}','address_mode'=>'organization','type'=>'A','target'=>'','ttl'=>1,'proxied'=>false,'per_organization_target'=>false,'api_base_url'=>'https://api.cloudflare.com/client/v4','zone_name'=>'','dry_run'=>false,'managed_wildcard_dns'=>false,'managed_wildcard_target'=>'','custom_hostname_enabled'=>false,'custom_hostname_origin'=>'','custom_hostname_ca'=>'auto']];
     }
@@ -20,6 +20,7 @@ final class GlobalSettings
         $row=$this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
         $stored = $row ? $this->app->vault->open($row['value']) : [];
         $value=self::defaults();foreach($stored as $section=>$fields){if(isset($value[$section])&&is_array($fields)){$value[$section]=array_replace($value[$section],$fields);}}
+        unset($value['modules']['backup_before_first_activation']);
         $stack = DockerDatabase::profile();
         $value['database']['use_stack'] = $stack !== null && DockerDatabase::inherit($stored['database'] ?? []);
         if ($value['database']['use_stack']) {
@@ -70,11 +71,6 @@ final class GlobalSettings
         }
         foreach(['database'=>['password'],'dns'=>['token']] as $section=>$keys){foreach($keys as $key){if(($new[$section][$key]??'')==='' && empty($input[$section]['clear_'.$key])){$new[$section][$key]=$old[$section][$key];}}}
         $new['modules']['defaults']=Modules::selection($new['modules']['defaults']);
-        $backup = filter_var($new['modules']['backup_before_first_activation'], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
-        if ($backup === null) {
-            throw new Failure('module_backup_policy', 'Opção de backup antes da primeira ativação inválida.');
-        }
-        $new['modules']['backup_before_first_activation'] = $backup;
         if(array_key_exists('defaults',$input['modules']??[])){
             $available=array_column((new CompanyManager($this->app))->modules(),null,'name');
             foreach($new['modules']['defaults'] as $name){if(empty($available[$name]['compatible'])){throw new Failure('module_missing','Módulo padrão indisponível ou incompatível: '.$name);}}

@@ -59,11 +59,12 @@ final class CoreMaintenance
         $this->app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)',['core:'.$company,$this->app->vault->seal($state)]);
     }
 
-    /** Called before an isolated request or provisioning stage, and by the native scheduler. */
+    /** Called during provisioning and by the maintenance worker. */
     public function ensure(string $company): array
     {
         (new ModuleMaintenance($this->app))->recover($company);
         $release=$this->synchronize();$c=$this->app->catalog->company($company);$state=$this->state($company);
+        if (($c['error_code'] ?? '') === 'module_recovery_required') { throw new Failure('restore_pending','A empresa aguarda restauração.',503); }
         if((int)$c['schema_version']===0){return $release;}
         if(!$state&&(int)$c['schema_version']===(int)$release['version']){return $release;}
         $control=new AdvisoryLock($this->app,'updates');$lock=new AdvisoryLock($this->app,'company:'.$company);
@@ -92,32 +93,40 @@ final class CoreMaintenance
         }
         $workerLock=new AdvisoryLock($this->app,'core-worker:'.$company);
         if($state&&$c['status']==='suspended'){$state['status']='suspended';}
+        if (($state['phase'] ?? '') === 'review') {
+            throw new Failure('core_review', 'A migração interrompida precisa de revisão administrativa.', 503);
+        }
         $backupService=new Backups($this->app);
         $state??=['status'=>$c['status']==='active'?'active':'suspended','schema_version'=>(int)$c['schema_version'],'phase'=>'backup','backup'=>null];
         // UPDATE waits for shared company locks held by in-flight tenant requests.
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='core_updating' WHERE id=?",[$company]);
         $this->save($company,$state);
         try {
+            if ($state['phase'] === 'migrating' && empty($state['backup'])) {
+                // A terminated worker may already have completed its migration.
+                (new Adapter($this->app))->verify($c,$release['root']);
+                $this->finish($company,$release,$state);
+                return $release;
+            }
             if(in_array($state['phase'],['migrating','restoring'],true)){
                 $state['phase']='restoring';$this->save($company,$state);
                 $backupService->rollbackOwned($company,$state['backup'],$state['checksum']);
                 $state['phase']='backup';$state['backup']=null;$this->save($company,$state);
             }
-            if(!$state['backup']){$state['backup']=$backupService->create($company);$state['checksum']=hash_file('sha256',$state['backup']);}
+
+            if ($c['mode'] === 'prefix') {
+                $provisioning = new DatabaseProvisioning($this->app);
+                $provisioning->grantTables($company,array_merge($provisioning->requiredTables([], $release['root']),$provisioning->moduleTables($release['root'].'/application/migrations')));
+            }
             $state['phase']='migrating';$state['release_id']=$release['id'];$state['attempt']=Id::new();$this->save($company,$state);
-            (new DatabaseProvisioning($this->app))->grantTables($company,array_merge((new DatabaseProvisioning($this->app))->requiredTables([], $release['root']),(new DatabaseProvisioning($this->app))->moduleTables($release['root'].'/application/migrations')));
             $workerLock->close();
             Process::run([$this->app->config['php_binary'],dirname(__DIR__,2).'/scripts/tenant-worker.php'],['company_id'=>$company,'operation'=>'migrate','release'=>$release,'automatic'=>true,'attempt'=>$state['attempt']],180);
             $workerLock=new AdvisoryLock($this->app,'core-worker:'.$company);
             (new Adapter($this->app))->verify($c,$release['root']);
             if(!$this->matches($release,Adapter::inspect($release['root']))){throw new Failure('core_updating','A aplicação mudou durante a atualização. A operação será retomada automaticamente.',503);}
-            $this->app->db->transaction(function()use($company,$release,$state){
-                $this->app->db->exec('UPDATE pme_companies SET schema_version=?,status=?,error_code=NULL WHERE id=?',[$release['version'],$state['status'],$company]);
-                $this->app->db->exec('DELETE FROM pme_settings WHERE name=?',['core:'.$company]);
-                $this->app->audit->log('core.company_updated',null,$company,['version'=>(int)$release['version'],'backup'=>$state['backup']]);
-            });
+            $this->finish($company,$release,$state);
         } catch(\Throwable $e) {
-            if(($state['phase']??'')==='migrating'){
+            if(($state['phase']??'')==='migrating' && !empty($state['backup'])){
                 try{
                     // An orphan worker may still be executing SQL after a web request is terminated.
                     $workerLock->close();$workerLock=new AdvisoryLock($this->app,'core-worker:'.$company);
@@ -126,9 +135,22 @@ final class CoreMaintenance
                 }
                 catch(\Throwable $restore){(new ExecutionLog($this->app))->record('core.rollback','failed',null,$company,$c['organization_id'],null,ExecutionLog::exception($restore));}
             }
+            if ($state['phase'] === 'migrating' && empty($state['backup'])) {
+                $state['phase']='review';
+                $this->save($company,$state);
+                $this->app->db->exec("UPDATE pme_companies SET error_code='core_review' WHERE id=?",[$company]);
+            }
             (new ExecutionLog($this->app))->record('core.update','failed',null,$company,$c['organization_id'],null,ExecutionLog::exception($e));
-            throw new Failure('core_update_pending','A atualização automática ainda não foi concluída. Os dados foram preservados; o módulo tentará novamente. Consulte os logs se a indisponibilidade continuar.',503,ExecutionLog::exception($e));
+            throw new Failure('core_update_pending','A atualização automática ainda não foi concluída. Consulte a etapa da migração nos logs administrativos.',503,ExecutionLog::exception($e));
         }
         return $release;
+    }
+    private function finish(string $company,array $release,array $state): void
+    {
+        $this->app->db->transaction(function()use($company,$release,$state){
+            $this->app->db->exec('UPDATE pme_companies SET schema_version=?,status=?,error_code=NULL WHERE id=?',[$release['version'],$state['status'],$company]);
+            $this->app->db->exec('DELETE FROM pme_settings WHERE name=?',['core:'.$company]);
+            $this->app->audit->log('core.company_updated',null,$company,['version'=>(int)$release['version'],'backup'=>$state['backup']]);
+        });
     }
 }

@@ -60,8 +60,8 @@ try{
     coreCheck((int)$pdo->query('SELECT version FROM autocore_migrations')->fetchColumn()===341&&$app->catalog->company($c['id'])['status']==='active','native migration runs automatically before tenant access');
     coreCheck((int)$pdo->query("SELECT COUNT(*) FROM autocore_options WHERE name='proposal_auto_convert_leads_to_client_on_client_accept'")->fetchColumn()===1,'native migration executes the actual Perfex SQL and defaults');
     coreCheck($pdo->query('SELECT company FROM autocore_clients WHERE userid='.$client)->fetchColumn()==='Cliente preservado','automatic native update preserves existing customers');
-    coreCheck(count(glob($app->state('backups/'.$c['id'].'/*/snapshot.pme')))===1,'exactly one encrypted backup is taken before migration');
-    $service->ensure($c['id']);coreCheck(count(glob($app->state('backups/'.$c['id'].'/*/snapshot.pme')))===1,'already current database is not migrated or backed up again');
+    coreCheck(count(glob($app->state('backups/'.$c['id'].'/*/snapshot.pme')))===0,'background migration creates no backup');
+    $service->ensure($c['id']);coreCheck(count(glob($app->state('backups/'.$c['id'].'/*/snapshot.pme')))===0,'already current database is not migrated or backed up again');
     $currentRelease=$service->synchronize();$key='core:'.$c['id'];
     $app->db->exec("UPDATE pme_companies SET status='maintenance' WHERE id=?",[$c['id']]);
     $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',[$key,$app->vault->seal(['phase'=>'migrating','attempt'=>str_repeat('a',32),'release_id'=>$currentRelease['id']])]);
@@ -71,8 +71,9 @@ try{
     }finally{$app->db->exec('DELETE FROM pme_settings WHERE name=?',[$key]);$app->db->exec("UPDATE pme_companies SET status='active' WHERE id=?",[$c['id']]);}
     $app->db->exec('UPDATE pme_companies SET schema_version=342 WHERE id=?',[$c['id']]);
     try{coreDenied(fn()=>$service->ensure($c['id']),'downgrade');}finally{$app->db->exec('UPDATE pme_companies SET schema_version=341 WHERE id=?',[$c['id']]);}
-    $backup=glob($app->state('backups/'.$c['id'].'/*/snapshot.pme'))[0];$backupHash=hash_file('sha256',$backup);$original=$app->catalog->company($c['id']);
+    $original=$app->catalog->company($c['id']);
     $app->db->exec("UPDATE pme_companies SET status='maintenance' WHERE id=?",[$c['id']]);
+    $backup=(new \Multiempresa\Application\Backups($app))->create($c['id']);
     coreDenied(fn()=>(new \Multiempresa\Application\Backups($app))->rollbackOwned($c['id'],$backup,str_repeat('0',64)),'rollback_backup');
     coreCheck($pdo->query('SELECT company FROM autocore_clients WHERE userid='.$client)->fetchColumn()==='Cliente preservado','invalid automatic backup cannot alter tenant data');
     $centralConnection=$app->vault->open($c['secrets'])['connection'];$centralConnection['database']=getenv('MULTIEMPRESA_TEST_DATABASE');$centralConnection['username']=getenv('MULTIEMPRESA_TEST_USER')?:'root';$centralConnection['password']=getenv('MULTIEMPRESA_TEST_PASSWORD')?:'';
@@ -98,6 +99,12 @@ class Migration_Version_341 extends CI_Migration {
 }
 FIXTURE);
     $pdo->exec('UPDATE autocore_migrations SET version=340');$app->db->exec('UPDATE pme_companies SET schema_version=340 WHERE id=?',[$c['id']]);
+    // Resume a legacy job with its previously recorded safety copy.
+    $app->db->exec("UPDATE pme_companies SET status='maintenance' WHERE id=?",[$c['id']]);
+    $backup=(new \Multiempresa\Application\Backups($app))->create($c['id']);
+    $app->db->exec('INSERT INTO pme_settings(name,value) VALUES(?,?)',[$key,$app->vault->seal([
+        'phase'=>'backup','backup'=>$backup,'checksum'=>hash_file('sha256',$backup),'status'=>'active','schema_version'=>340
+    ])]);
     try{
         coreDenied(fn()=>$service->ensure($c['id']),'core_update_pending');
         coreCheck($pdo->query('SELECT company FROM autocore_clients WHERE userid='.$client)->fetchColumn()==='Cliente preservado','failed migration restores customer rows automatically');
