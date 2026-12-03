@@ -1,3 +1,7 @@
+# 1.4.8 — Acesso às empresas
+
+O painel respeita o endereço da empresa principal. As extensões do Efí acompanham a ativação do módulo de cada empresa, inclusive em ambientes já provisionados.
+
 # 1.4.7 — Configuração pela stack
 
 - SMTP global e provisionamento herdam os parâmetros da instalação quando ainda não personalizados.

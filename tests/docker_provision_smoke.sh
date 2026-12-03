@@ -311,6 +311,8 @@ if docker logs "$web" 2>&1 | grep -Fq "$admin_password"; then
     exit 1
 fi
 
+source tests/tenant_dashboard_smoke.sh
+
 docker restart "$web" >/dev/null
 host_port="$(docker port "$web" 8080/tcp | awk -F: 'END { print $NF }')"
 if [ -z "$host_port" ]; then
