@@ -240,3 +240,37 @@ jobs:
           test "${#sources[@]}" -eq 2
           docker buildx imagetools create -t "${repo}:develop" "${sources[@]}"
           docker buildx imagetools inspect "${repo}:develop"
+
+  open-promotion:
+    concurrency: finance-open-promotion
+    permissions:
+      contents: read
+      pull-requests: write
+    needs: publish-develop
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' && github.repository == 'wkarts/ARGWS-CRM-Finance'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.FINANCE_RELEASE_TOKEN || github.token }}
+      GH_REPO: ${{ github.repository }}
+      VALIDATED_SHA: ${{ github.sha }}
+    steps:
+      - name: Abrir ou reutilizar a PR de promoção
+        id: promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/develop" --jq '.object.sha')
+          if [[ -n "$VALIDATED_SHA" && "$head" != "$VALIDATED_SHA" ]]; then exit 0; fi
+          ahead=$(gh api "repos/$GH_REPO/compare/main...$head" --jq '.ahead_by')
+          if [[ "$ahead" == 0 ]]; then exit 0; fi
+          version=$(gh api "repos/$GH_REPO/contents/VERSION?ref=$head" --jq '.content' | base64 -d)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          number=$(gh pr list --repo "$GH_REPO" --base main --head develop --state open --json number --jq '.[0].number // empty')
+          if [[ -z "$number" ]]; then
+            url=$(gh pr create --repo "$GH_REPO" --base main --head develop \
+              --title "Publica o Finance $version" \
+              --body "Promove o commit $head da develop. O merge em main inicia a publicação da imagem multiarch e dos pacotes da versão $version.")
+            number=${url##*/}
+          fi
+          echo "PR de promoção: $number" >> "$GITHUB_STEP_SUMMARY"

@@ -2,8 +2,7 @@ name: Promover Finance de develop para main
 on:
   workflow_run:
     workflows:
-      - "Rota segura callback Asaas"
-      - "Origem e remocao segura Asaas"
+      - "Contratos do Asaas Finance"
       - "Versão e migrations dos módulos"
       - "Versão e migrations do núcleo"
       - "Containers ARGWS CRM"
@@ -17,54 +16,14 @@ on:
       - "Regras recorrentes independentes"
     types: [completed]
     branches: [develop]
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  open-promotion:
-    concurrency: finance-open-promotion
-    permissions:
-      contents: read
-      pull-requests: write
-    if: >-
-      github.repository == 'wkarts/ARGWS-CRM-Finance' &&
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.name == 'Containers ARGWS CRM' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      GH_TOKEN: ${{ secrets.FINANCE_RELEASE_TOKEN || github.token }}
-      GH_REPO: ${{ github.repository }}
-      VALIDATED_SHA: ${{ github.event.workflow_run.head_sha }}
-    steps:
-      - name: Abrir ou reutilizar a PR de promoção
-        id: promotion
-        shell: bash
-        run: |
-          set -euo pipefail
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/develop" --jq '.object.sha')
-          if [[ -n "$VALIDATED_SHA" && "$head" != "$VALIDATED_SHA" ]]; then exit 0; fi
-          ahead=$(gh api "repos/$GH_REPO/compare/main...$head" --jq '.ahead_by')
-          if [[ "$ahead" == 0 ]]; then exit 0; fi
-          version=$(gh api "repos/$GH_REPO/contents/VERSION?ref=$head" --jq '.content' | base64 -d)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          number=$(gh pr list --repo "$GH_REPO" --base main --head develop --state open --json number --jq '.[0].number // empty')
-          if [[ -z "$number" ]]; then
-            url=$(gh pr create --repo "$GH_REPO" --base main --head develop \
-              --title "Publica o Finance $version" \
-              --body "Promove o commit $head da develop. O merge em main inicia a publicação da imagem multiarch e dos pacotes da versão $version.")
-            number=${url##*/}
-          fi
-          echo "PR de promoção: $number" >> "$GITHUB_STEP_SUMMARY"
   merge-promotion:
     concurrency: finance-merge-promotion
     if: >-
       github.repository == 'wkarts/ARGWS-CRM-Finance' &&
-      github.ref == 'refs/heads/main' && github.event_name == 'workflow_run' &&
+      github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
