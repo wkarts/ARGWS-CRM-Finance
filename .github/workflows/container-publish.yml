@@ -2,7 +2,7 @@ name: Containers ARGWS CRM
 
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
   push:
     branches: [develop]
   workflow_dispatch:
@@ -55,15 +55,13 @@ jobs:
           python3 -m unittest tests/test_release_version.py tests/test_package_release.py tests/test_package_deploy.py tests/test_docker_provisioning.py
 
       - name: Validar versão nativa da promoção develop → main
-        if: >-
-          github.event_name == 'pull_request' &&
-          github.event.pull_request.base.ref == 'main' &&
-          github.event.pull_request.head.ref == 'develop' &&
-          github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         shell: bash
         run: |
           set -euo pipefail
           git fetch --tags origin
+          bash scripts/check-release-version.sh --base origin/main --head "$GITHUB_SHA" --base-ref main
+          python3 scripts/check-module-migration-diff.py --base origin/main --head "$GITHUB_SHA"
           plan="$(python3 scripts/plan-release-version.py --head "$GITHUB_SHA")"
           version="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$plan")"
           bump="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["bump"])' "$plan")"
@@ -103,9 +101,9 @@ jobs:
             fi
             skopeo copy --all "docker://$source" "docker://$target"
           }
-          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-base:1-php8.3-bookworm
-          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-mysql:8.0
-          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-mariadb:11.4
+          sync docker.io/dunglas/frankenphp:1-php8.3-bookworm ghcr.io/${OWNER}/argws-crm-finance-base:1-php8.3-bookworm
+          sync docker.io/library/mysql:8.0 ghcr.io/${OWNER}/argws-crm-finance-mysql:8.0
+          sync docker.io/library/mariadb:11.4 ghcr.io/${OWNER}/argws-crm-finance-mariadb:11.4
 
   validate-frankenphp:
     name: Compilar FrankenPHP sem publicar (pull request)
@@ -125,9 +123,14 @@ jobs:
           file: Dockerfile
           platforms: linux/amd64
           push: false
+          pull: true
           build-args: |
             ARGWS_VERSION=${{ steps.version.outputs.value }}
-          cache-from: type=gha,scope=argws-crm-pr
+            ARGWS_FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.3-bookworm
+          cache-from: |
+            type=gha,scope=argws-crm-pr
+            type=gha,scope=argws-crm-release-amd64
+          cache-to: type=gha,mode=max,scope=argws-crm-pr
           labels: |
             org.opencontainers.image.title=ARGWS CRM
             org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
@@ -164,6 +167,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reutilizar base PHP compilada
+        id: runtime
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: bash docker/prepare-runtime.sh
       - name: Build da imagem de desenvolvimento por digest
         id: build
         uses: docker/build-push-action@v6
@@ -171,10 +179,11 @@ jobs:
           context: .
           file: Dockerfile
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=ghcr.io/wkarts/argws-crm,push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=ghcr.io/wkarts/argws-crm-finance,push-by-digest=true,name-canonical=true,push=true
           build-args: |
             ARGWS_VERSION=${{ steps.version.outputs.value }}
-            ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-base:1-php8.3-bookworm
+            ARGWS_RUNTIME_IMAGE=${{ steps.runtime.outputs.image }}
+            ARGWS_FRANKENPHP_IMAGE=ghcr.io/wkarts/argws-crm-finance-base:1-php8.3-bookworm
           labels: |
             org.opencontainers.image.title=ARGWS CRM
             org.opencontainers.image.version=develop
@@ -221,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "${GITHUB_REF}" == "refs/heads/develop" ]]
-          repo="ghcr.io/wkarts/argws-crm"
+          repo="ghcr.io/wkarts/argws-crm-finance"
           sources=()
           for digest_file in /tmp/digests/*; do
             sources+=("${repo}@sha256:$(basename "$digest_file")")

@@ -1,6 +1,7 @@
 name: Versão e migrations do núcleo
 on:
   pull_request:
+    branches: [develop]
     types: [opened, synchronize, reopened, edited, ready_for_review]
 permissions:
   contents: read

@@ -17,7 +17,7 @@ $options=['support_contact_channel'=>'whatsapp','support_whatsapp'=>'(11) 99999-
 $options=['support_contact_channel'=>'website'];putenv('CRM_SUPPORT_SITE_URL=https://env.example.test');check(support_contact_destination()['href']==='https://env.example.test','existing ENV fallback');
 $options['support_site_url']='https://local.example.test';check(support_contact_destination()['href']==='https://local.example.test','local config priority');
 $menu=file_get_contents(__DIR__.'/../application/views/admin/includes/setup_menu.php');check(strpos($menu,'ARGWS_RELEASES_URL')===false && strpos($menu,'support_contact_destination()')!==false,'setup help uses support config');
-check(strpos(file_get_contents(__DIR__.'/../application/config/constants.php'),'https://github.com/wkarts/argws-crm/releases')!==false,'technical releases retained');
+check(strpos(file_get_contents(__DIR__.'/../application/config/constants.php'),'https://github.com/wkarts/ARGWS-CRM-Finance/releases')!==false,'technical releases retained');
 foreach (['application/views/admin/settings/includes/update.php','install/finish.php'] as $file) {
  $html=file_get_contents(__DIR__.'/../'.$file);
  check(strpos($html,'github.com')===false && strpos($html,'ARGWS_RELEASES_URL')===false,'no visible repository link: '.$file);

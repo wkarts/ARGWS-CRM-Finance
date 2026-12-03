@@ -44,6 +44,19 @@ if [ "$(id -u)" -eq 0 ]; then
     prepare_storage_directories
 fi
 
+# A instalação manual usa o volume de configuração, independente da imagem.
+export CRM_MANUAL_MODULES_DIR="$config_dir/manual-modules"
+mkdir -p "$CRM_MANUAL_MODULES_DIR"
+if [ "$(id -u)" -eq 0 ]; then chown 33:33 "$CRM_MANUAL_MODULES_DIR"; fi
+for entry in "$CRM_MANUAL_MODULES_DIR"/*; do
+    [ -f "$entry/.crm-manual" ] && [ ! -L "$entry" ] || continue
+    name=${entry##*/}
+    [ -f "$entry/$name.php" ] || continue
+    if [ ! -e "/app/modules/$name" ] && [ ! -L "/app/modules/$name" ]; then
+        ln -s "$entry" "/app/modules/$name"
+    fi
+done
+
 mkdir -p "$(dirname "$app_config")"
 ln -sfn "$config_file" "$app_config"
 

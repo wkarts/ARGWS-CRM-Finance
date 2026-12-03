@@ -33,9 +33,9 @@ def fixture(root, level=394, version=None):
         'VERSION': version + '\n',
         'application/config/constants.php': "<?php define('ARGWS_VERSION', '" + version + "');\n",
         'application/config/migration.php': "<?php $config['migration_version'] = " + str(level) + ";\n",
-        'compose.yaml': 'image: ghcr.io/wkarts/argws-crm:${ARGWS_VERSION:-' + version + '}\n',
-        'deploy/production/compose.yaml': 'image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm:' + version + '}\n',
-        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm:' + version + '\n',
+        'compose.yaml': 'image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-' + version + '}\n',
+        'deploy/production/compose.yaml': 'image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:' + version + '}\n',
+        'deploy/production/.env.example': 'ARGWS_CRM_IMAGE=ghcr.io/wkarts/argws-crm-finance:' + version + '\n',
         'container.env.example': 'ARGWS_VERSION=' + version + '\n',
     }
     for path, content in files.items():
@@ -483,7 +483,7 @@ class StableReleaseDeployerAssetsTest(unittest.TestCase):
 
     def test_deployer_dispatch_runs_asset_jobs_after_skipped_validation(self):
         workflow = (ROOT / ".github/workflows/deployer-release.yml").read_text(encoding="utf-8")
-        self.assertIn("pull_request:\n    branches: [main, develop]", workflow)
+        self.assertIn("pull_request:\n    branches: [develop]", workflow)
         self.assertIn("push:\n    branches: [develop, main]", workflow)
         self.assertIn("release:\n    types: [published]", workflow)
         self.assertIn("workflow_dispatch:", workflow)

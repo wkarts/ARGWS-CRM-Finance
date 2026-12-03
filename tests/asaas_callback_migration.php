@@ -27,35 +27,48 @@ class ModuleMigrationDb {
 }
 $pdo=new PDO(getenv('ASAAS_TEST_MYSQL_DSN'),getenv('ASAAS_TEST_MYSQL_USER')?:'root',getenv('ASAAS_TEST_MYSQL_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $db=new ModuleMigrationDb($pdo);
-$GLOBALS['migrationCi']=(object)['db'=>$db,'load'=>new class{function dbforge(){}},'lang'=>new class{function load($x){}function line($x){return $x.' %s';}},'app_modules'=>new class{function get($name){return ['headers'=>['version'=>'1.4.7']];}}];
-$CI=&get_instance();
+$module = file_get_contents(APP_MODULES_PATH . 'asaas/asaas.php');
+if (!preg_match('/^ *\*? *Version:\s*(\d+\.\d+\.\d+)/mi', $module, $match)) {
+    throw new RuntimeException('Versão do módulo ausente');
+}
+$version = $match[1];
+$GLOBALS['migrationCi'] = (object) [
+    'db' => $db,
+    'load' => new class { function dbforge() {} },
+    'lang' => new class { function load($name) {} function line($name) { return $name . ' %s'; } },
+    'app_modules' => new class($version) {
+        public function __construct(private string $version) {}
+        public function get($name) { return ['headers' => ['version' => $this->version]]; }
+    },
+];
+$CI = &get_instance();
+function verify($condition, string $message): void {
+    if (!$condition) { throw new RuntimeException($message); }
+}
 $pdo->exec('CREATE TABLE module_test_modules(module_name VARCHAR(50) PRIMARY KEY,installed_version VARCHAR(20)) ENGINE=InnoDB');
 $pdo->exec('CREATE TABLE module_test_clients(userid INT PRIMARY KEY) ENGINE=InnoDB');
-$pdo->exec("INSERT INTO module_test_modules VALUES('asaas','1.4.7')");
-$n=0;function verify($v,$m){global $n;if(!$v)throw new RuntimeException($m);$n++;}
-require __DIR__.'/../modules/asaas/install.php';
-verify($pdo->query("SELECT installed_version FROM module_test_modules WHERE module_name='asaas'")->fetchColumn()==='1.4.7','fresh install native tracker reaches 147');
-foreach(['asaas_payment_origins','asaas_payment_origin_events'] as $table)verify($db->table_exists(db_prefix().$table),'native migration created '.$table);
-verify(!$db->field_exists('integration_id',db_prefix().'asaas_webhook_events'),'147 noop preserves legacy inbox schema');
-$pdo->exec("INSERT INTO module_test_asaas_webhook_events(event_id,payload,process_status) VALUES('legacy_fixture','{}','received')");
-require __DIR__.'/../modules/asaas/install.php';
-verify((int)$pdo->query('SELECT COUNT(*) FROM module_test_asaas_webhook_events')->fetchColumn()===1,'reactivation preserves history without duplicate records');
-$pdo->exec("UPDATE module_test_modules SET installed_version='1.4.6' WHERE module_name='asaas'");
-
-$runner=new App_module_migration('asaas');
-verify((string)$runner->version('147')==='147','route correction has native numbered noop');
-verify(!$db->table_exists('module_test_asaas_settlement_outbox'),'147 noop does not execute security schema early');
-verify($pdo->query('SELECT installed_version FROM module_test_modules')->fetchColumn()==='1.4.7','native noop version recorded');
-verify($runner->to_latest()===true,'latest native version is already applied');
-verify(!$db->table_exists('module_test_asaas_settlement_outbox'),'147 does not create settlement tables');
-verify($pdo->query('SELECT payload FROM module_test_asaas_webhook_events')->fetchColumn()==='{}','upgrade preserves legacy payload');
-$pdo->exec("UPDATE module_test_modules SET installed_version='1.4.5' WHERE module_name='asaas'");
-$pdo->exec('DROP TABLE module_test_asaas_payment_origin_events');
-$pdo->exec('DROP TABLE module_test_asaas_payment_origins');
-$db->failQuery='CREATE TABLE `module_test_asaas_payment_origins`';
-try{(new App_module_migration('asaas'))->to_latest();verify(false,'schema failure incorrectly accepted');}catch(RuntimeException $e){verify($e->getMessage()==='payment_origin_schema_failed','migration failure propagates');}
-verify($pdo->query('SELECT installed_version FROM module_test_modules')->fetchColumn()==='1.4.5','failed 146 not recorded complete');
-$db->failQuery=null;verify((string)(new App_module_migration('asaas'))->to_latest()==='147','retry resumes native sequence146 then147');
-verify($pdo->query('SELECT installed_version FROM module_test_modules')->fetchColumn()==='1.4.7','successful retry tracked');
-verify((new App_module_migration('asaas'))->to_latest()===true,'repeated native upgrade is a no-op');
-echo "OK: {$n} callback native module migration MySQL assertions.\n";
+$pdo->exec("INSERT INTO module_test_modules VALUES('asaas','1.5.7')");
+require APP_MODULES_PATH . 'asaas/install.php';
+foreach (['payments_map', 'webhook_events', 'recurring_authorizations', 'recurring_jobs', 'pix_authorizations', 'pix_jobs'] as $table) {
+    verify($db->table_exists(db_prefix() . 'asaas_' . $table), 'Instalação incompleta: ' . $table);
+}
+$insert = "INSERT INTO module_test_asaas_webhook_events(event_id,payload,process_status) VALUES('fixture','{}','processed')";
+$pdo->exec($insert);
+require APP_MODULES_PATH . 'asaas/install.php';
+try {
+    $pdo->exec($insert);
+    throw new RuntimeException('Evento duplicado aceito');
+} catch (PDOException $error) {
+    verify(($error->errorInfo[1] ?? 0) === 1062, 'Falha diferente de chave duplicada');
+}
+$pdo->exec('DROP TABLE module_test_asaas_pix_jobs');
+$db->failQuery = 'CREATE TABLE `module_test_asaas_pix_jobs`';
+$readVersion = static fn () => $pdo->query('SELECT installed_version FROM module_test_modules')->fetchColumn();
+try { (new App_module_migration('asaas'))->to_latest(); } catch (RuntimeException $error) {}
+verify($readVersion() === '1.5.7', 'Falha de banco avançou a versão instalada');
+$db->failQuery = null;
+(new App_module_migration('asaas'))->to_latest();
+verify($db->table_exists('module_test_asaas_pix_jobs') && $readVersion() === $version, 'Reaplicação incompleta');
+verify((new App_module_migration('asaas'))->to_latest() === true, 'Atualização não é idempotente');
+verify($pdo->query('SELECT payload FROM module_test_asaas_webhook_events')->fetchColumn() === '{}', 'Histórico perdido na atualização');
+echo "Instalação, falha, replay e atualização do módulo $version confirmados.\n";

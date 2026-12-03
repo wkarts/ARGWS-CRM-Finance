@@ -15,47 +15,22 @@ test('Asaas exige token no cabeçalho oficial e nunca aceita token por URL', () 
   assert.doesNotMatch(security, /\$_GET|x-webhook-token/);
 });
 
-test('Asaas persiste antes de responder HTTP 200 e reprocessa eventos em CRON', () => {
+test('Finance protege a baixa pelo vínculo da fatura, transação e trava de recebimento', () => {
   const adapter = file('modules/asaas/libraries/Asaas/AsaasAdapter.php');
-  const entry = file('modules/asaas/controllers/gateways/Callback.php');
-  const module = file('modules/asaas/asaas.php');
-  assert.match(adapter, /INSERT IGNORE INTO/);
-  assert.match(adapter, /getLock|GET_LOCK/);
-  assert.match(adapter, /processPendingWebhookEvents/);
-  assert.match(adapter, /FOR UPDATE/);
-  assert.match(adapter, /RELEASE_LOCK/);
-  assert.match(adapter, /'processed', 'ignored', 'review_required'/);
-  assert.match(adapter, /'Evento armazenado\.', 200/);
-  assert.match(entry, /set_status_header\(\$status\)/);
-  assert.match(entry, /method\(true\) !== 'POST'/);
-  assert.match(module, /after_cron_run.*asaas_process_pending_webhooks/);
-  assert.match(module, /processPendingWebhookEvents\(20\)/);
-  assert.doesNotMatch(entry, /echo \$result\['message'\]/);
+  assert.match(adapter, /asaas_receipt_lock\(/);
+  assert.match(adapter, /asaas_receipt_unlock\(/);
+  assert.match(adapter, /asaas_lifecycle_should_ignore_payment\(/);
+  assert.match(adapter, /hasRecordedPayment\(/);
+  assert.match(adapter, /'invoiceid' => \$invoiceId, 'transactionid' => \$paymentId/);
+  assert.match(adapter, /asaas_card_receipt_amount\(/);
 });
 
-test('Conciliação não dá baixa dupla e mantém estornos para conferência', () => {
+test('Adaptador do Finance consulta e cadastra webhooks v3 sem propagar o token', () => {
   const adapter = file('modules/asaas/libraries/Asaas/AsaasAdapter.php');
-  assert.match(adapter, /invoicepaymentrecords/);
-  assert.match(adapter, /transactionid.*paymentId/);
-  assert.match(adapter, /PAYMENT_RECEIVED/);
-  assert.match(adapter, /PAYMENT_CONFIRMED/);
-  assert.match(adapter, /PAYMENT_REFUNDED/);
-  assert.match(adapter, /PAYMENT_CHARGEBACK_REQUESTED/);
-  assert.match(adapter, /review_required/);
-  assert.match(adapter, /abs\(\$amount - \(float\) \$invoice->total\) > 0\.01/);
-});
-
-test('Setup Asaas usa v3/webhooks e não expõe chaves', () => {
-  const controller = file('modules/asaas/controllers/Asaas.php');
-  const view = file('modules/asaas/views/webhooks.php');
-  assert.match(controller, /requestStructured\('POST', '\/webhooks'/);
-  assert.match(controller, /requestStructured\('GET', '\/webhooks'/);
-  assert.match(controller, /authToken/);
-  assert.match(controller, /'sendType' => 'SEQUENTIALLY'/);
-  assert.match(controller, /method\(true\) !== 'POST'/);
-  assert.doesNotMatch(controller, /var_dump|suporte@wwsoftwares\.com\.br/);
-  assert.match(view, /form_open\(admin_url\('asaas\/setup_webhook'\)\)/);
-  assert.doesNotMatch(view, /value="<\?= html_escape\(\$token\)/);
+  assert.match(adapter, /request\('GET', '\/v3\/webhooks'/);
+  assert.match(adapter, /request\('POST', '\/v3\/webhooks'/);
+  assert.match(adapter, /unset\(\$webhook\['authToken'\]\)/);
+  assert.match(adapter, /unset\(\$response\['authToken'\]\)/);
 });
 
 test('Rotas de diagnóstico de Pix são protegidas contra GET e acesso anônimo', () => {

@@ -8,8 +8,8 @@ const DEV_ENV: &str = include_str!("../../../deploy/develop/.env.example");
 const PROD_ENV: &str = include_str!("../../../deploy/production/.env.example");
 pub(crate) const VERSION: &str = include_str!("../../../VERSION");
 const STORAGE_MIGRATION: &str = include_str!("../../../deploy/migrate-storage.sh");
-const MYSQL: &str = "ghcr.io/wkarts/argws-crm-mysql:8.0";
-const MARIADB: &str = "ghcr.io/wkarts/argws-crm-mariadb:11.4";
+const MYSQL: &str = "ghcr.io/wkarts/argws-crm-finance-mysql:8.0";
+const MARIADB: &str = "ghcr.io/wkarts/argws-crm-finance-mariadb:11.4";
 
 #[cfg(windows)]
 #[link(name = "bcrypt")]
@@ -130,7 +130,7 @@ pub(crate) fn validate(dir: &Path) -> Result<(), String> {
     if !valid_storage_root(&storage_root) { return Err("ARGWS_STORAGE_ROOT deve ser relativo, começar com ./ e permanecer na pasta da stack".into()); }
     let image = get(&env, "ARGWS_CRM_IMAGE").unwrap();
     let tag = image.rsplit(':').next().unwrap_or("");
-    if !image.starts_with("ghcr.io/wkarts/argws-crm:") || (tag != "develop" && !semver(tag)) {
+    if !image.starts_with("ghcr.io/wkarts/argws-crm-finance:") || (tag != "develop" && !semver(tag)) {
         return Err("use a imagem oficial com develop ou SemVer X.Y.Z".into());
     }
     let db = get(&env, "ARGWS_CRM_DATABASE_IMAGE").unwrap();
@@ -174,7 +174,7 @@ pub(crate) fn generate_stack(environment: &str, version: Option<&str>, database:
         .map_err(|e| format!("não foi possível gravar migrate-storage.sh: {e}"))?;
     let env_path = output.join(".env");
     if !env_path.exists() {
-        let mut contents = set(example, "ARGWS_CRM_IMAGE", &format!("ghcr.io/wkarts/argws-crm:{tag}"));
+        let mut contents = set(example, "ARGWS_CRM_IMAGE", &format!("ghcr.io/wkarts/argws-crm-finance:{tag}"));
         contents = set(&contents, "ARGWS_CRM_DATABASE_IMAGE", db_image);
         contents = set(&contents, "MYSQL_PASSWORD", &random_hex()?);
         contents = set(&contents, "MYSQL_ROOT_PASSWORD", &random_hex()?);
@@ -211,7 +211,7 @@ mod tests {
     #[test] fn environments_include_database_and_runtime() {
         assert!(DEV_COMPOSE.contains("database:"));
         assert!(PROD_COMPOSE.contains("database_data:"));
-        assert!(DEV_ENV.contains("argws-crm:develop"));
+        assert!(DEV_ENV.contains("argws-crm-finance:develop"));
         assert!(DEV_ENV.contains("ARGWS_SETUP_TOKEN=CHANGE_ME_SETUP_TOKEN"));
     }
     #[test] fn env_replacement_preserves_other_values() {

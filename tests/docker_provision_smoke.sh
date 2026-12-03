@@ -29,14 +29,14 @@ cleanup() {
     docker rm -f "$web" "$database" >/dev/null 2>&1 || true
     docker volume rm "$config_volume" >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
-    docker image rm ghcr.io/wkarts/argws-crm:ci >/dev/null 2>&1 || true
+    docker image rm ghcr.io/wkarts/argws-crm-finance:ci >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
-docker build --tag "$image" --build-arg ARGWS_VERSION=ci .
+docker build --tag "$image" --build-arg ARGWS_FRANKENPHP_IMAGE=dunglas/frankenphp:1-php8.3-bookworm --build-arg ARGWS_VERSION=ci .
 docker run --rm --volume "$PWD:/source:ro" --entrypoint php "$image" /source/tests/brand_assets_smoke.php
 docker run --rm --volume "$PWD:/source:ro" --entrypoint php "$image" /source/tests/email_templates_php_smoke.php
-docker tag "$image" ghcr.io/wkarts/argws-crm:ci
+docker tag "$image" ghcr.io/wkarts/argws-crm-finance:ci
 storage_compose_dir="$(mktemp -d)"
 cp compose.yaml "$storage_compose_dir/compose.yaml"
 cat > "$storage_compose_dir/.env" <<EOF
@@ -71,7 +71,7 @@ docker run -d --name "$database" --network "$network" \
     -e MYSQL_ROOT_PASSWORD="$root_password" \
     -e MYSQL_DATABASE="$database_name" \
     -e MYSQL_USER="$database_user" \
-    -e MYSQL_PASSWORD="$database_password" ghcr.io/wkarts/argws-crm-mysql:8.0 >/dev/null
+    -e MYSQL_PASSWORD="$database_password" mysql:8.0 >/dev/null
 
 healthy=0
 for _ in $(seq 1 90); do

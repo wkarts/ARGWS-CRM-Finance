@@ -1,7 +1,7 @@
 name: ${COMPOSE_PROJECT_NAME:-argws-crm-develop}
 services:
   web:
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm:develop}
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:develop}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-develop}-web
     restart: unless-stopped
     environment:
@@ -45,7 +45,7 @@ services:
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_data:/data"
       - "${ARGWS_STORAGE_ROOT:-./storage}/caddy_config:/config"
   database:
-    image: ${ARGWS_CRM_DATABASE_IMAGE:-ghcr.io/wkarts/argws-crm-mysql:8.0}
+    image: ${ARGWS_CRM_DATABASE_IMAGE:-ghcr.io/wkarts/argws-crm-finance-mysql:8.0}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-develop}-database
     restart: unless-stopped
     environment:

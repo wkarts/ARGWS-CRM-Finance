@@ -27,6 +27,17 @@ class Mods extends AdminController
             $installed[$module['system_name']] = $module;
         }
 
+        foreach ($installed as $name => $module) {
+            if (!isset($definitions[$name]) && $definition = $this->manual_definition($module)) {
+                $definitions[$name] = $definition;
+            }
+        }
+        $token = $this->session->userdata('resource_install_token');
+        if (!$token) {
+            $token = bin2hex(random_bytes(32));
+            $this->session->set_userdata('resource_install_token', $token);
+        }
+        $data['resource_install_token'] = $token;
         $data['resources'] = [];
         foreach ($definitions as $name => $definition) {
             if (isset($installed[$name]) && (!isset($hidden[$name]) || $this->app_modules->is_essential($name))) {
@@ -63,6 +74,14 @@ class Mods extends AdminController
             show_404();
         }
 
+        if (!empty($definition['manual'])) {
+            $this->require_install_token();
+            if (!$this->app_modules->is_minimum_version_requirement_met($name)) {
+                set_alert('warning', 'Este módulo exige uma versão mais recente do CRM.');
+                $this->to_modules();
+                return;
+            }
+        }
         foreach ($definition['requires'] as $dependency) {
             $dependencyModule = $this->app_modules->get($dependency);
             if (!$dependencyModule || (int) $dependencyModule['activated'] !== 1) {
@@ -133,7 +152,44 @@ class Mods extends AdminController
 
     public function upload()
     {
-        show_404();
+        if (!is_admin() || $this->input->method(true) !== 'POST') {
+            show_404();
+            return;
+        }
+        $this->require_install_token();
+        try {
+            $this->load->library('app_module_installer');
+            $this->app_module_installer->from_upload();
+            set_alert('success', 'Módulo instalado. Você já pode ativá-lo na lista de Recursos.');
+        } catch (RuntimeException $error) {
+            set_alert('danger', html_escape($error->getMessage()));
+        } catch (Throwable $error) {
+            log_message('error', 'Falha na instalação manual de módulo: ' . get_class($error));
+            set_alert('danger', 'Falha ao instalar o módulo. Confira o ZIP e a permissão de gravação.');
+        }
+        $this->to_modules();
+    }
+
+    private function require_install_token()
+    {
+        $token = $this->session->userdata('resource_install_token');
+        $provided = $this->input->post('resource_install_token');
+        if (!is_string($token) || strlen($token) !== 64 || !is_string($provided) || !hash_equals($token, $provided)) {
+            show_error('Solicitação inválida. Atualize a página de Recursos.', 403);
+        }
+    }
+
+    private function manual_definition($module)
+    {
+        if (!$module || empty($module['path']) || !is_file(rtrim($module['path'], '/') . '/.crm-manual')) {
+            return false;
+        }
+        return [
+            'name' => $module['headers']['module_name'] ?? $module['system_name'],
+            'description' => $module['headers']['description'] ?? '',
+            'requires' => [],
+            'manual' => true,
+        ];
     }
 
     public function upgrade_database($name)
@@ -217,7 +273,7 @@ class Mods extends AdminController
         }
         $this->config->load('argws_resources');
         $definitions = $this->config->item('argws_resources');
-        return $definitions[$name] ?? false;
+        return $definitions[$name] ?? $this->manual_definition($this->app_modules->get($name));
     }
 
     private function resource_name($name)

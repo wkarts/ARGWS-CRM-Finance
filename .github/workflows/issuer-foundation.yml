@@ -1,7 +1,7 @@
 name: Fundação cadastral de emitentes
 on:
   pull_request:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - application/**
       - modules/issuers/**
