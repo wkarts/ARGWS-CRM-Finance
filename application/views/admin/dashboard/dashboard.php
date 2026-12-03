@@ -16,6 +16,11 @@
         <div class="row">
             <?php $this->load->view('admin/includes/alerts'); ?>
 
+            <?php $updateHighlight = app_dashboard_update_highlight(); ?>
+            <?php if ($updateHighlight) { ?>
+                <div class="col-md-12"><div class="alert alert-success bold clearfix">
+            <?php } ?>
+
             <?php hooks()->do_action('before_start_render_dashboard_content'); ?>
 
             <div class="clearfix"></div>
@@ -55,6 +60,10 @@
             </div>
 
             <?php hooks()->do_action('after_dashboard'); ?>
+
+            <?php if ($updateHighlight) { ?>
+                </div></div>
+            <?php } ?>
         </div>
     </div>
 </div>

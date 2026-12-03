@@ -1,7 +1,7 @@
 name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}
 services:
   web:
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.7}
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.0.8}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}-web
     restart: unless-stopped
     environment:

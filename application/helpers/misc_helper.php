@@ -498,30 +498,28 @@ function _maybe_mistaken_login_area_check_performed()
 }
 
 /**
- * On each update there is message/code inserted in the database
+ * Keep the native green dashboard highlight for a pending update.
+ * Old databases can contain just the opening alert markup and "Ol".
  */
-function _maybe_show_just_updated_message()
+function app_dashboard_update_highlight()
 {
-    if (!is_admin() || !preg_match('/^release:([0-9]+):([0-9]+)$/D', (string) get_option('update_info_message'), $match)) {
-        return;
-    }
-    $release = str_replace('.', '', ARGWS_VERSION);
-    $staffId = get_staff_user_id();
-    if ($match[2] !== $release || (int) $match[1] >= (int) $release
-        || (string) get_staff_meta($staffId, 'dashboard_release_seen') === $release) {
-        return;
+    if (!is_admin()) {
+        return false;
     }
 
-    $ci = &get_instance();
-    if ((int) $ci->app->get_current_db_version() !== (int) $release) {
-        return;
+    $marker = trim((string) get_option('update_info_message'));
+    $release = str_replace('.', '', ARGWS_VERSION);
+    if (preg_match('/^release:([0-9]+):([0-9]+)$/D', $marker, $match)) {
+        if ($match[2] !== $release || (int) $match[1] >= (int) $release
+            || (int) get_instance()->app->get_current_db_version() !== (int) $release) {
+            return false;
+        }
+    } elseif (!preg_match('~^(?:<div class="col-md-12">\s*<div class="alert alert-success bold">\s*<h4 class="bold">)?O[il]!?$~iD', $marker)) {
+        return false;
     }
-    $notesFile = APPPATH . 'config/release-notes/' . ARGWS_VERSION . '.txt';
-    $ci->load->view('admin/dashboard/release_notice', [
-        'previousVersion' => (int) $match[1],
-        'notes' => is_readable($notesFile) ? trim((string) file_get_contents($notesFile)) : '',
-    ]);
-    update_staff_meta($staffId, 'dashboard_release_seen', $release);
+
+    update_option('update_info_message', '');
+    return true;
 }
 
 function show_pdf_unable_to_get_image_size_error()

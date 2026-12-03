@@ -8,6 +8,10 @@ class Estimate_request extends AdminController
     public function __construct()
     {
         parent::__construct();
+        if (!estimate_requests_enabled()) {
+            show_404();
+            return;
+        }
         $this->load->model('estimate_request_model');
         if (staff_cant('view', 'estimate_request')
             && staff_cant('view_own', 'estimate_request')
