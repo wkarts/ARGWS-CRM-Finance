@@ -10,6 +10,7 @@ use Asaas\Sdk\Exception\TransportException;
 use AsaasSdkProvider;
 use RuntimeException;
 
+require_once __DIR__ . '/WebhookSecurity.php';
 require_once __DIR__ . '/../../helpers/asaas_diagnostics_helper.php';
 require_once __DIR__ . '/../../helpers/asaas_payment_validation_helper.php';
 require_once __DIR__ . '/../../helpers/asaas_lifecycle_helper.php';
@@ -623,42 +624,18 @@ final class AsaasAdapter
     public function handleWebhook(array $headers, string $rawBody): array
     {
         $secret = (string) $this->provider->setting('webhook_secret');
-        if ($secret !== '') {
-            $headers = array_change_key_case($headers, CASE_LOWER);
-            if (array_key_exists('asaas-access-token', $headers)) {
-                // O header oficial tem precedência: não aceitar fallback se ele for inválido.
-                $token = $headers['asaas-access-token'];
-                $authenticated = is_string($token) && hash_equals($secret, $token);
-            } else {
-                // Compatibilidade com integrações existentes; novos webhooks usam o header oficial.
-                $headerToken = $headers['x-asaas-webhook-token'] ?? $headers['x-webhook-token'] ?? null;
-                $queryToken = $_GET['token'] ?? null;
-                $authenticated = (is_string($headerToken) && hash_equals($secret, $headerToken))
-                    || (is_string($queryToken) && hash_equals($secret, $queryToken));
-            }
-
-            if (!$authenticated) {
-                return [
-                    'processed' => false,
-                    'duplicated' => false,
-                    'message' => 'Token inválido.',
-                    'http_status' => 401,
-                ];
-            }
-        }
-
-        $payload = json_decode($rawBody, true);
-        if (!is_array($payload)) {
+        $verified = WebhookSecurity::validate($secret, $headers, $rawBody);
+        if (!$verified['ok']) {
             return [
                 'processed' => false,
                 'duplicated' => false,
-                'message' => 'Payload inválido.',
-                'http_status' => 400,
+                'message' => $verified['message'],
+                'http_status' => $verified['status'],
             ];
         }
 
-        $candidateId = $payload['id'] ?? $payload['eventId'] ?? null;
-        $eventId = is_string($candidateId) && $candidateId !== '' ? $candidateId : md5($rawBody);
+        $payload = $verified['payload'];
+        $eventId = $verified['event_id'];
         $eventTable = db_prefix() . 'asaas_webhook_events';
         $operation = 'webhook:' . $eventId;
         $started = false;
