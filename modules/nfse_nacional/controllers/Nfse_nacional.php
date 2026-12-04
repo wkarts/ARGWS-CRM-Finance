@@ -241,11 +241,12 @@ class Nfse_nacional extends AdminController
         if (!$this->pagePermission('report_package')) { return; }
         $settings = $this->fiscal->settings(); $report = null; $history = []; $pageError = '';
         try {
-            $filters = $this->requestFields(['environment', 'month', 'direction', 'format'], false);
+            $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type'], false);
             $confer = $filters['month'] !== '';
             $filters = MonthlyPackage::filters(['environment' => $filters['environment'] ?: $settings['environment'],
                 'month' => $filters['month'] ?: (new DateTimeImmutable('first day of previous month', new DateTimeZone('America/Bahia')))->format('Y-m'),
-                'direction' => $filters['direction'] ?: 'both', 'format' => $filters['format'] ?: 'both']);
+                'direction' => $filters['direction'] ?: 'both', 'format' => $filters['format'] ?: 'both',
+                'report_type' => $filters['report_type'] ?: ($settings['closing_report']??'synthetic')]);
             if (\NfseNacional\Validator::taxId($settings['provider']['tax_id'])) {
                 if ($confer) { $report = (new MonthlyPackage($this->fiscal))->report($filters); }
                 $history = array_values(array_filter((new MonthlyDelivery($this->fiscal))->history(), static fn($row) =>
@@ -263,7 +264,7 @@ class Nfse_nacional extends AdminController
         if (!$this->postPermission('report_export')) { return; }
         $this->beginOperation('accounting.download');
         try {
-            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'fingerprint'], true);
+            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'fingerprint'], true);
             $package = (new MonthlyPackage($this->fiscal))->build($fields, $fields['fingerprint']);
             $this->finishOperation('info', 'Pacote mensal gerado e disponibilizado para download.', ['environment' => $fields['environment'],
                 'operation_status' => 'success', 'document_count' => $package['count'], 'response_bytes' => strlen($package['bytes']), 'response_sha256' => $package['sha256']]);
@@ -279,7 +280,7 @@ class Nfse_nacional extends AdminController
         if (!$this->postPermission('report_package') || !$this->postPermission('report_export')) { return; }
         $this->beginOperation('accounting.closing');
         try {
-            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'fingerprint'], true);
+            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'fingerprint'], true);
             $report = (new MonthlyPackage($this->fiscal))->closing($fields, $fields['fingerprint']);
             $this->finishOperation('info', 'Relatório de fechamento mensal gerado.', ['environment' => $fields['environment'], 'operation_status' => 'success', 'response_bytes' => strlen($report['bytes'])]);
             $this->output->set_content_type('application/pdf')->set_header('Content-Disposition: attachment; filename="' . $report['filename'] . '"')
@@ -292,7 +293,7 @@ class Nfse_nacional extends AdminController
     {
         $this->mutation('accounting_send', function () {
             if (!nfse_nacional_can('report_package')) { throw new RuntimeException('Você não tem permissão para acessar o pacote mensal.'); }
-            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'fingerprint'], true);
+            $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'fingerprint'], true);
             $recipientIds = $this->input->post('recipient_ids', false);
             if (!is_array($recipientIds)) { throw new InvalidArgumentException('Selecione os destinatários cadastrados para receber os documentos.'); }
             $result = (new MonthlyDelivery($this->fiscal))->send($fields, $fields['fingerprint'], $recipientIds);

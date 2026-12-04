@@ -171,6 +171,12 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
             <?php if ($localCertificate): ?><button type="button" class="btn btn-link text-danger nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/remove_certificate')); ?>" data-nfse-confirm="Remover o certificado A1 local cadastrado? A disponibilidade para novas emissões será verificada novamente." data-reload="1">Remover certificado A1 local</button><?php endif; ?>
         </div>
         <div role="tabpanel" class="tab-pane" id="nfse-settings-accounting" aria-labelledby="nfse-settings-accounting-tab">
+            <section aria-labelledby="nfse-closing-report-title">
+                <h4 id="nfse-closing-report-title" class="no-margin">Relatório de fechamento</h4>
+                <div class="row mtop10"><div class="col-sm-6"><?php $nfseSelect('settings[closing_report]', 'Modelo padrão', $settings['closing_report'] ?? 'synthetic', \NfseNacional\ClosingReportGroups::TYPES); ?></div></div>
+                <p class="help-block">Usado na geração manual e no envio mensal automático. Na tela Pacote mensal, você pode escolher outro modelo antes de conferir os documentos. As notas são agrupadas por situação, código de serviço e retenção, com subtotais; canceladas ficam fora da apuração. A série exibida é a da DPS no XML.</p>
+            </section><hr>
+
             <section aria-labelledby="nfse-monthly-closing-title">
                 <h4 id="nfse-monthly-closing-title" class="no-margin">Fechamento mensal automático</h4>
                 <p class="help-block">Envia à contabilidade os documentos do mês anterior, com o relatório de fechamento e apuração. Canceladas permanecem separadas dos totais das autorizadas.</p>

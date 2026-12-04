@@ -28,7 +28,7 @@ final class MonthlyPackage
             throw new \RuntimeException('Os documentos do mês mudaram. Confira novamente antes de gerar o fechamento.');
         }
         return ['bytes' => ClosingReport::render($report, $documents, $this->model->settings()),
-            'filename' => 'Fechamento_NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao') . '.pdf'];
+            'filename' => 'Fechamento_NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao') . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.pdf'];
     }
 
     public function build(array $filters, string $expectedFingerprint): array
@@ -69,20 +69,24 @@ final class MonthlyPackage
         $bytes = $zip->finish();
         $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
             . '_' . ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_Recebidas'][$filters['direction']]
-            . '_' . ['xml' => 'XML', 'pdf' => 'PDF', 'both' => 'XML_PDF'][$filters['format']] . '.zip';
+            . '_' . ['xml' => 'XML', 'pdf' => 'PDF', 'both' => 'XML_PDF'][$filters['format']]
+            . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.zip';
         return ['bytes' => $bytes, 'filename' => $name, 'count' => $report['total'], 'sha256' => hash('sha256', $bytes),
             'report' => $report, 'uncompressed_bytes' => $zip->uncompressedSize()];
     }
 
     public static function filters(array $filters): array
     {
+        if(array_key_exists('report_type',$filters)&&$filters['report_type']!==''){ClosingReportGroups::type($filters['report_type']);}
         $result = ['environment' => NationalRepository::environment(Config::text($filters['environment'] ?? '', 1)),
             'month' => Config::text($filters['month'] ?? '', 7), 'direction' => Config::text($filters['direction'] ?? 'both', 8),
-            'format' => Config::text($filters['format'] ?? 'both', 4)];
+            'format' => Config::text($filters['format'] ?? 'both', 4),
+            'report_type' => array_key_exists('report_type',$filters) ? Config::text($filters['report_type'],10) : ''];
         if (!preg_match('/^20[0-9]{2}-(?:0[1-9]|1[0-2])$/D', $result['month'])) { throw new \InvalidArgumentException('Selecione uma competência válida no formato ano-mês.'); }
         if (!in_array($result['direction'], ['issued', 'received', 'both'], true) || !in_array($result['format'], ['xml', 'pdf', 'both'], true)) {
             throw new \InvalidArgumentException('Selecione o tipo de nota e os arquivos do pacote.');
         }
+        if($result['report_type']!==''){ClosingReportGroups::type($result['report_type']);}
         return $result;
     }
 
@@ -90,6 +94,7 @@ final class MonthlyPackage
     {
         $filters = self::filters($filters);
         Permissions::assertReport('accounting');
+        if($filters['report_type']===''){$filters['report_type']=ClosingReportGroups::type($this->model->settings()['closing_report']??'synthetic');}
         $issuer = $this->repository->contextTaxId(); $documents = [];
         $nationalRows = $this->repository->exportReferences($filters['environment'], $filters['month'], $filters['direction']);
         if (count($nationalRows) > 1000) { throw new \RuntimeException('A competência contém mais de 1.000 notas. Reduza a seleção para gerar o pacote.'); }
@@ -221,7 +226,7 @@ final class MonthlyPackage
             $identity[] = [$document['environment'], $document['access_key'], $document['xml_hash'], $document['status'], $document['event_hash']];
         }
         $result['filters'] = $filters;
-        $result['fingerprint'] = hash('sha256', json_encode(['closing_report_version' => 2, 'issuer' => $issuer, 'filters' => $filters, 'documents' => $identity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $result['fingerprint'] = hash('sha256', json_encode(['closing_report_version' => 4, 'issuer' => $issuer, 'filters' => $filters, 'documents' => $identity], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         return $result;
     }
 

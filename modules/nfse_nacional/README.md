@@ -265,3 +265,14 @@ Em **NFSE → Relatórios**, selecione origem, período, situação e agrupament
 Em **Configurações → Documentos fiscais → Ambiente**, a opção **Exibir indicador de produção nas telas** fica desmarcada por padrão. Homologação permanece identificada. Isso não altera filtros, confirmações de operações, XML ou DANFSe.
 
 Novas emissões e automações aceitam apenas clientes ativos. O histórico continua consultável e seleções existentes de automação continuam removíveis. O processamento revalida o cliente antes de qualquer nova emissão.
+
+
+### Relatórios de fechamento (1.2.4)
+
+Em **Documentos → Pacote mensal**, selecione **Sintético** (listagem compacta e resumos) ou **Analítico** (acrescenta bases, descontos e detalhamento dos tributos) antes de **Conferir documentos**. A escolha vale para o relatório avulso e para o PDF do pacote baixado/enviado. Os nomes dos arquivos identificam o modelo.
+
+O padrão fica em **Definições → Configurações → NFS-e → Contabilidade → Relatório de fechamento**. O envio mensal automático também usa esse padrão. A alteração não reenvia campanhas já concluídas.
+
+Ambos agrupam por emitidas/recebidas, situação, código nacional/municipal do serviço e presença de retenção, com subtotais. A situação está nos cabeçalhos dos grupos; a coluna liberada mostra a **série da DPS**, obtida do XML oficial, junto ao número da NFS-e. Não é presumida uma série da NFS-e. Dados ausentes ficam como não informados.
+
+O anexo exclusivo de retenções permanece condicional. Canceladas são listadas e totalizadas separadamente e não compõem a apuração das autorizadas. Não são recalculados valores a partir da IBPT ou de parâmetros fiscais atuais.

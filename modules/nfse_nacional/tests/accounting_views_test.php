@@ -48,7 +48,7 @@ $previousTimezone = date_default_timezone_get();
 date_default_timezone_set('America/Bahia');
 try {
     $recipients = [['id' => 'recipient-a', 'name' => 'Contabilidade de demonstração', 'email' => 'contabilidade@example.test']];
-    $filters = ['environment' => '1', 'month' => '2026-11', 'direction' => 'both', 'format' => 'both'];
+    $filters = ['environment' => '1', 'month' => '2026-11', 'direction' => 'both', 'format' => 'both', 'report_type' => 'analytical'];
     $base = ['filters' => $filters, 'recipients' => $recipients, 'report' => null, 'can_send' => true, 'history' => []];
     $html = accountingViewRender('accounting', $base); $xp = accountingViewDom($html);
     accountingViewCheck($xp->query('//nav[@aria-label="Documentos da NFS-e"]//a')->length === 4, 'Pacote mensal é quarta guia de Documentos');
@@ -59,8 +59,9 @@ try {
     accountingViewCheck(str_contains($html, 'Nenhum envio registrado para esta consulta'), 'histórico inicial vazio informado');
 
     $base['report'] = ['issued' => 4, 'received' => 3, 'total' => 7, 'cancelled' => 1, 'local' => 2, 'national' => 5, 'missing_competence' => 2, 'fingerprint' => str_repeat('a', 64)];
-    $base['history'] = [['id' => 1, 'month' => '2026-11', 'direction' => 'both', 'format' => 'both', 'status' => 'sent', 'created_at' => '2026-11-10T17:00:00Z', 'sent_at' => '2026-11-10T17:01:00Z', 'recipient_label' => 'Contabilidade de demonstração']];
+    $base['history'] = [['id' => 1, 'month' => '2026-11', 'direction' => 'both', 'format' => 'both', 'report_type' => 'analytical', 'status' => 'sent', 'created_at' => '2026-11-10T17:00:00Z', 'sent_at' => '2026-11-10T17:01:00Z', 'recipient_label' => 'Contabilidade de demonstração']];
     $html = accountingViewRender('accounting', $base); $xp = accountingViewDom($html);
+    accountingViewCheck($xp->query('//select[@name="report_type"]/option[@value="analytical" and @selected]')->length===1,'Modelo escolhido aparece no seletor');
     $download = $xp->query('//form[contains(@action,"/accounting_download")]')->item(0);
     $send = $xp->query('//form[contains(@action,"/accounting_send")]')->item(0);
     accountingViewCheck($download !== null && !$download->hasAttribute('data-nfse-form') && $download->getAttribute('method') === 'post'
@@ -116,6 +117,7 @@ try {
     accountingViewCheck($xp->query('//button[@data-email-edit]')->length === 1 && $xp->query('//button[@data-email-delete]')->length === 1, 'edit and remove actions');
     accountingViewCheck($xp->query('//script|//img')->length === 0 && str_contains($html, '&lt;script&gt;'), 'recipient text safely escaped');
     accountingViewCheck(str_contains($html, 'Destinatários de e-mail') && !str_contains($html, 'até 10 destinatários'), 'generic title without fixed recipient limit');
+    accountingViewCheck($xp->query('//select[@name="settings[closing_report]"]/option[@value="synthetic" and @selected]')->length===1,'Configurações oferecem modelo padrão do fechamento');
     $GLOBALS['accountingViewPermissions'] = [];
     accountingViewCheck(accountingViewRender('accounting', $base) === '', 'página não renderiza dados sem national_view');
     echo 'OK: ' . $checks . " verificações das views do pacote mensal.\n";

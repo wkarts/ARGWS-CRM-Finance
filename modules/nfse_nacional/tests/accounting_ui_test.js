@@ -27,7 +27,7 @@ function form_close() { return '</form>'; }
 function &get_instance() { static $ci; if (!$ci) { $ci = (object) ['security' => new class {
     function get_csrf_token_name() { return 'fixture_csrf'; } function get_csrf_hash() { return 'fixture-token'; }
 }]; } return $ci; }
-$filters = ['environment' => '1', 'month' => '2026-11', 'direction' => 'both', 'format' => 'both'];
+$filters = ['environment' => '1', 'month' => '2026-11', 'direction' => 'both', 'format' => 'both', 'report_type' => 'analytical'];
 $recipients = [['id' => 'accountant-a', 'name' => 'Contabilidade de demonstração', 'email' => 'contabilidade@example.invalid'],
     ['id' => 'accountant-b', 'name' => 'Segundo destinatário de demonstração', 'email' => 'contador2@example.invalid']];
 $report = ['issued' => 1, 'received' => 1, 'total' => 2, 'cancelled' => 0, 'local' => 1, 'national' => 1,
@@ -95,9 +95,11 @@ async function runCase(label, operation) {
         const env = await createPage();
         try {
             const form=env.d.querySelector('[data-download-kind="pdf"]');
+            check(env.d.querySelector('select[name="report_type"]').value==='analytical', 'Seletor mostra modelo analítico conferido');
             check(!!form && form.action.endsWith('/accounting_closing'), 'Relatório usa a seleção do pacote e rota própria');
             env.handler=async()=>zipResponse(env,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="Fechamento_NFSe_2026-11.pdf"'},blob:async()=>new env.w.Blob(['%PDF-1.7'],{type:'application/pdf'})});
             env.submit(form); await settle(env);
+            check(env.state.calls[0].request.body.get('report_type')==='analytical','Download preserva modelo escolhido na conferência');
             check(env.state.calls.length===1 && env.state.calls[0].url.endsWith('/accounting_closing'), 'Baixar fechamento não chama envio ou sincronização');
             check(env.state.downloads.length===1 && env.state.downloads[0].name==='Fechamento_NFSe_2026-11.pdf', 'PDF mantém nome e extensão corretos');
             check(env.d.querySelector('.nfse-feedback').textContent.includes('Relatório de fechamento gerado'), 'Interface identifica o relatório gerado');

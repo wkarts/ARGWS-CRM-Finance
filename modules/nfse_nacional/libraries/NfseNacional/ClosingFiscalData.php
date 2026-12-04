@@ -8,6 +8,7 @@ final class ClosingFiscalData
     public const MONEY = [
         'discount_unconditional'=>'Desconto incondicionado', 'discount_conditional'=>'Desconto condicionado',
         'iss_adjustment'=>'Ajustes da base do ISSQN', 'municipal_benefit'=>'Benefício municipal',
+        'iss_own'=>'ISSQN próprio', 'unallocated_retained'=>'Retenções sem detalhamento', 'ibs_cbs'=>'Total IBS e CBS',
         'iss_base'=>'Base do ISSQN', 'iss_amount'=>'ISSQN', 'iss_retained'=>'ISSQN retido',
         'federal_base'=>'Base PIS/COFINS', 'pis'=>'PIS - apuração própria', 'cofins'=>'COFINS - apuração própria',
         'irrf'=>'IRRF retido', 'inss'=>'Contribuição previdenciária retida', 'social_retained'=>'Contribuições sociais retidas',
@@ -59,7 +60,32 @@ final class ClosingFiscalData
     }
     public static function value(array $document,string $key): ?string
     {
-        return $key==='service_amount'?(string)$document['service_amount']:($document['fiscal'][$key]??null);
+        if($key==='service_amount'){return (string)$document['service_amount'];}
+        $f=$document['fiscal']??[];
+        if($key==='iss_own'){
+            if(($f['retention']??'')==='1'){return $f['iss_amount']??null;}
+            return in_array($f['retention']??'',['2','3'],true)?'0.00':null;
+        }
+        if($key==='ibs_cbs'){return isset($f['ibs'],$f['cbs'])?Decimal::fromMinor(self::minor($f['ibs'])+self::minor($f['cbs'])):null;}
+        if($key==='unallocated_retained'){
+            if(!isset($f['total_retained'])){return null;}
+            $parts=0;foreach(['iss_retained','inss','irrf','social_retained'] as $part){if(isset($f[$part])){$parts+=self::minor($f[$part]);}}
+            $total=self::minor($f['total_retained']);
+            return $total>=$parts?Decimal::fromMinor($total-$parts):null;
+        }
+        return $f[$key]??null;
+    }
+    /** Own PIS/COFINS never trigger the withholding annex; cancelled notes never enter it. */
+    public static function retentionDocuments(array $documents): array
+    {
+        return array_values(array_filter($documents,static fn(array $d):bool=>($d['status']??'')==='authorized'&&ClosingReportGroups::retained($d)));
+    }
+
+    public static function retentionMismatch(array $d): bool
+    {
+        $f=$d['fiscal']??[];if(!isset($f['total_retained'])){return false;}
+        $sum=0;foreach(['iss_retained','inss','irrf','social_retained'] as $key){if(isset($f[$key])){$sum+=self::minor($f[$key]);}}
+        return $sum>self::minor($f['total_retained']);
     }
     public static function sum(array $documents,string $key): array
     {

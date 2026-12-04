@@ -13,6 +13,8 @@ $environment = in_array((string) ($filters['environment'] ?? ''), ['1', '2'], tr
 $month = isset($filters['month']) && is_string($filters['month']) && preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $filters['month']) ? $filters['month'] : '';
 $direction = in_array((string) ($filters['direction'] ?? ''), ['issued', 'received', 'both'], true) ? (string) $filters['direction'] : 'both';
 $format = in_array((string) ($filters['format'] ?? ''), ['xml', 'pdf', 'both'], true) ? (string) $filters['format'] : 'both';
+$reportType = is_string($filters['report_type'] ?? null) && isset(\NfseNacional\ClosingReportGroups::TYPES[$filters['report_type']]) ? $filters['report_type'] : 'synthetic';
+$reportLabels = \NfseNacional\ClosingReportGroups::TYPES;
 $filters['environment'] = $environment;
 $environmentLabel = $environment === '1' ? 'Produção' : 'Produção restrita (homologação)';
 $directionLabels = ['both' => 'Emitidas e recebidas', 'issued' => 'Somente emitidas', 'received' => 'Somente recebidas'];
@@ -20,7 +22,7 @@ $formatLabels = ['both' => 'XML e DANFSe PDF', 'xml' => 'Somente XML', 'pdf' => 
 $fingerprint = is_string($report['fingerprint'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $report['fingerprint']) ? $report['fingerprint'] : '';
 $total = max(0, (int) ($report['total'] ?? 0));
 $packageReady = $hasReport && $total > 0 && $month !== '' && $fingerprint !== '';
-$selectedFilters = ['environment' => $environment, 'month' => $month, 'direction' => $direction, 'format' => $format, 'fingerprint' => $fingerprint];
+$selectedFilters = ['environment' => $environment, 'month' => $month, 'direction' => $direction, 'format' => $format, 'report_type' => $reportType, 'fingerprint' => $fingerprint];
 $hiddenPackageFields = static function () use ($selectedFilters, $e): void {
     foreach ($selectedFilters as $name => $value) { echo '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">'; }
 };
@@ -35,7 +37,7 @@ $historyDate = static function ($value) use ($nfseDate): string {
 };
 $historyLabels = ['pending' => 'Pendente', 'sending' => 'Enviando', 'sent' => 'Aceito pelo servidor de e-mail', 'failed' => 'Falha no envio', 'uncertain' => 'Envio em verificação'];
 $historyClasses = ['pending' => 'label-default', 'sending' => 'label-info', 'sent' => 'label-success', 'failed' => 'label-danger', 'uncertain' => 'label-warning'];
-$confirmation = 'Enviar os arquivos fiscais da competência ' . $monthLabel($month) . ', ambiente ' . $environmentLabel . ', aos destinatários selecionados?';
+$confirmation = 'Enviar os arquivos fiscais da competência ' . $monthLabel($month) . ', ambiente ' . $environmentLabel . ', com relatório ' . mb_strtolower($reportLabels[$reportType]) . ', aos destinatários selecionados?';
 init_head();
 ?>
 <div id="wrapper"><div class="content nfse-root nfse-documents-page"<?php echo $nfseCsrfAttributes(); ?>>
@@ -54,6 +56,8 @@ init_head();
                 <div class="col-sm-6 col-md-3"><?php $nfseSelect('direction', 'Documentos', $direction, $directionLabels); ?></div>
                 <div class="col-sm-6 col-md-3"><?php $nfseSelect('format', 'Arquivos do pacote', $format, $formatLabels); ?></div>
             </div>
+            <div class="row"><div class="col-sm-6 col-md-4"><?php $nfseSelect('report_type', 'Relatório de fechamento', $reportType, $reportLabels); ?></div>
+                <div class="col-sm-6 col-md-8"><p class="help-block small mtop25">Sintético: listagem compacta e resumos. Analítico: acrescenta bases, descontos e detalhamento dos tributos. Os dois modelos agrupam por situação, serviço e retenção e incluem o anexo de retenções quando houver.</p></div></div>
             <div class="text-right"><button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search" aria-hidden="true"></i> Conferir documentos</button></div>
         </form>
         <p class="help-block small mtop10 no-mbot">A competência seleciona os documentos do pacote e não bloqueia lançamentos. Rascunhos não entram no pacote. Todo pacote inclui o relatório de fechamento em PDF, junto aos arquivos selecionados.</p>
@@ -63,7 +67,7 @@ init_head();
     <?php if ($hasReport): ?>
     <div class="panel_s"><div class="panel-body">
         <h5 class="no-mtop">Conferência do pacote — <?php echo $e($monthLabel($month)); ?></h5>
-        <p class="text-muted"><?php if ($nfseEnvironmentText($environment) !== ''): ?><?php echo $e($nfseEnvironmentText($environment)); ?> ·<?php endif; ?> <?php echo $e($directionLabels[$direction]); ?> · <?php echo $e($formatLabels[$format]); ?></p>
+        <p class="text-muted"><?php if ($nfseEnvironmentText($environment) !== ''): ?><?php echo $e($nfseEnvironmentText($environment)); ?> ·<?php endif; ?> <?php echo $e($directionLabels[$direction]); ?> · <?php echo $e($formatLabels[$format]); ?> · Relatório <?php echo $e(mb_strtolower($reportLabels[$reportType])); ?></p>
         <div class="row">
             <?php foreach (['total' => 'Documentos no pacote', 'issued' => 'Emitidas', 'received' => 'Recebidas', 'cancelled' => 'Canceladas'] as $summaryKey => $summaryLabel): ?>
             <div class="col-xs-6 col-sm-3"><dl class="mbot15"><dt class="text-muted"><?php echo $e($summaryLabel); ?></dt><dd><strong><?php echo max(0, (int) ($report[$summaryKey] ?? 0)); ?></strong></dd></dl></div>
@@ -125,7 +129,7 @@ init_head();
                 ?>
                 <tr>
                     <td><?php echo $e($monthLabel($historyItem['month'] ?? '')); ?></td>
-                    <td><?php echo $e($directionLabels[$historyItem['direction'] ?? ''] ?? '—'); ?><div class="small text-muted mtop5"><?php echo $e($formatLabels[$historyItem['format'] ?? ''] ?? '—'); ?></div></td>
+                    <td><?php echo $e($directionLabels[$historyItem['direction'] ?? ''] ?? '—'); ?><div class="small text-muted mtop5"><?php echo $e($formatLabels[$historyItem['format'] ?? ''] ?? '—'); ?><?php if(isset($reportLabels[$historyItem['report_type']??''])): ?> · <?php echo $e($reportLabels[$historyItem['report_type']]); ?><?php endif; ?></div></td>
                     <td style="max-width:320px;overflow-wrap:anywhere"><?php echo $e($historyItem['recipient_label'] ?? ''); ?></td>
                     <td><span class="label <?php echo $e($historyClasses[$historyStatus] ?? 'label-default'); ?>"><?php echo $e($historyLabels[$historyStatus] ?? 'Situação a conferir'); ?></span></td>
                     <td class="text-nowrap"><?php echo $e($historyDate($historyItem['sent_at'] ?? $historyItem['created_at'] ?? '')); ?></td>

@@ -36,8 +36,10 @@ final class MonthlySchedule
         if($local<$due){return null;}
         return ['month'=>$first->modify('-1 month')->format('Y-m'),'due_at'=>$due->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')];
     }
-    public static function identity(array $c,array $recipients): string
+    public static function identity(array $c,array $recipients,string $reportType='synthetic'): string
     {
+        // Preserve the existing campaign identity for the legacy/default compact model.
+        if(ClosingReportGroups::type($reportType)!=='synthetic'){$c['closing_report']=$reportType;}
         $selected=[];foreach($recipients as $r){if(in_array($r['id'],$c['recipient_ids'],true)){$selected[$r['id']]=strtolower($r['email']);}}ksort($selected);
         return hash('sha256',json_encode([$c,$selected],JSON_THROW_ON_ERROR));
     }

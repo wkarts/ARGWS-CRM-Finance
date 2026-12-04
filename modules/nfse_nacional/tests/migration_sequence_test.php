@@ -77,7 +77,7 @@ migrationSequenceCheck(migrationPendingPath($catalog, $target, $target) === [], 
 
 // These release gaps now contain compatibility steps only; execute the real
 // methods twice with a database/options sentinel to catch accidental writes.
-$bridges = [...range(21, 29), ...range(32, 39), ...range(51, 59), ...range(61, 69), 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107];
+$bridges = [...range(21, 29), ...range(32, 39), ...range(51, 59), ...range(61, 69), 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 123, 124];
 $initialRows = $migrationCi->db->fiscalRows;
 foreach ($bridges as $number) {
     migrationSequenceCheck(isset($catalog[$number]), 'continuity migration exists: ' . sprintf('%03d', $number));
