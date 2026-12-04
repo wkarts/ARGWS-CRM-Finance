@@ -1,0 +1,1 @@
+A manutenção em segundo plano do Multiempresa libera as conexões com o banco ao fim de cada ciclo. A correção evita o acúmulo de conexões ociosas que podia interromper o acesso ao CRM e às empresas. O log da manutenção passa a identificar o motivo de uma falha sem expor credenciais.

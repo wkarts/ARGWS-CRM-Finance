@@ -21,6 +21,26 @@ Files::write(Installer::configPath(), '<?php return '.var_export($config,true).'
 Schema::install($app->db,147);
 $app->db->pdo->exec('CREATE TABLE crm_modules(module_name VARCHAR(50), active INT)');
 $app->db->pdo->exec("INSERT INTO crm_modules VALUES('multiempresa',1)");
+// The same PHP process stays alive between maintenance cycles in the web container.
+require_once '/opt/argws-crm-provisioner/company-maintenance.php';
+$app->db->pdo->exec("UPDATE crm_modules SET active=0 WHERE module_name='multiempresa'");
+$countConnections = static fn() => (int)$app->db->pdo->query(
+    "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER=SUBSTRING_INDEX(CURRENT_USER(),'@',1) AND DB=DATABASE()"
+)->fetchColumn();
+$totalConnections = static fn() => (int)$app->db->pdo->query("SHOW GLOBAL STATUS LIKE 'Connections'")->fetchColumn(1);
+$baseline = $countConnections();
+$before = $totalConnections();
+for ($cycle = 0; $cycle < 170; ++$cycle) {
+    runCompanyMaintenanceCycle();
+}
+// MySQL can briefly list a closing connection while processing its disconnect.
+for ($attempt = 0; $attempt < 20 && $countConnections() > $baseline; ++$attempt) {
+    usleep(50000);
+}
+verifyStack($totalConnections() - $before >= 170, 'Maintenance did not reach MySQL in each cycle');
+verifyStack($countConnections() <= $baseline, 'Idle maintenance connections accumulated in MySQL');
+$app->db->pdo->exec("UPDATE crm_modules SET active=1 WHERE module_name='multiempresa'");
+echo "170 ciclos de manutenção concluídos sem acumular conexões MySQL.\n";
 $legacy = GlobalSettings::defaults()['database'];
 $legacy['operation'] = 'automatic';
 $legacy['use_stack'] = false;
