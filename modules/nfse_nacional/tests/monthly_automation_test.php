@@ -32,11 +32,19 @@ $db->tables[db_prefix().'nfse_nacional_national_documents']=[];
 function workerLocal(array $item,int $id):array{$note=new NfseDocument($item['xml']);return ['id'=>$id,'environment'=>'2','status'=>'authorized','access_key'=>$note->accessKey(),'dps_id'=>$note->dpsId(),'draft_json'=>json_encode(['competence'=>$note->dpsText('dCompet')]),'response_enc'=>$GLOBALS['m']->crypto()->encrypt($item['xml']),'fiscal_meta_json'=>'{}'];}
 $db->tables[$m->table('documents')]=[workerLocal(nationalNote(101,$nationalTaxId,'11144477735'),101),workerLocal(nationalNote(102,'11144477735',$nationalTaxId),102)];
 $sent=[];$spy=function($emails,$zip,$filename,$month,$env)use(&$sent){nationalCheck(str_contains($zip,'Fechamento_NFSe_'.$month.'.pdf'),'E-mail inclui relatório no ZIP');$sent[]=[$emails,$filename,$month,$env];};
-$w=new MonthlyAutomation($m,fn()=>new MonthlyDelivery($m,$spy));$at=new DateTimeImmutable('2026-12-01T11:00:00Z');$table=db_prefix().'nfse_nacional_monthly_closings';
+$capturedFilters=[];$m->configuration['closing_report']='analytical';
+$w=new MonthlyAutomation($m,function()use($m,$spy,&$capturedFilters){return new class($m,$spy,$capturedFilters){
+ private $inner;private $captured;
+ public function __construct($m,$spy,&$captured){$this->inner=new MonthlyDelivery($m,$spy);$this->captured=&$captured;}
+ public function send($f,$hash,$ids){$this->captured[]=$f;return $this->inner->send($f,$hash,$ids);}
+ public function resultFor($f,$hash,$ids){return $this->inner->resultFor($f,$hash,$ids);}
+};});$at=new DateTimeImmutable('2026-12-01T11:00:00Z');$table=db_prefix().'nfse_nacional_monthly_closings';
 $w->run($at->modify('-1 second'));nationalCheck(!$sent&&empty($db->tables[$table]),'Nenhum agendamento antes do vencimento');
 $w->run($at);nationalCheck(count($sent)===1&&str_contains($sent[0][1],'Emitidas')&&$sent[0][2]==='2026-11','Primeiro cron envia somente emitidas do mês anterior');
 $w->run($at->modify('+1 minute'));nationalCheck(count($sent)===2&&str_contains($sent[1][1],'Recebidas')&&$db->tables[$table][0]['status']==='completed','Segundo cron envia recebidas e conclui sem repetir emitidas');
-$w->run($at->modify('+2 minutes'));nationalCheck(count($sent)===2,'Campanha concluída não reenvia mesmo em novos crons');
+$m->configuration['closing_report']='synthetic';
+$w->run($at->modify('+2 minutes'));nationalCheck(count($sent)===2,'Campanha concluída não reenvia mesmo após mudar modelo do relatório');
+nationalCheck(array_column($capturedFilters,'report_type')===['analytical','analytical'],'Automação propaga modelo padrão para cada parte do envio');
 $db->tables[$m->table('documents')][]=workerLocal(nationalNote(103,$nationalTaxId,'11144477735'),103);$w->run($at->modify('+3 minutes'));nationalCheck(count($sent)===2,'Novos documentos após conclusão não geram reenvio mensal automático');
 // SMTP exception is durable: never try a second message, even after a fresh worker is created.
 $db->tables[$table]=[];$db->tables[db_prefix().'nfse_nacional_accounting_deliveries']=[];$calls=0;
@@ -50,6 +58,9 @@ $m->configuration['monthly_closing']['sync_before']='1';$w->run($at);nationalChe
 $syncTable=db_prefix().'nfse_nacional_sync_runs';$db->tables[$syncTable][0]['status']='completed';$db->tables[$syncTable][0]['updated_at']='2026-12-01 11:01:00';$w->run($at->modify('+2 minutes'));nationalCheck(count($sent)===3,'Sincronização concluída libera primeiro envio');
 // Reconfiguring recipients while separate messages are pending never switches the destination silently.
 $m->configuration['accounting_recipients'][0]['email']='changed@example.invalid';$w->run($at->modify('+3 minutes'));nationalCheck(count($sent)===3&&$db->tables[$table][0]['status']==='blocked','Mudança de destinatário após primeiro envio impede destino inesperado');
-$m->configuration['accounting_recipients']=$recipients;$db->tables[$table]=[];$db->tables[db_prefix().'staff'][0]['active']=0;$w->run($at);nationalCheck(empty($db->tables[$table]),'Administrador desativado perde delegação');
+$m->configuration['accounting_recipients']=$recipients;$m->configuration['monthly_closing']['sync_before']='0';$db->tables[$table]=[];$db->tables[db_prefix().'nfse_nacional_accounting_deliveries']=[];
+$beforeModelChange=count($sent);$w->run($at);$m->configuration['closing_report']='analytical';$w->run($at->modify('+1 minute'));
+nationalCheck(count($sent)===$beforeModelChange+1&&$db->tables[$table][0]['status']==='blocked','Alterar modelo após primeiro pacote não mistura relatórios na segunda parte');
+$db->tables[$table]=[];$db->tables[db_prefix().'staff'][0]['active']=0;$w->run($at);nationalCheck(empty($db->tables[$table]),'Administrador desativado perde delegação');
 nationalCheck(AutomationContext::current()===null&&!$m->keys,'Contexto e locks liberados ao final');
 echo 'OK: '.$checks." verificações de agenda mensal, virada do mês/ano, fuso, dois envios, destinatários, XML/PDF, sincronização, idempotência e SMTP inconclusivo. Sem e-mail ou API externos.\n";

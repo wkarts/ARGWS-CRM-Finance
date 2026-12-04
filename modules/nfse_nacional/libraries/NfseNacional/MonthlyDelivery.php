@@ -95,11 +95,12 @@ final class MonthlyDelivery
     public function history(): array
     {
         $issuer = $this->repository->contextTaxId();
-        $query = $this->model->db->select('id,month,environment,direction,format,status,created_at,sent_at,document_count,package_size,recipients_enc')
+        $query = $this->model->db->select('id,month,environment,direction,format,status,created_at,sent_at,document_count,package_size,file_name,recipients_enc')
             ->where('issuer_tax_id', $issuer)->order_by('id', 'desc')->limit(100)->get($this->table());
         if (!$query) { throw new \RuntimeException('Não foi possível consultar o histórico de envio.'); }
         $rows = $query->result_array();
         foreach ($rows as &$row) {
+            $row['report_type']=preg_match('/_(Sintetico|Analitico)\.zip$/D',(string)($row['file_name']??''),$type)?($type[1]==='Analitico'?'analytical':'synthetic'):'';
             try {
                 $recipients = json_decode($this->model->crypto()->decrypt($row['recipients_enc']), true, 16, JSON_THROW_ON_ERROR);
                 $names = []; foreach ($recipients as $recipient) { $names[] = Config::text($recipient['name'] ?? '', 100); }

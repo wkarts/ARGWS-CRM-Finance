@@ -23,35 +23,39 @@ final class ClosingReport
 
     public static function render(array $report, array $documents, array $settings): string
     {
-        $writer = new ClosingReportWriter($report, $settings);
-        $writer->section('Serviços, ISSQN e retenções', [
-            ['NFS-e / DPS',20,'identity'], ['Emissão / competência',24,'date'], ['Tomador / prestador',58,'party'],
-            ['Serviços',23,'service_amount'], ['Desc. incond.',19,'discount_unconditional'], ['Desc. cond.',19,'discount_conditional'],
-            ['Base ISSQN',23,'iss_base'], ['Alíquota',15,'iss_rate'], ['ISSQN',22,'iss_amount'], ['ISS retido',22,'iss_retained'],
-            ['Retenções',24,'total_retained'], ['Líquido',24,'net'],
-        ], $documents);
-        $sections = [
-            'Ajustes da base de cálculo do ISSQN'=>[
-                ['NFS-e / DPS',25,'identity'], ['Tomador / prestador',90,'party'], ['Serviços',35,'service_amount'],
-                ['Ajustes da base ISSQN',45,'iss_adjustment'], ['Benefício municipal',40,'municipal_benefit'], ['Base ISSQN',42,'iss_base']],
-            'Tributos federais — valores informados no XML'=>[
-                ['NFS-e / DPS',20,'identity'], ['Tomador / prestador',60,'party'], ['Base PIS/COFINS',30,'federal_base'],
-                ['PIS próprio',29,'pis'], ['COFINS próprio',29,'cofins'], ['IRRF retido',30,'irrf'],
-                ['Previdência retida',35,'inss'], ['Contrib. sociais retidas',44,'social_retained']],
-            'IBS e CBS — valores informados no XML'=>[
-                ['NFS-e / DPS',20,'identity'], ['Tomador / prestador',45,'party'], ['Base IBS/CBS',25,'ibs_base'],
-                ['Alíq. UF',15,'ibs_uf_rate'], ['IBS UF',24,'ibs_uf'], ['Alíq. mun.',15,'ibs_municipal_rate'],
-                ['IBS mun.',24,'ibs_municipal'], ['Total IBS',24,'ibs'], ['Alíq. CBS',15,'cbs_rate'],
-                ['CBS',24,'cbs'], ['Total c/ IBS/CBS',32,'total_nf']],
+        $selected=$report['filters']['report_type']??'';
+        $report['filters']['report_type']=ClosingReportGroups::type($selected!==''?$selected:($settings['closing_report']??'synthetic'));
+        $writer=new ClosingReportWriter($report,$settings);
+        $writer->section('LISTAGEM DE NOTAS - VALORES EM R$',[
+            ['NFS-e',14,'identity'],["Série\nDPS",10,'series'],['Data',18,'date'],['Cliente / tomador',67,'party'],
+            ['Vlr. serviço',23,'service_amount'],['ISS próprio',16,'iss_own'],['ISS ret.',16,'iss_retained'],
+            ['PIS',18,'pis'],['COFINS',18,'cofins'],['IBS',16,'ibs'],['CBS',16,'cbs'],
+            ['Retenções',20,'total_retained'],['Vlr. líquido',25,'net'],
+        ],$documents);
+        $writer->summary($documents);
+        $detailPage=true;
+        $sections=[
+            'BASES DE CÁLCULO, DESCONTOS E AJUSTES'=>[
+                ['NFS-e',15,'identity'],['Cliente / tomador',70,'party'],['Desc. incond.',24,'discount_unconditional'],
+                ['Desc. cond.',24,'discount_conditional'],['Ajuste BC ISS',24,'iss_adjustment'],['Benefício mun.',24,'municipal_benefit'],
+                ['Base ISSQN',28,'iss_base'],['Alíq. ISS',16,'iss_rate'],['Base PIS/COFINS',28,'federal_base'],['Base IBS/CBS',28,'ibs_base']],
+            'DETALHAMENTO IBS E CBS - XML AUTORIZADO'=>[
+                ['NFS-e',15,'identity'],['Cliente / tomador',65,'party'],['Base IBS/CBS',25,'ibs_base'],
+                ['Alíq. UF',16,'ibs_uf_rate'],['IBS UF',25,'ibs_uf'],['Alíq. mun.',16,'ibs_municipal_rate'],
+                ['IBS mun.',25,'ibs_municipal'],['Total IBS',25,'ibs'],['Alíq. CBS',16,'cbs_rate'],['CBS',25,'cbs'],['Total NF',27,'total_nf']],
         ];
-        foreach ($sections as $title=>$columns) {
-            $present=false;
-            foreach ($columns as $column) {
-                if (!isset(ClosingFiscalData::MONEY[$column[2]])) { continue; }
-                foreach ($documents as $document) { if (ClosingFiscalData::value($document,$column[2])!==null) { $present=true;break 2; } }
+        if($report['filters']['report_type']==='analytical'){
+            foreach($sections as $title=>$columns){
+                array_splice($columns,1,0,[["Série\nDPS",10,'series'],['Número DPS',20,'dps_number']]);
+                $present=false;
+                foreach($columns as $column){if(!isset(ClosingFiscalData::MONEY[$column[2]])){continue;}
+                    foreach($documents as $d){if(ClosingFiscalData::value($d,$column[2])!==null){$present=true;break 2;}}
+                }
+                if($present){$writer->section($title,$columns,$documents,$detailPage);$detailPage=false;}
             }
-            if ($present) { $writer->section($title,$columns,$documents); }
         }
+        $retentions=ClosingFiscalData::retentionDocuments($documents);
+        if($retentions){$writer->retentions($retentions);}
         return $writer->finish();
     }
 }

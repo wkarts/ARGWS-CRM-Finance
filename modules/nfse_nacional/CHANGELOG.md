@@ -1,3 +1,18 @@
+## 1.2.4 — 04/12/2026
+
+- Agrupa os relatórios de fechamento por emitidas/recebidas, situação, código nacional/municipal do serviço e retenção. Inclui subtotais dos grupos, dos serviços e das situações, sem misturar canceladas com autorizadas.
+- Substitui a coluna repetida de situação por Série da DPS, extraída do XML oficial; mantém o número da NFS-e. Não presume série da NFS-e a partir de parâmetros atuais.
+- Permite escolher Sintético ou Analítico no Pacote mensal e definir o modelo padrão em Configurações → NFS-e → Contabilidade. O analítico acrescenta bases, descontos, números da DPS e detalhamento IBS/CBS; ambos incluem resumo e anexo de retenções quando houver.
+- Usa o modelo selecionado no PDF avulso, no ZIP e no e-mail. A automação mensal usa o padrão parametrizado; campanhas concluídas não são reenviadas por mudança de versão/modelo.
+- Preserva XMLs, parâmetros fiscais, isolamento por empresa e proteção contra duplicidade de envio.
+
+## 1.2.3 — 03/12/2026
+
+- Reorganiza o fechamento em formato paisagem compacto, com identificação/logotipo da empresa, listagem de notas, colunas de tributos e quatro quadros de resumo financeiro, impostos, retenções e IBS/CBS.
+- Inclui anexo em página própria somente quando houver notas autorizadas com valores ou indicação de retenção. Lista as notas e totaliza ISS retido, INSS/previdência, IRRF, contribuições sociais e total retido do XML, com resumo exclusivo por direção.
+- Mantém as bases de cálculo e o detalhamento IBS/CBS. Canceladas permanecem informativas e fora dos totais de apuração; valores ausentes não são recalculados e PIS/COFINS próprios não são confundidos com retenções.
+- O mesmo PDF atualizado acompanha o pacote mensal baixado e enviado à contabilidade, inclusive na automação e no formato somente XML. Preserva XMLs oficiais, parâmetros e agendamentos existentes.
+
 ## 1.2.2 — 01/12/2026
 
 - Adiciona fechamento mensal automático nas configurações, guia Contabilidade: habilitação, dia (1–31), horário, fuso, destinatários e formato XML, DANFSe PDF ou ambos. O PDF de fechamento/apuração acompanha todos os formatos.

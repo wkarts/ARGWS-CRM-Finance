@@ -59,6 +59,8 @@
 <hr />
 <?php render_yes_no_option('company_requires_vat_number_field', 'company_requires_vat_number_field'); ?>
 <hr />
+<?php render_yes_no_option('show_staff_login_area_notice', 'show_staff_login_area_notice', 'show_staff_login_area_notice_help'); ?>
+<hr />
 <?php render_yes_no_option('allow_registration', 'settings_clients_allow_registration'); ?>
 <hr />
 <?php render_yes_no_option('customers_register_require_confirmation', 'customers_register_require_confirmation'); ?>

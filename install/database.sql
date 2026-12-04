@@ -4563,3 +4563,5 @@ CREATE TABLE IF NOT EXISTS `tblrecurring_rule_runs` (
  `created_at` datetime NOT NULL,
  PRIMARY KEY (`id`), UNIQUE KEY `recurring_cycle` (`rule_id`,`cycle_date`), UNIQUE KEY `recurring_invoice` (`invoice_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `tbloptions` (`name`, `value`, `autoload`) VALUES ('show_staff_login_area_notice', '1', 1);
