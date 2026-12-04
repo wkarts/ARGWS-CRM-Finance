@@ -14,6 +14,23 @@ final class Entry
         if(!str_starts_with($url,$base.'/')){return $url;}
         return $base.'?__pme_route='.substr($url,strlen($base));
     }
+    /** Host-only verifier cookies can be issued at the source for an exact, same-origin tenant path. */
+    public static function localSwitch(string $source, string $target, string $requestHost): bool
+    {
+        $from = parse_url($source);
+        $to = parse_url($target);
+        if (!$from || !$to || empty($to['host']) || empty($from['host']) || isset($to['query'])
+            || !in_array($to['scheme'] ?? '', ['http', 'https'], true) || $from['scheme'] !== $to['scheme']) {
+            return false;
+        }
+        $port = $to['scheme'] === 'https' ? 443 : 80;
+        $actual = parse_url($to['scheme'].'://'.$requestHost);
+        return $actual && strtolower($from['host']) === strtolower($to['host'])
+            && strtolower($actual['host'] ?? '') === strtolower($to['host'])
+            && ($from['port'] ?? $port) === ($to['port'] ?? $port)
+            && ($actual['port'] ?? $port) === ($to['port'] ?? $port);
+    }
+
     public static function path(string $url): string
     {
         $parts=parse_url($url);parse_str($parts['query']??'',$q);

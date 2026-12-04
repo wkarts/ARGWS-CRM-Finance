@@ -3,7 +3,8 @@
 declare(strict_types=1);
 require_once __DIR__.'/autoload.php';
 try {
-    $app=\Multiempresa\Application\App::environment();
+    $app=$pmeRoutingApp ?? \Multiempresa\Application\App::environment();
+    unset($pmeRoutingApp);
     \Multiempresa\Http\Entry::normalize($app);
     (new \Multiempresa\Http\Gateway($app))->handle();
     if (!empty($GLOBALS['pme_bootstrap_ready'])) {

@@ -29,6 +29,11 @@ final class Auth
         } else {
             $id=$existing['id'];
             $changed=!hash_equals((string)$existing['native_fingerprint'],$fingerprint) || !(int)$existing['active'];
+            if (!$changed && (int)$existing['platform_admin'] === (int)$native['admin']
+                && $existing['email'] === Id::email($native['email']) && $existing['name'] === trim($native['firstname'].' '.$native['lastname'])) {
+                $existing['mfa'] = (int)$native['two_factor_auth_enabled'] > 0 ? 1 : 0;
+                return $existing;
+            }
             $this->app->db->exec('UPDATE pme_users SET native_fingerprint=?,email=?,name=?,platform_admin=?,active=1,auth_version=auth_version+? WHERE id=?',[$fingerprint,Id::email($native['email']),trim($native['firstname'].' '.$native['lastname']),(int)$native['admin'],(int)$changed,$id]);
             if ($changed) { $this->app->db->exec('UPDATE pme_tokens SET revoked=1 WHERE user_id=?',[$id]); }
         }

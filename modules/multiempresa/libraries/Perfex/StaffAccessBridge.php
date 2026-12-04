@@ -31,26 +31,20 @@ final class StaffAccessBridge
     }
     public static function render(): void
     {
-        if(!is_admin()){return;}
-        [$app,$actor,$context]=self::environment();$service=new StaffAccess($app);$policy=(new \Multiempresa\Application\UserPolicies($app))->get();
-        $member=self::$staffId!==''?get_instance()->db->where('staffid',(int)self::$staffId)->get(db_prefix().'staff')->row_array():null;
-        $user=$member?$app->db->one('SELECT * FROM pme_users WHERE email=?',[strtolower($member['email'])]):null;
-        $companies=$service->manageable($actor,$context,$user['id']??null);
-        $selected=$user?array_column($app->db->all('SELECT company_id FROM pme_memberships WHERE user_id=? AND active=1',[$user['id']]),'company_id'):($context&&$policy['tenant_new_staff_access']?[$context]:[]);
-        if(!$context&&$service->primaryAllowed($user['id']??null)){
-            array_unshift($companies,['id'=>Installation::ID,'name'=>(new Installation($app))->get()['name']]);
-            if((!$user&&$policy['central_staff_primary_default'])||($user&&(new Installation($app))->canAccess($user))){$selected[]=Installation::ID;}
+        if (!is_admin()) {
+            return;
         }
-        echo '<div class="panel_s"><div class="panel-body"><h4 class="tw-mt-0">Acesso às empresas</h4><p class="text-muted">Selecione onde este colaborador pode entrar. As permissões de trabalho são definidas em cada empresa. No próximo login, será aberta a última empresa autorizada.</p><input type="hidden" name="multiempresa_access_present" value="1">';
-        $org=$user?$app->catalog->organizationFor($user['id']):($context?$app->catalog->company($context)['organization_id']:(new Installation($app))->get()['organization_id']);
-        $orgName=$org?($app->db->one('SELECT name FROM pme_organizations WHERE id=?',[$org])['name']??''):'Sem organização';
-        echo '<p class="alert alert-info">Organização do colaborador: '.htmlspecialchars($orgName,ENT_QUOTES,'UTF-8').'. Somente empresas desta organização podem ser vinculadas.'.(!$context?' Administrar grupos pela central não cria acesso operacional.':'').'</p>';
-        foreach($companies as $company){$id=$company['id'];$protected=$id===Installation::ID&&!empty($user['platform_admin']);
-            echo '<div class="checkbox"><input type="checkbox" id="pme-staff-'.htmlspecialchars($id).'" name="multiempresa_companies[]" value="'.htmlspecialchars($id).'"'.(in_array($id,$selected,true)?' checked':'').($protected?' disabled':'').'><label for="pme-staff-'.htmlspecialchars($id).'">'.htmlspecialchars($company['name'],ENT_QUOTES,'UTF-8').($id===Installation::ID?' — principal':'').'</label></div>';
-            if($protected){echo '<input type="hidden" name="multiempresa_companies[]" value="installation">';}
-        }
-        if($context){echo '<p class="text-muted">Para alterar o acesso a outras empresas, entre em contato com o suporte.</p>';}
-        echo '</div></div>';
+        $context = $GLOBALS['pme_context'] ?? null;
+        $app = $GLOBALS['pme_app'] ?? App::environment();
+        $url = $context ? $context->baseUrl.'__pme/staff-companies' : admin_url('multiempresa/staff_companies');
+        $security = get_instance()->security;
+        $csrfName = $context ? 'csrf' : $security->get_csrf_token_name();
+        $csrf = $context ? $context->principal['csrf'] : $security->get_csrf_hash();
+        $assets = $app->config['native_url'].'modules/multiempresa/assets/';
+        $version = Version::current();
+        $staffId = (int)self::$staffId > 0 ? self::$staffId : '';
+        $e = static fn($value) => htmlspecialchars((string)$value,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+        include dirname(__DIR__, 2).'/views/staff_companies.php';
     }
     public static function guardManagement(): void
     {

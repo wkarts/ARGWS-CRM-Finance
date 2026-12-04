@@ -1,6 +1,6 @@
 # Multiempresa — módulo nativo para Perfex CRM
 
-Versão **1.4.9**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
+Versão **1.5.0**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
 
 A administração utiliza login, funcionários, permissões, menus e formulários do Perfex. O módulo não distribui o núcleo do CRM. Para reconhecer os endereços curtos antes de iniciar o Perfex, instala automaticamente um trecho identificado em `index.php` e um hook em `application/config/my_hooks.php`, com backup privado e remoção reversível. O restante desses arquivos e os arquivos de negócio são preservados. Extensões nativas gravadas por módulos ficam em cópias privadas empresariais. A entrada `tenant.php` estabelece o contexto da empresa antes de carregar o núcleo compartilhado. O módulo Multiempresa pertence exclusivamente à central: não entra na lista de seleção, não é instalado nem ativado nas empresas.
 
@@ -13,9 +13,9 @@ A administração utiliza login, funcionários, permissões, menus e formulário
 O cadastro em rascunho também funciona com banco manual. Para concluir cada rascunho, use a ação **Provisionar empresa** na listagem. A rotina em segundo plano usa o PHP CLI configurado no módulo.
 
 
-## E-mail global (SMTP)
+## SMTP global
 
-Na instalação principal, abra **Empresas → Configurações globais → E-mail global (SMTP)** com uma conta de administrador global. O formulário começa com o servidor `mail.wwsoftwares.com.br`, porta `465`, TLS implícito, usuário `suporte@wwsoftwares.com.br` e remetente `CRM <suporte@wwsoftwares.com.br>`. Informe a senha da caixa, marque **Usar SMTP global como padrão** e clique em **Salvar configurações globais**. A senha fica cifrada no banco central. Ao editar o perfil, deixe a senha vazia para manter a atual.
+Na instalação principal, abra **Empresas → Configurações globais → SMTP global** com uma conta de administrador global. O formulário começa com o servidor `mail.wwsoftwares.com.br`, porta `465`, TLS implícito, usuário `suporte@wwsoftwares.com.br` e remetente `CRM <suporte@wwsoftwares.com.br>`. Informe a senha da caixa, marque **Usar SMTP global como fallback** e clique em **Salvar configurações globais**. A senha fica cifrada no banco central. Ao editar o perfil, deixe a senha vazia para manter a atual.
 
 Tanto a principal quanto as empresas vinculadas usam primeiro o serviço configurado nas suas próprias definições de e-mail. Uma empresa sem serviço próprio herda o perfil global ativo. Se o serviço próprio falhar, o CRM registra o resultado pelo fluxo habitual, sem uma segunda tentativa pelo remetente global. Desmarcar a opção encerra a herança nos próximos envios. Os módulos que usam o envio nativo do CRM participam automaticamente. Integrações com cliente SMTP ou API de terceiros independentes seguem a configuração da própria integração.
 

@@ -36,24 +36,6 @@
   <form id="pme-global-form" autocomplete="off">
     <div class="pme-settings-sections">
       <details class="pme-settings-group">
-        <summary>E-mail global (SMTP)</summary>
-        <div class="pme-settings-body">
-          <p>Empresas com transporte de e-mail próprio continuam usando suas configurações. As demais usam este remetente para envios pelo CRM.</p>
-          <p id="pme-smtp-env-error" class="text-warning" hidden></p>
-          <label><input type="checkbox" name="smtp[enabled]"> Usar SMTP global como padrão</label>
-          <div class="pme-form-grid">
-            <label class="form-group pme-field">Nome do remetente<input class="form-control" name="smtp[sender_name]" maxlength="254"></label>
-            <label class="form-group pme-field">E-mail do remetente<input class="form-control" type="email" name="smtp[sender]"></label>
-            <label class="form-group pme-field">Servidor SMTP<input class="form-control" name="smtp[host]"></label>
-            <label class="form-group pme-field">Porta<input class="form-control" type="number" min="1" max="65535" name="smtp[port]"></label>
-            <label class="form-group pme-field">Criptografia<select class="form-control" name="smtp[encryption]"><option value="ssl">TLS implícito (SSL)</option><option value="tls">STARTTLS</option><option value="none">Sem criptografia (relay sem senha)</option></select></label>
-            <label class="form-group pme-field">Usuário SMTP<input class="form-control" name="smtp[username]" autocomplete="off"></label>
-            <label class="form-group pme-field">Senha SMTP<input class="form-control" type="password" autocomplete="new-password" name="smtp[password]"></label>
-            <label><input type="checkbox" name="smtp[clear_password]"> Remover a senha SMTP salva</label>
-          </div>
-        </div>
-      </details>
-      <details class="pme-settings-group">
         <summary>Usuários e políticas administrativas</summary>
         <div class="pme-settings-body">
           <div class="pme-form-grid">
@@ -105,6 +87,91 @@
               </label>
             <?php endforeach; ?>
           </div>
+        </div>
+      </details>
+      <details class="pme-settings-group">
+        <summary>SMTP global</summary>
+        <div class="pme-settings-body">
+          <label class="pme-check pme-option-box">
+            <input type="checkbox" name="smtp[enabled]">
+            <span><strong>Usar SMTP global como fallback</strong><small>Atende a empresa principal e as demais empresas sem serviço de e-mail próprio configurado.</small></span>
+          </label>
+          <p id="pme-smtp-env-error" class="text-warning" hidden></p>
+          <div class="pme-form-grid">
+            <label class="form-group pme-field">Servidor SMTP <input class="form-control" name="smtp[host]" placeholder="smtp.exemplo.com"></label>
+            <label class="form-group pme-field">Porta <input class="form-control" type="number" name="smtp[port]" value="587" min="1" max="65535"></label>
+            <label class="form-group pme-field">Segurança da conexão
+              <select class="form-control" name="smtp[encryption]">
+                <option value="tls">STARTTLS</option>
+                <option value="ssl">TLS implícito (SSL)</option>
+                <option value="none">Sem criptografia (relay sem autenticação)</option>
+              </select>
+            </label>
+            <label class="form-group pme-field">E-mail do remetente <input class="form-control" type="email" name="smtp[sender]" placeholder="envio@exemplo.com"></label>
+            <label class="form-group pme-field">Usuário SMTP <input class="form-control" name="smtp[username]" autocomplete="off"><small>Se houver senha, o e-mail do remetente será usado quando o usuário estiver em branco.</small></label>
+            <label class="form-group pme-field">Senha SMTP <input class="form-control" type="password" name="smtp[password]" autocomplete="new-password"><small>Deixe em branco para manter a senha salva.</small></label>
+            <label class="form-group pme-field">Nome do remetente <input class="form-control" name="smtp[sender_name]" maxlength="254"></label>
+          </div>
+          <label class="pme-check"><input type="checkbox" name="smtp[clear_password]"><span>Remover senha salva ao salvar</span></label>
+        </div>
+      </details>
+      <details class="pme-settings-group">
+        <summary>Seletor de empresas</summary>
+        <div class="pme-settings-body">
+          <label class="pme-check pme-option-box">
+            <input type="checkbox" name="company_selector[shortcut_enabled]">
+            <span><strong>Habilitar atalho para buscar empresa</strong><small>Abre o seletor na área interna da aplicação.</small></span>
+          </label>
+          <div class="pme-form-grid">
+            <label class="form-group pme-field">Combinação de teclas
+              <select class="form-control" name="company_selector[shortcut_modifier]">
+                <option value="alt_shift">Alt + Shift</option>
+                <option value="ctrl_shift">Ctrl + Shift</option>
+                <option value="ctrl_alt">Ctrl + Alt</option>
+                <option value="ctrl">Ctrl</option>
+                <option value="alt">Alt</option>
+                <option value="shift">Shift</option>
+                <option value="none">Sem modificador (F1 a F12)</option>
+              </select>
+            </label>
+            <label class="form-group pme-field">Tecla do atalho
+              <input class="form-control" name="company_selector[shortcut_key]" value="E" pattern="([A-Za-z]|[Ff]([1-9]|1[0-2]))" maxlength="3" required autocomplete="off" title="Letra de A a Z com modificador, ou F1 a F12">
+            </label>
+          </div>
+        </div>
+      </details>
+      <details class="pme-settings-group">
+        <summary>Atendimento e suporte</summary>
+        <div class="pme-settings-body">
+          <label class="pme-check pme-option-box">
+            <input type="checkbox" name="support_widget[enabled]">
+            <span><strong>Exibir widget de suporte</strong><small>Disponível para colaboradores na área interna das empresas cadastradas.</small></span>
+          </label>
+          <div class="pme-form-grid">
+            <label class="form-group pme-field">Endereço HTTPS do Hub
+              <input class="form-control" type="url" name="support_widget[base_url]" placeholder="https://suporte.exemplo.com">
+            </label>
+            <label class="form-group pme-field">Token público do canal
+              <input class="form-control" type="password" name="support_widget[token]" maxlength="256" autocomplete="new-password">
+              <small>Use o websiteToken do widget. Deixe em branco para manter o token salvo.</small>
+            </label>
+            <label class="form-group pme-field">Posição do botão
+              <select class="form-control" name="support_widget[position]">
+                <option value="left">Esquerda</option>
+                <option value="right" selected>Direita</option>
+              </select>
+            </label>
+            <label class="form-group pme-field">Apresentação
+              <select class="form-control" name="support_widget[type]">
+                <option value="standard">Compacto</option>
+                <option value="expanded_bubble">Balão expandido</option>
+              </select>
+            </label>
+            <label class="form-group pme-field">Texto do balão expandido
+              <input class="form-control" name="support_widget[label]" maxlength="50" value="Suporte">
+            </label>
+          </div>
+          <label class="pme-check"><input type="checkbox" name="support_widget[clear_token]"><span>Remover token salvo ao salvar</span></label>
         </div>
       </details>
       <details class="pme-settings-group">

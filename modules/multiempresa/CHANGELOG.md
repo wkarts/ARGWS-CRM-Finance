@@ -1,3 +1,10 @@
+# 1.5.0 — Seletor e acesso às empresas
+
+- Incorpora o seletor, empresas recentes, pesquisa por nome, código ou CNPJ e gestão dos vínculos no perfil do colaborador do Multiempresa para Perfex 1.4.8.
+- Aceita teclas de função sozinhas ou combinadas no atalho de busca.
+- Simplifica a troca entre empresas na mesma origem e carrega o widget de suporte após a exibição do painel.
+- Identifica o SMTP global como fallback para a principal e para as empresas sem transporte de e-mail próprio.
+
 # 1.4.9 — Alternância de empresas e backups
 
 A manutenção funciona em segundo plano. Abertura de painel e ativação de módulos dispensam backup completo. O painel permite solicitar uma cópia imediata ou escolher data e hora.
