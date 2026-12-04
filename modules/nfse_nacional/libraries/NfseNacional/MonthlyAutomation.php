@@ -47,7 +47,7 @@ final class MonthlyAutomation
                 if($run&&in_array($run['status'],['completed','uncertain'],true)){return;}
                 try{$c=MonthlySchedule::sanitize(array_intersect_key($c,array_flip(['enabled','day','time','timezone','direction','format','sync_before','recipient_ids'])),$c,$settings['accounting_recipients']);}
                 catch(\Throwable $e){if($run){$this->write($run,['status'=>'blocked','last_error'=>'Revise os destinatários do fechamento nas configurações.'],$stamp);}return;}
-                $hash=MonthlySchedule::identity($c,$settings['accounting_recipients']);
+                $hash=MonthlySchedule::identity($c,$settings['accounting_recipients'],$settings['closing_report']??'synthetic');
                 if(!$run){
                     $parts=[];foreach($c['direction']==='separate'?['issued','received']:[$c['direction']] as $direction){$parts[]=['direction'=>$direction,'status'=>'pending','fingerprint'=>'','delivery_id'=>0];}
                     $run=['issuer_tax_id'=>$issuer,'environment'=>$c['environment'],'scope'=>nfse_nacional_scope(),'month'=>$period['month'],
@@ -72,7 +72,7 @@ final class MonthlyAutomation
                 $parts=json_decode($run['plan_json'],true,16,JSON_THROW_ON_ERROR);$delivery=($this->deliveryFactory)();$package=new MonthlyPackage($this->model);
                 foreach($parts as $index=>&$part){
                     if(in_array($part['status'],['sent','empty'],true)){continue;}
-                    $filters=['environment'=>$c['environment'],'month'=>$run['month'],'direction'=>$part['direction'],'format'=>$c['format']];
+                    $filters=['environment'=>$c['environment'],'month'=>$run['month'],'direction'=>$part['direction'],'format'=>$c['format'],'report_type'=>$settings['closing_report']??'synthetic'];
                     try{
                         if($part['status']==='attempting'){
                             $prior=$delivery->resultFor($filters,$part['fingerprint'],$c['recipient_ids']);
@@ -82,7 +82,7 @@ final class MonthlyAutomation
                         $report=$package->report($filters);
                         if($report['total']===0){$part['status']='empty';$this->write($run,['plan_json'=>json_encode($parts,JSON_THROW_ON_ERROR)],$stamp);continue;}
                         // Revalidate the saved delegation immediately before any delivery attempt.
-                        $fresh=$this->model->settings();if(($fresh['monthly_closing']['enabled']??'0')!=='1'||($fresh['provider']['tax_id']??'')!==$issuer||!hash_equals($hash,MonthlySchedule::identity($fresh['monthly_closing'],$fresh['accounting_recipients']))){throw new \RuntimeException('Configuração alterada durante o fechamento.');}
+                        $fresh=$this->model->settings();if(($fresh['monthly_closing']['enabled']??'0')!=='1'||($fresh['provider']['tax_id']??'')!==$issuer||($fresh['closing_report']??'synthetic')!==$filters['report_type']||!hash_equals($hash,MonthlySchedule::identity($fresh['monthly_closing'],$fresh['accounting_recipients'],$fresh['closing_report']??'synthetic'))){throw new \RuntimeException('Configuração alterada durante o fechamento.');}
                         $active=$this->model->db->where('staffid',$staff)->where('active',1)->get(db_prefix().'staff')->row_array();
                         if(!$active||empty($active['admin'])){throw new \RuntimeException('O responsável pelo fechamento não está autorizado.');}
                         $part['fingerprint']=$report['fingerprint'];$part['status']='attempting';

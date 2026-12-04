@@ -1,0 +1,3 @@
+O aviso de acesso da equipe na área de clientes está em português. Em Definições → Configurações → Clientes, você pode desabilitar sua exibição.
+
+O módulo NFS-e Nacional 1.2.4 inclui relatórios de fechamento sintético e analítico. Escolha o modelo no pacote mensal ou defina o padrão nas configurações de Contabilidade da NFS-e.

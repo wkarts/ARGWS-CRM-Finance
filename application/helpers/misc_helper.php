@@ -459,6 +459,10 @@ function app_check_imap_open_function($redirectOnError = null)
  */
 function _maybe_user_is_trying_to_login_into_the_clients_area_as_staff($data)
 {
+    if ((string) get_option('show_staff_login_area_notice') === '0') {
+        return;
+    }
+
     $dateInstallation = get_option('di');
 
     // Should not happen but do nothing in this case
@@ -487,14 +491,19 @@ function _maybe_user_is_trying_to_login_into_the_clients_area_as_staff($data)
  */
 function _maybe_mistaken_login_area_check_performed()
 {
-    if (get_instance()->session->flashdata('mistaken_login_area_check_performed') === '1') {
-        echo '<div class="alert alert-warning">';
-        echo '<h4>Temporary Message</h4>';
-        echo '<b>It looks like you are trying to login as admin/staff member in the clients area.</b><br /><br />';
-        echo 'Administrators/staff <b>must</b> log in at <a href="' . admin_url() . '">' . admin_url() . '</a><br /><br />';
-        echo 'Customer contacts <b>must</b> login at <a href="' . site_url() . '">' . site_url() . '</a><br />';
-        echo '</div>';
+    if (get_instance()->session->flashdata('mistaken_login_area_check_performed') !== '1'
+        || (string) get_option('show_staff_login_area_notice') === '0') {
+        return;
     }
+
+    $adminUrl = html_escape(admin_url());
+    $clientUrl = html_escape(site_url());
+    echo '<div class="alert alert-warning">';
+    echo '<h4>' . _l('staff_login_area_notice_title') . '</h4>';
+    echo '<p>' . _l('staff_login_area_notice_message') . '</p>';
+    echo '<p><a href="' . $adminUrl . '">' . _l('staff_login_area_notice_staff_link') . '</a></p>';
+    echo '<p><a href="' . $clientUrl . '">' . _l('staff_login_area_notice_client_link') . '</a></p>';
+    echo '</div>';
 }
 
 /**

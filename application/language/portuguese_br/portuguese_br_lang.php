@@ -4114,3 +4114,10 @@ $lang['invoice_recurring_due_fixed_day'] = 'Manter dia fixo do vencimento';
 $lang['invoice_recurring_due_mode_help'] = 'Na recorrência mensal/anual, o dia fixo preserva o dia do vencimento e a diferença de meses da fatura original (emitir dia 26, vencer dia 5 do mês seguinte). Dias inexistentes usam o último dia do mês, sem perder o dia original. Recorrências diárias/semanais mantêm o prazo em dias. A alteração vale apenas para novas faturas.';
 
 $lang['enable_estimate_requests'] = 'Ativar pedidos de orçamento por formulário público';
+
+$lang['show_staff_login_area_notice'] = 'Exibir aviso de acesso da equipe no login de clientes';
+$lang['show_staff_login_area_notice_help'] = 'Na primeira semana após a instalação, orienta quem tentar entrar na área de clientes com um e-mail cadastrado apenas na equipe.';
+$lang['staff_login_area_notice_title'] = 'Acesso da equipe';
+$lang['staff_login_area_notice_message'] = 'Você está na área de clientes. Para entrar como administrador ou colaborador, acesse o painel da equipe.';
+$lang['staff_login_area_notice_staff_link'] = 'Acessar o painel da equipe';
+$lang['staff_login_area_notice_client_link'] = 'Acessar a área de clientes';
