@@ -95,15 +95,14 @@ final class Gateway
             if($method!=='POST'||!$actor){throw new Failure('switch_session','Sessão ou método inválido.',403);}
             $this->app->auth->csrf($actor,(string)($_POST['csrf']??''));$target=(string)($_POST['company_id']??'');
             if($target===\Multiempresa\Application\Installation::ID){$request=(new \Multiempresa\Application\Installation($this->app))->returnRequest($actor,$ctx->companyId);Response::redirect($this->app->config['native_url'].'admin/multiempresa/return_to_installation?request='.rawurlencode($request));}
-            $request=$switch->issue($actor,$ctx->companyId,$target);
             $destination = $this->app->catalog->url($this->app->catalog->company($target));
-            if (Entry::localSwitch($ctx->baseUrl, $destination, $host)) {
-                $verifier = Id::token();
-                $result = $switch->authorize($actor, $request, hash('sha256', $verifier));
-                Response::cookie('pme_sso_'.$target, $verifier, parse_url($destination, PHP_URL_PATH) ?: '/', time()+90, $this->secure());
+            if ($target !== $ctx->companyId && Entry::localSwitch($ctx->baseUrl, $destination, $host)) {
+                $session = $switch->withinOrigin($actor, $ctx->companyId, $target);
                 Response::cookie('pme_t_'.$ctx->companyId, '', parse_url($ctx->baseUrl, PHP_URL_PATH) ?: '/', time()-3600, $this->secure());
-                Response::redirect($destination.'__pme/callback?code='.rawurlencode($result['code']));
+                Response::companySession($target, $destination, $session, $this->secure());
+                Response::redirect($destination.'admin');
             }
+            $request=$switch->issue($actor,$ctx->companyId,$target);
             Response::redirect($destination.'__pme/switch_prepare?request='.rawurlencode($request));
         }
         if($ctx->route==='__pme/switch_prepare'){
@@ -135,7 +134,7 @@ final class Gateway
             }
             $s = $this->app->auth->consumeTicket((string)($_GET['code'] ?? ''), $ctx->companyId, $verifier);
             $cookiePath = parse_url($ctx->baseUrl, PHP_URL_PATH) ?: '/';
-            Response::cookie('pme_t_'.$ctx->companyId, $s['token'], $cookiePath, $s['expires_at'], $this->secure());
+            Response::companySession($ctx->companyId, $ctx->baseUrl, $s, $this->secure());
             Response::cookie('pme_sso_'.$ctx->companyId, '', $cookiePath, time() - 3600, $this->secure());
             $next=$this->nextRoute($_COOKIE['pme_next_'.$ctx->companyId]??'admin');
             Response::cookie('pme_next_'.$ctx->companyId,'',$cookiePath,time()-3600,$this->secure());

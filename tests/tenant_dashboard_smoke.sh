@@ -17,7 +17,7 @@ tenant_dashboard_smoke() (
         fi
     done
     docker exec -e MYSQL_PWD="$root_password" "$database" mysql -uroot -e \
-        "CREATE DATABASE finance_ci_tenant; GRANT ALL ON finance_ci_tenant.* TO 'argws_crm_ci'@'%';"
+        "CREATE DATABASE finance_ci_tenant; GRANT ALL ON finance_ci_tenant.* TO 'argws_crm_ci'@'%'; CREATE DATABASE finance_ci_second; GRANT ALL ON finance_ci_second.* TO 'argws_crm_ci'@'%';"
     hub=https://hub.example.test
     settings="$url/admin/settings?group=argws_platform"
     "${request[@]}" "$settings"
@@ -40,10 +40,15 @@ $app = App::environment();
 $admin = $app->auth->syncNative(1);
 $org = $app->catalog->createOrganization($admin, 'Organização CI', 'acesso-ci');
 (new Installation($app))->configure($admin, $org);
-$id = (new Provisioner($app))->create($admin, ['admin_mode'=>'current', 'organization_id'=>$org,
-    'name'=>'Empresa Efí CI', 'slug'=>'empresa-efi-ci', 'mode'=>'database',
-    'connection'=>['host'=>getenv('ARGWS_DB_HOST'), 'database'=>'finance_ci_tenant',
-        'username'=>getenv('ARGWS_DB_USER'), 'password'=>getenv('ARGWS_DB_PASSWORD')]]);
+$provisioner = new Provisioner($app);
+$create = static function (string $name, string $slug, string $database) use ($provisioner, $admin, $org) {
+    return $provisioner->create($admin, ['admin_mode'=>'current', 'organization_id'=>$org,
+        'name'=>$name, 'slug'=>$slug, 'mode'=>'database',
+        'connection'=>['host'=>getenv('ARGWS_DB_HOST'), 'database'=>$database,
+            'username'=>getenv('ARGWS_DB_USER'), 'password'=>getenv('ARGWS_DB_PASSWORD')]]);
+};
+$id = $create('Empresa Efí CI', 'empresa-efi-ci', 'finance_ci_tenant');
+$second = $create('Empresa B CI', 'empresa-b-ci', 'finance_ci_second');
 (new Modules($app))->makeAvailable($id,'gerencianet_gateway',true);
 // Simulate an existing 4.1.2 company whose upgrade timed out while creating its ZIP.
 $c = $app->catalog->company($id);
@@ -66,10 +71,10 @@ if ($app->catalog->company($id)['status'] !== 'active' ||
     throw new RuntimeException('Falha ao recuperar a empresa existente sem gerar backup. Estado: '.($app->catalog->company($id)['error_code'] ?? 'sem erro'));
 }
 $routes = new CompanyRoutes($app);
-echo $routes->key($id).' '.$routes->key(Installation::ID).' '.$id;
+echo $routes->key($id).' '.$routes->key(Installation::ID).' '.$id.' '.$routes->key($second).' '.$second;
 PHP
 )
-    read -r tenant_key primary_key tenant_id <<< "$routes"
+    read -r tenant_key primary_key tenant_id second_key second_id <<< "$routes"
     [[ "$tenant_key" =~ ^[a-f0-9]{20}$ && "$primary_key" =~ ^[a-f0-9]{20}$ ]]
     effective=$("${request[@]}" -w '%{url_effective}' "$url/$tenant_key/__pme/start")
     [[ "$effective" == "$url/$tenant_key/admin"* ]]
@@ -98,7 +103,7 @@ PHP
         effective=$("${request[@]}" -w '%{url_effective} %{num_redirects} %{time_total}' \
             --data-urlencode "csrf_token_name=$csrf" --data-urlencode "company_id=$tenant_id" "$url/admin/multiempresa/switch_company")
         read -r destination redirects duration <<< "$effective"
-        [[ "$destination" == "$url/$tenant_key/admin"* && "$redirects" == 2 ]]
+        [[ "$destination" == "$url/$tenant_key/admin"* && "$redirects" == 1 ]]
         grep -Fq 'aria-label="Empresa atual: Empresa Efí CI"' "$page"
         if [[ "$attempt" == 1 ]]; then
             if grep -Fq 'id="pme-support-widget"' "$page"; then return 1; fi
@@ -110,7 +115,18 @@ PHP
         grep -Fxq "$expected_policy" <<< "$headers"
         if grep -q '^x-frame-options:' <<< "$headers"; then return 1; fi
         csrf=$(sed -n 's/.*name="csrf" value="\([A-Za-z0-9_-]*\)".*/\1/p' "$page" | sed -n '1p')
-        "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
+        if [[ "$attempt" == 3 ]]; then
+            effective=$("${request[@]}" -w '%{url_effective} %{num_redirects} %{time_total}' \
+                --data-urlencode "csrf=$csrf" --data-urlencode "company_id=$second_id" "$url/$tenant_key/__pme/switch")
+            read -r destination redirects duration <<< "$effective"
+            [[ "$destination" == "$url/$second_key/admin" && "$redirects" == 1 ]]
+            grep -Fq 'aria-label="Empresa atual: Empresa B CI"' "$page"
+            echo "Troca de A para B pelo seletor: $duration s ($redirects redirecionamento)"
+            csrf=$(sed -n 's/.*name="csrf" value="\([A-Za-z0-9_-]*\)".*/\1/p' "$page" | sed -n '1p')
+            "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$second_key/__pme/switch"
+        else
+            "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
+        fi
         grep -Fq 'id="wrapper"' "$page"
     done
     docker exec -i -u 33:33 "$web" php -d display_errors=stderr -d log_errors=0 <<'PHP'

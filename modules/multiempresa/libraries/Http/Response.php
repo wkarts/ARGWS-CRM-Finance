@@ -24,6 +24,10 @@ final class Response
     {
         setcookie($name, $value, ['expires' => $expires,'path' => $path,'secure' => $secure,'httponly' => true,'samesite' => 'Lax']);
     }
+    public static function companySession(string $company, string $url, array $session, bool $secure): void
+    {
+        self::cookie('pme_t_'.$company, $session['token'], parse_url($url, PHP_URL_PATH) ?: '/', $session['expires_at'], $secure);
+    }
     public static function escape(mixed $v): string
     {
         return htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');

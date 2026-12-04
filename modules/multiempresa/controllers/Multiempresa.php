@@ -74,17 +74,16 @@ class Multiempresa extends AdminController
         try {
             $app = multiempresa_app();
             $actor = $app->auth->syncNative((int)get_staff_user_id());
-            $company = (new \Multiempresa\Application\Installation($app))->switchTarget($actor, (string)$this->input->post('company_id'));
-            $this->session->set_userdata('multiempresa_active_company', $company['id']);
-            $destination = $app->catalog->url($company);
-            if (\Multiempresa\Http\Entry::localSwitch($app->config['native_url'], $destination, $_SERVER['HTTP_HOST'] ?? '')) {
-                $verifier = \Multiempresa\Domain\Id::token();
-                $code = $app->auth->issueTicket($actor, $company['id'], hash('sha256', $verifier));
-                \Multiempresa\Http\Response::cookie('pme_sso_'.$company['id'], $verifier, parse_url($destination, PHP_URL_PATH) ?: '/', time()+90, $app->config['require_https'] ?? true);
+            $target = (string)$this->input->post('company_id');
+            $switch = new \Multiempresa\Application\CompanySwitch($app);
+            $entry = $switch->fromInstallation($actor, $target, $_SERVER['HTTP_HOST'] ?? '');
+            $this->session->set_userdata('multiempresa_active_company', $target);
+            if ($entry['session'] !== null) {
+                \Multiempresa\Http\Response::companySession($target, $entry['url'], $entry['session'], $app->config['require_https'] ?? true);
                 header('Referrer-Policy: no-referrer');
-                \Multiempresa\Http\Response::redirect($destination.'__pme/callback?code='.rawurlencode($code));
+                \Multiempresa\Http\Response::redirect($entry['url'].'admin');
             }
-            \Multiempresa\Http\Response::redirect($destination.'__pme/start');
+            \Multiempresa\Http\Response::redirect($entry['url'].'__pme/start');
         }
         catch(\Multiempresa\Domain\Failure $e){show_error(html_escape($e->getMessage()),$e->status);}
     }
