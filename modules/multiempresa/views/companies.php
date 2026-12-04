@@ -91,7 +91,7 @@ $statusClasses = ['active'=>'success','provisioning'=>'info','maintenance'=>'war
             <?php if ($canEdit && (!$row['onboarding_id'] || $row['onboarding_status'] === 'done') && in_array($row['status'], ['active','suspended'], true)): ?>
               <?= \Multiempresa\Http\GridAction::render($row['status'] === 'active' ? 'Suspender empresa' : 'Reativar empresa', $row['status'] === 'active' ? 'pause' : 'play', ['data-company-status'=>$row['id']]) ?>
             <?php endif; ?>
-            <?php if ($canEdit && !$progress && in_array($row['status'], ['active','suspended'], true)): ?><?= \Multiempresa\Http\GridAction::render('Agendar backup','archive',['data-backup'=>$row['id']]) ?><?php endif; ?>
+            <?php if ($canEdit && !$progress && in_array($row['status'], ['active','suspended'], true)): ?><?= \Multiempresa\Http\GridAction::render('Fazer backup agora','archive',['data-backup'=>$row['id']]) ?><?php endif; ?>
             <?php if ($canEdit && $row['onboarding_status'] !== 'draft'):
                 $retry = $row['onboarding_status'] && $row['onboarding_status'] !== 'done';
             ?><?= \Multiempresa\Http\GridAction::render($retry?'Retomar provisionamento':'Reprovisionar empresa','repeat',['data-impact'=>$retry?'retry':'reprovision','data-target'=>$row['id']]) ?><?php endif; ?>

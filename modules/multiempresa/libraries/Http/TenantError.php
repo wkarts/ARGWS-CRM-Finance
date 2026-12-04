@@ -22,7 +22,11 @@ final class TenantError
     {
         $status=$e instanceof Failure?$e->status:503;
         $reason=$e instanceof Failure?$e->reason:'module_unavailable';
-        $message=self::message($status);
+        $message=match ($reason) {
+            'core_update_pending' => 'A empresa aguarda a atualização em segundo plano. Tente novamente em instantes.',
+            'maintenance' => 'A empresa está em manutenção. Consulte o andamento na instalação principal.',
+            default => self::message($status),
+        };
         $html=str_contains(strtolower($_SERVER['HTTP_ACCEPT']??''),'text/html')
             &&strtolower($_SERVER['HTTP_X_REQUESTED_WITH']??'')!=='xmlhttprequest';
         $route=$GLOBALS['pme_context']->route??($_GET['__pme_route']??($_SERVER['REQUEST_URI']??''));

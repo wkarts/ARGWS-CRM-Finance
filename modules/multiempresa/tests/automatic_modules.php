@@ -53,13 +53,18 @@ $backups=count(glob($app->state('backups/'.$aid.'/*')));$maintenance->ensure($ai
 // A real partial SQL migration must be rolled back before the old site is reopened.
 $ap->exec("UPDATE `{$native}auto_one_data` SET value='CLIENT_VALUE' WHERE id=1");$allow=$app->state('tests/allow-module-update');
 autoSource($app,'auto_one','1.0.3');autoMigration($app,'auto_one',103,"get_instance()->db->query(\"UPDATE `\".db_prefix().\"auto_one_data` SET value='BROKEN' WHERE id=1\");get_instance()->db->query('ALTER TABLE `'.db_prefix().'auto_one_data` ADD partial_update INT NULL');if(!is_file(".var_export($allow,true).")){throw new RuntimeException('Forced migration failure');}get_instance()->db->query(\"UPDATE `\".db_prefix().\"auto_one_data` SET value='RECOVERED' WHERE id=1\");");
-$maintenance->ensure($aid,true);
-autoCheck($app->catalog->company($aid)['status']==='active','failed migration restores original company availability');
-autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_one'")->fetchColumn()==='1.0.2','failed migration restores the previous installed version');
-autoCheck($ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='CLIENT_VALUE','automatic rollback preserves original business data');
-autoCheck((int)$ap->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$native}auto_one_data' AND COLUMN_NAME='partial_update'")->fetchColumn()===0,'automatic rollback removes partial DDL');
-autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_two'")->fetchColumn()==='1.0.2','completed updates of other modules are preserved');
-$key=Maintenance::key($aid,'auto_one');$state=$app->vault->open($app->db->one('SELECT value FROM pme_settings WHERE name=?',[$key])['value']);autoCheck($state['phase']==='failed'&&$state['retry_after']>=time(),'failed update records an automatic retry instead of a new onboarding');
+$app->db->exec("UPDATE pme_companies SET status='suspended' WHERE id=?",[$aid]);
+$manual=(new \Multiempresa\Application\Backups($app))->create($aid);
+$app->db->exec("UPDATE pme_companies SET status='active' WHERE id=?",[$aid]);
+try {$maintenance->ensure($aid,true);throw new RuntimeException('Partial migration should require review');}
+catch (\Multiempresa\Domain\Failure $e) { autoCheck($app->catalog->company($aid)['error_code']==='module_update_review','partial migration remains isolated'); }
+$key=Maintenance::key($aid,'auto_one');
+$state=$app->vault->open($app->db->one('SELECT value FROM pme_settings WHERE name=?',[$key])['value']);
+autoCheck($state['phase']==='review' && empty($state['backup']),'unrequested snapshot is not created for a failed migration');
+(new \Multiempresa\Application\Backups($app))->rollbackOwned($aid,$manual,hash_file('sha256',$manual));
+autoCheck($ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='CLIENT_VALUE','manual backup restores tenant data');
+$app->db->exec('DELETE FROM pme_settings WHERE name=?',[$key]);
+$app->db->exec("UPDATE pme_companies SET status='active',error_code=NULL WHERE id=?",[$aid]);
 Files::write($allow,'allow');$maintenance->ensure($aid,true);
 autoCheck($ap->query("SELECT installed_version FROM `{$native}modules` WHERE module_name='auto_one'")->fetchColumn()==='1.0.3'&&$ap->query("SELECT value FROM `{$native}auto_one_data` WHERE id=1")->fetchColumn()==='RECOVERED','automatic retry completes the pending migration');
 autoCheck((int)$ap->query("SELECT COUNT(*) FROM `{$native}auto_one_data`")->fetchColumn()===3,'retry never repeats previously completed migrations');

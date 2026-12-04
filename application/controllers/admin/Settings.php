@@ -41,6 +41,23 @@ class Settings extends AdminController
                 $post_data['settings'] = [];
             }
 
+            $frameOption = \app\services\FrameEmbedding::OPTION;
+            if (array_key_exists($frameOption, $post_data['settings'])) {
+                if (!is_admin() || defined('PME_CONTEXT_READY') || $group !== 'argws_platform') {
+                    access_denied('settings');
+                }
+                try {
+                    if (!is_string($post_data['settings'][$frameOption])) {
+                        throw new InvalidArgumentException('Informe uma origem HTTPS por linha.');
+                    }
+                    $post_data['settings'][$frameOption] = implode("\n", \app\services\FrameEmbedding::origins($post_data['settings'][$frameOption]));
+                } catch (InvalidArgumentException $e) {
+                    set_alert('danger', $e->getMessage());
+                    redirect(admin_url('settings?group=argws_platform'));
+                    return;
+                }
+            }
+
             // Normalize language keys even when posted through another settings tab.
             if (in_array($group, ['general', 'localization', 'argws_platform'], true)
                 || array_intersect(['active_language', 'enabled_languages', 'disable_language'], array_keys($post_data['settings']))) {

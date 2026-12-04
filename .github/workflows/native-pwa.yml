@@ -2,10 +2,10 @@ name: PWA nativo sem cache privado
 on:
   pull_request:
     branches: [develop]
-    paths: ['pwa.php', 'assets/pwa/**', 'application/config/branding.php', 'application/helpers/pwa_helper.php', 'application/helpers/assets_helper.php', 'assets/images/argws/**', 'tests/brand_assets_smoke.php', 'tests/crm_ui_branding.php', 'application/views/**', 'tests/*native_pwa*', '.github/workflows/native-pwa.yml']
+    paths: ['pwa.php', 'assets/pwa/**', 'application/config/branding.php', 'application/helpers/pwa_helper.php', 'application/helpers/assets_helper.php', 'assets/images/argws/**', 'tests/brand_assets_smoke.php', 'tests/crm_ui_branding.php', 'application/views/**', 'tests/*native_pwa*', 'tests/frame_embedding.browser.cjs', 'application/services/FrameEmbedding.php', '.github/workflows/native-pwa.yml']
   push:
     branches: [main, develop]
-    paths: ['pwa.php', 'assets/pwa/**', 'application/config/branding.php', 'application/helpers/pwa_helper.php', 'application/helpers/assets_helper.php', 'assets/images/argws/**', 'tests/brand_assets_smoke.php', 'tests/crm_ui_branding.php', 'application/views/**', 'tests/*native_pwa*', '.github/workflows/native-pwa.yml']
+    paths: ['pwa.php', 'assets/pwa/**', 'application/config/branding.php', 'application/helpers/pwa_helper.php', 'application/helpers/assets_helper.php', 'assets/images/argws/**', 'tests/brand_assets_smoke.php', 'tests/crm_ui_branding.php', 'application/views/**', 'tests/*native_pwa*', 'tests/frame_embedding.browser.cjs', 'application/services/FrameEmbedding.php', '.github/workflows/native-pwa.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,6 +57,7 @@ jobs:
           php -l tests/native_pwa_router.php
           node tests/native_pwa_navigation.browser.cjs
           node tests/native_pwa.browser.cjs
+          node tests/frame_embedding.browser.cjs
       - name: Capturas sintéticas PWA e diagnósticos sem valores
         if: always()
         uses: actions/upload-artifact@v4

@@ -153,6 +153,28 @@ final class CompanyManager
         if (($this->app->db->one('SELECT state FROM pme_gate WHERE id=1')['state']??'')!=='active') {throw new Failure('maintenance','Existe manutenção global em andamento.',409);}
     }
 
+    public function suspendForRecovery(array $actor, string $id): void
+    {
+        if (empty($actor['platform_admin'])) {
+            throw new Failure('platform_admin','A recuperação exige um administrador global.',403);
+        }
+        $control = new AdvisoryLock($this->app,'updates');
+        $lock = new AdvisoryLock($this->app,'company:'.$id);
+        $this->app->db->transaction(function () use ($actor,$id) {
+            $company = $this->managed($actor,$id);
+            if ($company['status'] !== 'maintenance' || !in_array($company['error_code'], ['core_review','module_update_review'], true)) {
+                throw new Failure('company_state','A empresa não está aguardando revisão de migração.',409);
+            }
+            foreach ($this->app->db->all('SELECT name,value FROM pme_settings WHERE name=? OR name LIKE ?', ['core:'.$id,'module:'.$id.':%']) as $record) {
+                if (($this->app->vault->open($record['value'])['phase'] ?? '') === 'review') {
+                    $this->app->db->exec('DELETE FROM pme_settings WHERE name=?',[$record['name']]);
+                }
+            }
+            $this->app->db->exec("UPDATE pme_companies SET status='suspended',error_code='module_recovery_required' WHERE id=?",[$id]);
+            $this->app->audit->log('company.recovery_requested',$actor['id'],$id,['reason'=>$company['error_code']]);
+        });
+    }
+
     public function changeStatus(array $actor, string $id, string $status): void
     {
         if (!in_array($status, ['active', 'suspended'], true)) {

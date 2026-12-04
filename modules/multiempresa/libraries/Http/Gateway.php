@@ -35,11 +35,19 @@ final class Gateway
         }
         header('X-Content-Type-Options: nosniff');
         header('Referrer-Policy: no-referrer');
-        header('X-Frame-Options: SAMEORIGIN');
         $host = $_SERVER['HTTP_HOST'] ?? '';
         $uri = $_SERVER['REQUEST_URI'] ?? '/';
         $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
         $ctx = (new Resolver($this->app))->resolve($host, $uri);
+        $policy = $this->app->config['root'].'/application/services/FrameEmbedding.php';
+        if ($ctx && preg_match('~\A(?:admin(?:/|$)|__pme/)~', $ctx->route) && is_file($policy)) {
+            require_once $policy;
+            $table = Id::identifier($this->app->config['native_prefix'].'options');
+            $option = $this->app->db->one("SELECT value FROM `".$table."` WHERE name=?", [\app\services\FrameEmbedding::OPTION]);
+            \app\services\FrameEmbedding::apply((string)($option['value'] ?? ''));
+        } else {
+            header('X-Frame-Options: SAMEORIGIN');
+        }
         $path = parse_url($uri, PHP_URL_PATH);
         $mount=rtrim(parse_url($this->app->config['base_url'],PHP_URL_PATH) ?? '', '/');
         $centralHost=parse_url($this->app->config['base_url'],PHP_URL_HOST);$centralPort=parse_url($this->app->config['base_url'],PHP_URL_PORT);
