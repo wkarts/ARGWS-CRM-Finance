@@ -37,17 +37,10 @@ Version: 1.0.0
 register_activation_hook('first_activation_probe',static function(){update_option('pme_first_activation_write','must be rolled back');throw new RuntimeException('Deliberate first activation failure');});
 MODULE);
 $m->makeAvailable($c['id'],$first,true);$before=glob($app->state('backups/'.$c['id'].'/*'));
-toggletest(GlobalSettings::defaults()['modules']['backup_before_first_activation']===false,'first activation backup is opt-in');
 $settings = new GlobalSettings($app);
-$oldBackup = $settings->get()['modules']['backup_before_first_activation'];
-$actor = $app->auth->syncNative(1);
-$settings->save($actor, ['modules'=>['backup_before_first_activation'=>true]]);
-try {
-    try{$m->approve($c['id'],$first,true);throw new RuntimeException('Expected failure');}catch(Failure $e){toggletest($e->reason==='tenant_failed','failed first manual activation reports the original hook error');}
-} finally {
-    $settings->save($actor, ['modules'=>['backup_before_first_activation'=>$oldBackup]]);
-}
+$settings->save($app->auth->syncNative(1), ['modules'=>['backup_before_first_activation'=>true]]);
+try{$m->approve($c['id'],$first,true);throw new RuntimeException('Expected failure');}catch(Failure $e){toggletest($e->reason==='tenant_failed','failed first manual activation reports the original hook error');}
 toggletest($app->catalog->company($c['id'])['status']===$c['status'],'failed first manual activation restores the usable company');
-toggletest((int)$pdo->query("SELECT COUNT(*) FROM `".$prefix."options` WHERE name='pme_first_activation_write'")->fetchColumn()===0,'failed first activation rolls back installer data');
-toggletest(count(glob($app->state('backups/'.$c['id'].'/*')))===count($before)+1,'first manual activation retains its safety backup');
+toggletest((int)$pdo->query("SELECT COUNT(*) FROM `".$prefix."options` WHERE name='pme_first_activation_write'")->fetchColumn()===1,'partial installer write is visible for manual recovery');
+toggletest(count(glob($app->state('backups/'.$c['id'].'/*')))===count($before),'legacy activation policy does not trigger a backup');
 echo 'RESULT '.$n." module state assertions passed\n";

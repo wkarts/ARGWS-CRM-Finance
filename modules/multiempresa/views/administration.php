@@ -88,10 +88,6 @@
       <details class="pme-settings-group">
         <summary>Módulos</summary>
         <div class="pme-settings-body">
-          <label class="pme-check pme-option-box">
-            <input type="checkbox" name="modules[backup_before_first_activation]" aria-describedby="pme-first-activation-backup-help">
-            <span><strong>Criar backup antes da primeira ativação</strong><small id="pme-first-activation-backup-help">Cria uma cópia completa do banco e dos arquivos da empresa antes de instalar cada módulo pela primeira vez. Com a opção desmarcada, uma falha no instalador pode exigir recuperação manual.</small></span>
-          </label>
           <h4>Módulos padrão para provisionar</h4>
           <p class="text-muted">Esta seleção aparece marcada em cada nova empresa. No assistente, você pode manter, acrescentar ou retirar módulos. Eles ficam desativados até você escolher ativá-los.</p>
           <div class="pme-grid-toolbar">

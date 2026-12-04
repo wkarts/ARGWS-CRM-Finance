@@ -124,12 +124,29 @@ final class ModuleMaintenance
         $source=$this->source($path,true);
         if($native&&version_compare($native['installed_version'],$source['version'],'>')){$this->diagnosis($c,$name,new Failure('module_downgrade','A versão do pacote é anterior à versão instalada. Nenhum rebaixamento foi aplicado.'));return;}
         if(!$state&&hash_equals($module['fingerprint'],$source['fingerprint'])&&(!$native||version_compare($native['installed_version'],$source['version'],'=='))){return;}
+        // Reject a known native migration gap before replacing the working company package.
+        if ($native && version_compare($native['installed_version'],$source['version'],'<')) {
+            $current = (int)str_replace('.','',$native['installed_version']);
+            $target = (int)str_replace('.','',$source['version']);
+            $numbers = [];
+            foreach (glob($path.'/migrations/[0-9][0-9][0-9]_*.php') ?: [] as $file) {
+                $n = (int)basename($file);
+                if ($n > $current) { $numbers[$n]=true; }
+            }
+            if ($numbers) {
+                for ($n=$current+1; $n<=$target; $n++) {
+                    if (!isset($numbers[$n])) {
+                        $this->diagnosis($c,$name,new Failure('module_migration_gap','O pacote possui uma lacuna na sequência de migrações do módulo.'));
+                        return;
+                    }
+                }
+            }
+        }
         $state=['company_id'=>$company,'module'=>$name,'fingerprint'=>$source['fingerprint'],'version'=>$source['version'],'release'=>$release,'status'=>$state['status']??($c['status']==='suspended'?'suspended':'active'),'active'=>$native?(int)$native['active']:0,'installed'=>(bool)$native,'phase'=>'backup','backup'=>null,'attempts'=>(int)($state['attempts']??0)+1,'reviews'=>$this->app->db->all('SELECT * FROM pme_module_reviews WHERE company_id=? AND name=?',[$company,$name])];
         // UPDATE drains native requests holding a shared company lease before any file/SQL change.
         $this->app->db->exec("UPDATE pme_companies SET status='maintenance',error_code='module_updating' WHERE id=?",[$company]);$this->save($key,$state);
         try{
-            $state['backup']=(new Backups($this->app))->create($company);$state['checksum']=hash_file('sha256',$state['backup']);
-            $state['before']=(new ModuleExtensions($this->app))->snapshot($company,$release);
+            if ($native) { $state['before']=(new ModuleExtensions($this->app))->snapshot($company,$release); }
             $state['phase']='migrating';$state['attempt']=Id::new();$this->save($key,$state);
             (new ModuleRuntime($this->app))->mount($path,$this->app->state('companies/'.$company.'/modules/'.$name),$c['table_prefix'],$source['fingerprint']);
             $this->app->db->transaction(function()use($company,$name,$source){
@@ -151,7 +168,11 @@ final class ModuleMaintenance
         }catch(\Throwable $e){
             $this->diagnosis($c,$name,$e);
             $worker->close();$worker=new AdvisoryLock($this->app,'module-worker:'.$company);
-            try{$this->restore($c,$name,$state);}
+            try{
+                $state=$this->read($key) ?? $state;
+                if ($state['phase']==='applied') { $this->complete($c,$name,$state,$pdo); }
+                else { $this->restore($c,$name,$state); }
+            }
             catch(\Throwable $recovery){$this->diagnosis($c,$name,$recovery);throw new Failure('module_update_pending','Não foi possível concluir a atualização automática. A recuperação será retomada.',503);}
         }
     }
@@ -160,8 +181,10 @@ final class ModuleMaintenance
         if(!ModuleRuntime::ready($this->app->state('companies/'.$c['id'].'/modules/'.$name),$c['table_prefix'],$state['fingerprint'])){throw new Failure('module_update_code','Código privado da atualização está incompleto.');}
         $q=$pdo->prepare('SELECT installed_version,active FROM `'.$c['table_prefix'].'modules` WHERE module_name=?');$q->execute([$name]);$native=$q->fetch(\PDO::FETCH_ASSOC);
         if($state['installed']&&(!$native||version_compare($native['installed_version'],$state['version'],'!=')||(int)$native['active']!==$state['active'])){throw new Failure('module_update_version','A versão ou a situação do módulo não corresponde ao esperado.');}
-        (new ModuleExtensions($this->app))->capture($c['id'],$state['release'],$name,$state['before']??[]);
-        (new DatabaseProvisioning($this->app))->grantTables($c['id']);
+        if ($state['installed']) {
+            (new ModuleExtensions($this->app))->capture($c['id'],$state['release'],$name,$state['before']??[]);
+            (new DatabaseProvisioning($this->app))->grantTables($c['id']);
+        }
         if($state['installed']){Files::write($this->app->state('companies/'.$c['id'].'/modules/'.$name.'/.pme-installed-'.$c['table_prefix']),$state['fingerprint']);}
         $this->app->db->transaction(function()use($c,$name,$state){
             $this->app->db->exec('UPDATE pme_modules SET fingerprint=?,active=? WHERE company_id=? AND name=?',[$state['fingerprint'],$state['active'],$c['id'],$name]);
@@ -173,6 +196,12 @@ final class ModuleMaintenance
     }
     private function restore(array $c,string $name,array $state): void
     {
+        if (empty($state['backup']) && $state['phase'] !== 'backup') {
+            $state['phase']='review';
+            $this->save(self::key($c['id'],$name),$state);
+            $this->app->db->exec("UPDATE pme_companies SET error_code='module_update_review' WHERE id=?",[$c['id']]);
+            throw new Failure('module_update_review','A empresa aguarda revisão da atualização interrompida.',503);
+        }
         $state['phase']='restoring';$this->save(self::key($c['id'],$name),$state);
         if(!empty($state['backup'])){(new Backups($this->app))->rollbackOwned($c['id'],$state['backup'],$state['checksum']);}
         $this->app->db->transaction(function()use($c,$name,$state){

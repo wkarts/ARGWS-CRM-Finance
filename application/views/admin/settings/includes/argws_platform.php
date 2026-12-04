@@ -2,6 +2,17 @@
 <p class="text-muted"><?= crm_app_display_name_html(); ?> · Grupo fornecedor: ARGWS</p>
 <div class="alert alert-info">As opções abaixo são guardadas no banco desta instalação. O idioma disponível é Português do Brasil (PT-BR).</div>
 
+<?php if (!defined('PME_CONTEXT_READY')) { ?>
+<h4>Acesso por iframe</h4>
+<div class="form-group">
+    <label for="crm_frame_ancestors">Origens autorizadas a exibir o CRM</label>
+    <textarea class="form-control" id="crm_frame_ancestors" name="settings[crm_frame_ancestors]" rows="3" maxlength="4096"
+        spellcheck="false" aria-describedby="crm-frame-help" placeholder="https://hub.exemplo.com.br"><?= html_escape(get_option('crm_frame_ancestors')); ?></textarea>
+    <p id="crm-frame-help" class="help-block">Informe uma origem HTTPS por linha. A lista vale para o login e o painel de todas as empresas. Deixe em branco para permitir somente a própria origem.</p>
+</div>
+<hr>
+<?php } ?>
+
 <h4>Contato de suporte</h4>
 <p class="text-muted">Configure como o cliente fala com o responsável por esta instalação.
 Por padrão, nenhum serviço externo é carregado. É possível usar valores do ambiente

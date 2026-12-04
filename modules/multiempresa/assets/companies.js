@@ -121,7 +121,7 @@
         if(c.managed && boot.canEdit && (!c.onboarding_id || c.onboarding_status==='done') && ['active','suspended'].includes(c.status)) {
           actions.push(gridAction(c.status==='active'?'Suspender empresa':'Reativar empresa',c.status==='active'?'pause':'play',{'data-company-status':c.id}));
         }
-        if(c.managed && !progress && ['active','suspended'].includes(c.status) && boot.canEdit) actions.push(gridAction('Agendar backup','archive',{'data-backup':c.id}));
+        if(c.managed && !progress && ['active','suspended'].includes(c.status) && boot.canEdit) actions.push(gridAction('Fazer backup agora','archive',{'data-backup':c.id}));
         if(c.managed && boot.canEdit && c.status!=='removed' && c.onboarding_status!=='draft') {
           var retry = c.onboarding_status && c.onboarding_status!=='done';
           actions.push(gridAction(retry?'Retomar provisionamento':'Reprovisionar empresa','repeat',{'data-impact':retry?'retry':'reprovision','data-target':c.id}));

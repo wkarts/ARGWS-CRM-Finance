@@ -18,8 +18,6 @@ final class ReleaseGate
     }
     public function enter(string $company): array
     {
-        (new CoreMaintenance($this->app))->ensure($company);
-        (new ModuleMaintenance($this->app))->ensure($company,false,false);
         $this->guard = new Database($this->app->config['central']);
         $db = $this->guard;
         if ($db->driver() === 'mysql') {
@@ -32,7 +30,7 @@ final class ReleaseGate
             $suffix = '';
         }
         $gate = $db->one('SELECT * FROM pme_gate WHERE id=1'.$suffix);
-        $row = $db->one('SELECT c.status,o.active AS organization_active FROM pme_companies c JOIN pme_organizations o ON o.id=c.organization_id WHERE c.id=?'.$suffix, [$company]);
+        $row = $db->one('SELECT c.status,c.schema_version,o.active AS organization_active FROM pme_companies c JOIN pme_organizations o ON o.id=c.organization_id WHERE c.id=?'.$suffix, [$company]);
         if (!$gate || $gate['state'] !== 'active' || !$row || $row['status'] !== 'active' || !(int)$row['organization_active']) {
             $this->close();
             throw new Failure('maintenance', 'Empresa em manutenção. Tente novamente mais tarde.', 503);
@@ -41,6 +39,10 @@ final class ReleaseGate
         if (!$release) {
             $this->close();
             throw new Failure('release', 'Versão indisponível.', 503);
+        }
+        if ((int)$row['schema_version'] !== (int)$release['version']) {
+            $this->close();
+            throw new Failure('core_update_pending', 'A empresa aguarda atualização em segundo plano.', 503);
         }
         register_shutdown_function(fn () => $this->close());
         return $release;

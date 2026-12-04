@@ -15,6 +15,10 @@ class App_Controller extends CI_Controller
     {
         parent::__construct();
 
+        if (!is_cli() && !defined('PME_CONTEXT_READY') && ($this instanceof AdminController || $this->router->directory === 'admin/')) {
+            \app\services\FrameEmbedding::apply((string)get_option(\app\services\FrameEmbedding::OPTION));
+        }
+
         $GLOBALS['EXT']->call_hook('pre_controller_constructor');
 
         /*

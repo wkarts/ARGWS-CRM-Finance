@@ -1,6 +1,6 @@
 # Multiempresa — módulo nativo para Perfex CRM
 
-Versão **1.4.8**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
+Versão **1.4.9**. Autor: **WWSoft → Wallace Kleiton** — https://t.me/wkartspro. Mínimo declarado **Perfex 3.2.0**, sem trava de patch na série **3.2.x**. O ZIP contém somente `multiempresa/`, para instalar em `modules/multiempresa/`.
 
 A administração utiliza login, funcionários, permissões, menus e formulários do Perfex. O módulo não distribui o núcleo do CRM. Para reconhecer os endereços curtos antes de iniciar o Perfex, instala automaticamente um trecho identificado em `index.php` e um hook em `application/config/my_hooks.php`, com backup privado e remoção reversível. O restante desses arquivos e os arquivos de negócio são preservados. Extensões nativas gravadas por módulos ficam em cópias privadas empresariais. A entrada `tenant.php` estabelece o contexto da empresa antes de carregar o núcleo compartilhado. O módulo Multiempresa pertence exclusivamente à central: não entra na lista de seleção, não é instalado nem ativado nas empresas.
 
@@ -48,9 +48,9 @@ Para cadastrar a empresa com dados existentes, marque **Criar a partir de um bac
 
 ## Instalar ou atualizar
 
-1. Preserve o diretório privado e sua chave mestra ao substituir o pacote. O módulo cria seus backups de segurança antes de migrar bases empresariais.
+1. Preserve o diretório privado e sua chave mestra ao substituir o pacote. Para guardar uma cópia antes da atualização, solicite o backup no painel.
 2. Envie o ZIP pela tela nativa de Módulos, ou substitua somente `modules/multiempresa/`.
-3. Na primeira instalação, ative o módulo. Para atualizar, aplique o ZIP completo sobre a pasta do módulo e abra uma tela administrativa com um administrador. As migrations **100–142** são executadas automaticamente.
+3. Na primeira instalação, ative o módulo. Para atualizar, aplique o ZIP completo sobre a pasta do módulo e abra uma tela administrativa com um administrador. As migrations **100–149** são executadas automaticamente.
 4. Em **Empresas → Configurações globais**, habilite somente os recursos desejados: banco automático e domínios/DNS são opcionais. CNPJ e CEP funcionam automaticamente, sem parametrização.
 5. O acesso padrão usa `https://seu-crm/<identificador-aleatorio>/admin`, inclusive para a principal. Os identificadores são gerados automaticamente e não revelam nomes de empresas ou organizações. Nenhuma edição manual de INI ou PHP é necessária. Consulte [IMPLANTACAO.md](docs/IMPLANTACAO.md).
 6. Cadastre a organização na grid **Organizações**. Em **Empresas → Nova empresa**, informe identificação, cadastro, configurações específicas e módulos; use **Salvar cadastro** para provisionar depois, ou revise e inicie o provisionamento.
@@ -64,7 +64,7 @@ Em **Configurações globais → Módulos**, selecione os módulos padrão para 
 
 Selecionar um módulo disponibiliza sua cópia privada, **desativada**. A opção independente **Ativar agora** determina quais serão instalados e habilitados durante o provisionamento. Sem essa escolha, a primeira ativação pode ser feita depois na tela nativa **Módulos** da empresa ou no painel Multiempresa; o instalador e as tabelas são executados automaticamente nessa ativação.
 
-**Criar backup antes da primeira ativação** vem desmarcada por padrão e vale para empresas novas e existentes. Marque a opção para copiar o banco e os arquivos da empresa antes de instalar cada novo módulo. Com a opção desmarcada, alterações parciais de um instalador podem exigir recuperação manual. Atualizações de esquema e substituição de dados em restaurações mantêm seus próprios backups.
+Em **Atualizações e backups → Fazer ou agendar backup**, escolha a empresa. Informe data e hora para agendar, ou deixe o campo em branco para executar no próximo ciclo. O histórico mostra o horário agendado e a conclusão.
 
 Ativar e desativar a mesma versão com instalação confirmada usa os hooks nativos sem criar um novo backup completo. Pacotes disponíveis permanecem visíveis quando desativados. Envio, remoção e atualização de código ficam na principal.
 
@@ -109,13 +109,13 @@ Logs, usuários/acessos, eventos, backups e auditoria utilizam nomes e seletores
 
 ## Banco e atualizações automáticas
 
-A versão do Perfex instalado é sincronizada com o catálogo interno depois de conferir código e banco da principal. A referência antiga que causava `core_changed` deixa de bloquear o provisionamento. Bases empresariais de versões anteriores recebem backup criptografado e migrations nativas antes do acesso, durante o provisionamento ou pelo cron nativo. Em falha de migration, o módulo restaura automaticamente o backup da própria empresa e tenta novamente em execução posterior. O banco principal não é migrado nem restaurado por esse processo.
+Após conferir a versão instalada, o processo em segundo plano atualiza as bases empresariais existentes. O acesso continua no endereço da instalação.
 
-Os módulos **já disponibilizados** também são atualizados automaticamente após a substituição do pacote na principal. A verificação ocorre antes do próximo acesso à empresa e pelo cron nativo do CRM. Alterações de versão são reconhecidas imediatamente; substituições de arquivos mantendo a mesma versão usam uma janela de cache de até 30 segundos. A cópia privada recebe os arquivos atuais; módulos instalados executam somente as migrations nativas pendentes. Não é necessário reprovisionar, reinstalar ou revisar novamente as empresas por causa da atualização de um pacote.
+O processo de manutenção verifica os módulos já disponibilizados. Módulos instalados executam as migrations pendentes no seu próprio banco.
 
 Módulos ativos continuam ativos; instalados e desativados continuam desativados. Módulos apenas disponíveis recebem o código novo sem executar instalador, migrations ou ativação antes da escolha do administrador. Pacotes não atribuídos à empresa não são acrescentados. Atualizar não reexecuta o hook de ativação, não recria o administrador e não reinicia o assistente concluído. O processo recusa rebaixamentos automáticos.
 
-Antes de alterar uma empresa, a manutenção aguarda as requisições em curso e cria um backup cifrado. Cada módulo migra em processo isolado, sem colisão entre classes de versões iguais de módulos diferentes. Falhas restauram banco, arquivos e catálogo anteriores; a tentativa é retomada automaticamente em execução posterior. Interrupções após a conclusão do worker são finalizadas sem repetir as migrations. Diagnósticos técnicos ficam nos logs da principal. Uma migration incorreta ou ausente deve ser corrigida no pacote de origem; o módulo não inventa SQL para substituí-la. Provisionamentos antigos interrompidos por pacote alterado também podem continuar na mesma execução quando o pacote é corrigido, preservando as etapas concluídas.
+A manutenção aguarda as requisições em curso. Cada módulo migra em processo isolado. Uma atualização interrompida antes da migração pode continuar no próximo ciclo. Se uma migração alterar dados e falhar, o painel registra a falha e permite preparar a empresa para restauração. Cópias de segurança de operações iniciadas em versões anteriores continuam disponíveis para recuperação.
 
 A estrutura inicial é registrada em um modelo cifrado por empresa antes da criação das tabelas. Assim, uma atualização da origem não muda a implantação pela metade. Ao concluir um modelo antigo, as migrations levam o destino à versão atual. Falhas antigas `core_changed` podem continuar sem um plano manual de reprovisionamento.
 

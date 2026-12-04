@@ -126,9 +126,8 @@ class Multiempresa extends AdminController
             if($action==='backup'){
                 $lock=new \Multiempresa\Infrastructure\AdvisoryLock($app,'updates');
                 $company=$manager->managed($actor,$id);$manager->assertEditable($company);
-                $job=\Multiempresa\Domain\Id::new();
-                $app->db->exec("INSERT INTO pme_jobs(id,type,target,actor_id,status,created_at) VALUES(?,'backup',?,?,'pending',?)",[$job,$id,$actor['id'],time()]);
-                return ['message'=>'Backup agendado. Acompanhe em Atualizações e backups.','job_id'=>$job];
+                $job=(new \Multiempresa\Application\ControlJobs($app))->queueBackup($actor,$id);
+                return ['message'=>'Backup solicitado. Acompanhe em Atualizações e backups.','job_id'=>$job];
             }
             if($action==='module_available'){
                 $company=$manager->managed($actor,$id);$manager->assertEditable($company);
