@@ -4,6 +4,8 @@ declare(strict_types=1);
 // The isolated provisioning service uses the database container's private Unix socket.
 if (PHP_SAPI !== 'cli') { exit(1); }
 umask(0077);
+require_once '/app/application/services/MonitorJournal.php';
+use app\services\MonitorJournal;
 function configureCompanyDatabases(): void
 {
     $rootPassword = getenv('MYSQL_ROOT_PASSWORD');
@@ -81,7 +83,9 @@ if ($mode === '--health') { exit(checkProvisioningAccount() ? 0 : 1); }
 do {
     try {
         if ($mode !== '--monitor' || !checkProvisioningAccount()) { configureCompanyDatabases(); }
+        MonitorJournal::record('provisionamento','ok','',0,'/bootstrap');
     } catch (Throwable $e) {
+        MonitorJournal::record('provisionamento','falha',$e instanceof PDOException ? 'mysql' : 'preparacao',MonitorJournal::databaseCode($e),'/bootstrap');
         // PDO exception text can contain DSNs and account details.
         fwrite(STDERR, 'Falha ao preparar os bancos individuais ('.($e instanceof PDOException ? (string)$e->getCode() : get_class($e)).").\n");
         if ($mode !== '--monitor') { exit(1); }

@@ -22,6 +22,11 @@ final class TenantError
     {
         $status=$e instanceof Failure?$e->status:503;
         $reason=$e instanceof Failure?$e->reason:'module_unavailable';
+        $journal = dirname(__DIR__, 4).'/application/services/MonitorJournal.php';
+        if (is_file($journal)) {
+            require_once $journal;
+            \app\services\MonitorJournal::record('multiempresa','falha',$reason,\app\services\MonitorJournal::databaseCode($e) ?: $status);
+        }
         $message=match ($reason) {
             'core_update_pending' => 'A empresa aguarda a atualização em segundo plano. Tente novamente em instantes.',
             'maintenance' => 'A empresa está em manutenção. Consulte o andamento na instalação principal.',

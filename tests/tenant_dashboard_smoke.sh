@@ -16,6 +16,19 @@ tenant_dashboard_smoke() (
             [[ "$(mysql_web -e "SELECT active FROM tblmodules WHERE module_name='$mod'")" == 1 ]]
         fi
     done
+    "${request[@]}" "$url/admin/monitor_aplicacao"
+    grep -Fq 'Histórico MySQL' "$page"
+    grep -Fq 'Baixar diagnóstico' "$page"
+    "${request[@]}" "$url/admin/monitor_aplicacao/exportar"
+    python3 - "$page" <<'PYREPORT'
+import json, sys
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+assert report['docker'] and not report['unavailable'], report.get('unavailable')
+assert int(report['mysql']['capacity']) >= int(report['mysql']['Threads_connected']) > 0
+assert any(m['module_name'] == 'multiempresa' for m in report['modules'])
+assert 'provisionamento' in report['services'] and 'events' in report and 'jobs' in report
+PYREPORT
     docker exec -e MYSQL_PWD="$root_password" "$database" mysql -uroot -e \
         "CREATE DATABASE finance_ci_tenant; GRANT ALL ON finance_ci_tenant.* TO 'argws_crm_ci'@'%'; CREATE DATABASE finance_ci_second; GRANT ALL ON finance_ci_second.* TO 'argws_crm_ci'@'%';"
     hub=https://hub.example.test
@@ -81,6 +94,8 @@ PHP
     grep -Fq 'aria-label="Empresa atual: Empresa Efí CI"' "$page"
     csrf=$(sed -n 's/.*name="csrf" value="\([A-Za-z0-9_-]*\)".*/\1/p' "$page" | sed -n '1p')
     grep -Fq 'id="wrapper"' "$page"
+    ! grep -Fq 'menu-item-monitor-aplicacao' "$page" || return 1
+    [[ "$(curl -sS --max-time 15 -b "$jar" -o /dev/null -w '%{http_code}' "$url/$tenant_key/admin/monitor_aplicacao/exportar")" == 403 ]]
     effective=$("${request[@]}" -w '%{url_effective}' "$url/$primary_key/admin")
     [[ "$effective" == "$url/$primary_key/admin"* ]]
     grep -Fq 'id="wrapper"' "$page"

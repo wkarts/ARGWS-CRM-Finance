@@ -1,7 +1,7 @@
 name: argws-crm
 services:
   web:
-    image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-4.1.7}
+    image: ghcr.io/wkarts/argws-crm-finance:${ARGWS_VERSION:-4.1.8}
     restart: unless-stopped
     environment:
       ARGWS_DB_HOST: ${ARGWS_DB_HOST:-}
