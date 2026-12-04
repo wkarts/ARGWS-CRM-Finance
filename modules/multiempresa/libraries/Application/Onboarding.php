@@ -16,7 +16,7 @@
          if(!$existing&&!empty($input['company_id'])){throw new Failure('impact_required','Revise e confirme o impacto antes de reprovisionar.',409);}
          $registration=$existing&&$existing['status']==='draft'&&($this->app->db->one('SELECT status FROM pme_onboardings WHERE company_id=?',[$existing['id']])['status']??'')==='draft';
          $global=(new GlobalSettings($this->app))->get();
-         unset($global['smtp']);
+         unset($global['smtp'], $global['support_widget'], $global['company_selector']);
          $org=(string)($existing['organization_id']??$input['organization_id']??'');$this->app->catalog->assertManager($actor,$org);
          if(!$this->app->db->one('SELECT id FROM pme_organizations WHERE id=? AND active=1',[$org])){throw new Failure('organization_inactive','Selecione uma organização ativa.');}
          $prefix=(string)($registration?($input['prefix']??$existing['table_prefix']):($existing['table_prefix']??$input['prefix']??''));
@@ -174,7 +174,7 @@
          $p=$old?$this->app->vault->open($old['payload']):[];$release=$manager->release();
          if($operation==='retry'&&$p){
              $currentGlobal=(new GlobalSettings($this->app))->get();
-             unset($currentGlobal['smtp']);
+             unset($currentGlobal['smtp'], $currentGlobal['support_widget'], $currentGlobal['company_selector']);
              if(($p['db_operation']??'manual')==='automatic'){
                  // Destination naming is immutable after reservation; only credentials and service preferences refresh.
                  foreach(['host','port','shared_database','database_pattern','user_host'] as $key){$currentGlobal['database'][$key]=$p['global_snapshot']['database'][$key];}

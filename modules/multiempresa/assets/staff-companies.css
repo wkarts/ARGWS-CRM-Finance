@@ -1,0 +1,2 @@
+#pme-staff-companies [hidden],#pme-staff-company-picker [hidden]{display:none!important}
+#pme-staff-company-picker .table-responsive{max-height:min(46vh,400px);overflow:auto}

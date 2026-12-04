@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Multiempresa\Http;
 
-use Multiempresa\Application\{App,Events,ReleaseGate};
+use Multiempresa\Application\{App,CompanyChoices,Events,ReleaseGate};
 use Multiempresa\Domain\{Context,Id,Failure};
 use Multiempresa\Infrastructure\Files;
 use Multiempresa\Perfex\{Runtime,Adapter};
@@ -83,12 +83,28 @@ final class Gateway
         $actor = $this->app->auth->session($_COOKIE['pme_t_'.$ctx->companyId] ?? null, $ctx->companyId);
         if(str_starts_with($ctx->route,'admin')||str_starts_with($ctx->route,'__pme/')){header('Cache-Control: no-store, private');header('Pragma: no-cache');}
         $switch=new \Multiempresa\Application\CompanySwitch($this->app);
+        if ($ctx->route === '__pme/company-search') {
+            if ($method !== 'GET' || !$actor) {
+                throw new Failure('switch_session', 'A sessão de origem expirou.', 403);
+            }
+            $search = is_string($_GET['search'] ?? null) ? $_GET['search'] : '';
+            $page = is_scalar($_GET['page'] ?? null) ? (int)$_GET['page'] : 1;
+            Response::json(['ok'=>true, 'data'=>(new CompanyChoices($this->app))->search($actor['user_id'], $ctx->organizationId, $search, $page)]);
+        }
         if($ctx->route==='__pme/switch'){
             if($method!=='POST'||!$actor){throw new Failure('switch_session','Sessão ou método inválido.',403);}
             $this->app->auth->csrf($actor,(string)($_POST['csrf']??''));$target=(string)($_POST['company_id']??'');
             if($target===\Multiempresa\Application\Installation::ID){$request=(new \Multiempresa\Application\Installation($this->app))->returnRequest($actor,$ctx->companyId);Response::redirect($this->app->config['native_url'].'admin/multiempresa/return_to_installation?request='.rawurlencode($request));}
             $request=$switch->issue($actor,$ctx->companyId,$target);
-            Response::redirect($this->app->catalog->url($this->app->catalog->company($target)).'__pme/switch_prepare?request='.rawurlencode($request));
+            $destination = $this->app->catalog->url($this->app->catalog->company($target));
+            if (Entry::localSwitch($ctx->baseUrl, $destination, $host)) {
+                $verifier = Id::token();
+                $result = $switch->authorize($actor, $request, hash('sha256', $verifier));
+                Response::cookie('pme_sso_'.$target, $verifier, parse_url($destination, PHP_URL_PATH) ?: '/', time()+90, $this->secure());
+                Response::cookie('pme_t_'.$ctx->companyId, '', parse_url($ctx->baseUrl, PHP_URL_PATH) ?: '/', time()-3600, $this->secure());
+                Response::redirect($destination.'__pme/callback?code='.rawurlencode($result['code']));
+            }
+            Response::redirect($destination.'__pme/switch_prepare?request='.rawurlencode($request));
         }
         if($ctx->route==='__pme/switch_prepare'){
             if($method!=='GET'){throw new Failure('method','Use GET.',405);}$raw=(string)($_GET['request']??'');$t=$switch->pending($raw);if($t['target_company']!==$ctx->companyId||$t['organization_id']!==$ctx->organizationId){throw new Failure('switch_scope','Seleção destinada a outra empresa.',403);}
@@ -141,6 +157,24 @@ final class Gateway
         }
         if (preg_match('~\A(?:application|system|temp|vendor)(?:/|$)~i', $ctx->route) || str_ends_with(strtolower($ctx->route), '.php')) {
             throw new Failure('private_path', 'Recurso indisponível.', 404);
+        }
+        if ($ctx->route === '__pme/staff-companies') {
+            if (!$actor || !in_array($method,['GET','POST'],true)) {
+                throw new Failure('staff_access','Acesso não autorizado.',403);
+            }
+            $write = $method === 'POST';
+            if ($write) {
+                $this->app->auth->csrf($actor, is_string($_POST['csrf'] ?? null) ? $_POST['csrf'] : '');
+            }
+            $service = new \Multiempresa\Application\StaffCompanies($this->app);
+            $pdo = $service->tenantAdministration($ctx,$actor);
+            try {
+                $params = $service::parameters($write ? $_POST : $_GET);
+                $staff = $service->nativeStaff($params['staff_id'],$pdo,$ctx->prefix);
+                Response::json(['ok'=>true,'data'=>$service->request($actor,$staff,$ctx->companyId,$params,$write)]);
+            } catch (Failure $e) {
+                Response::json(['ok'=>false,'error'=>$e->reason,'message'=>$e->getMessage()],$e->status);
+            }
         }
         if ($ctx->route === '__pme/module-job' && $method === 'GET') {
             if (!$actor) { throw new Failure('module_access', 'Acesso não autorizado.', 403); }

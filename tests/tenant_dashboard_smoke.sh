@@ -66,10 +66,10 @@ if ($app->catalog->company($id)['status'] !== 'active' ||
     throw new RuntimeException('Falha ao recuperar a empresa existente sem gerar backup. Estado: '.($app->catalog->company($id)['error_code'] ?? 'sem erro'));
 }
 $routes = new CompanyRoutes($app);
-echo $routes->key($id).' '.$routes->key(Installation::ID);
+echo $routes->key($id).' '.$routes->key(Installation::ID).' '.$id;
 PHP
 )
-    read -r tenant_key primary_key <<< "$routes"
+    read -r tenant_key primary_key tenant_id <<< "$routes"
     [[ "$tenant_key" =~ ^[a-f0-9]{20}$ && "$primary_key" =~ ^[a-f0-9]{20}$ ]]
     effective=$("${request[@]}" -w '%{url_effective}' "$url/$tenant_key/__pme/start")
     [[ "$effective" == "$url/$tenant_key/admin"* ]]
@@ -83,10 +83,29 @@ PHP
     test -n "$csrf"
     "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
     for attempt in 1 2 3; do
-        effective=$("${request[@]}" -w '%{url_effective} %{time_total}' "$url/$tenant_key/__pme/start")
-        [[ "$effective" == "$url/$tenant_key/admin"* ]]
+        if [[ "$attempt" == 2 ]]; then
+            docker exec -i -u 33:33 "$web" php <<'PHP'
+<?php
+require '/app/modules/multiempresa/autoload.php';
+$app = \Multiempresa\Application\App::environment();
+(new \Multiempresa\Application\GlobalSettings($app))->save($app->auth->syncNative(1), [
+    'support_widget'=>['enabled'=>true,'base_url'=>'https://hub.invalid','token'=>'ci-public-token']
+]);
+PHP
+        fi
+        csrf=$(sed -n 's/.*name="csrf_token_name" value="\([a-f0-9]*\)".*/\1/p' "$page" | sed -n '1p')
+        test -n "$csrf"
+        effective=$("${request[@]}" -w '%{url_effective} %{num_redirects} %{time_total}' \
+            --data-urlencode "csrf_token_name=$csrf" --data-urlencode "company_id=$tenant_id" "$url/admin/multiempresa/switch_company")
+        read -r destination redirects duration <<< "$effective"
+        [[ "$destination" == "$url/$tenant_key/admin"* && "$redirects" == 2 ]]
         grep -Fq 'aria-label="Empresa atual: Empresa Efí CI"' "$page"
-        echo "Entrada na empresa provisionada, tentativa $attempt: ${effective##* } s"
+        if [[ "$attempt" == 1 ]]; then
+            if grep -Fq 'id="pme-support-widget"' "$page"; then return 1; fi
+        else
+            grep -Fq 'id="pme-support-widget"' "$page"
+        fi
+        echo "Entrada pelo seletor, tentativa $attempt: $duration s ($redirects redirecionamentos)"
         headers=$(frame_headers -b "$jar" "$url/$tenant_key/admin")
         grep -Fxq "$expected_policy" <<< "$headers"
         if grep -q '^x-frame-options:' <<< "$headers"; then return 1; fi

@@ -12,9 +12,24 @@ final class GlobalSettings
     public static function defaults(): array
     {
         return ['users'=>['global_access'=>'explicit','initial_admin'=>'new','grant_creator_default'=>false,'central_staff_primary_default'=>false,'tenant_new_staff_access'=>true,'tenant_staff_management'=>true],'modules'=>['defaults'=>[]],'database'=>['operation'=>'manual','isolation'=>'database','host'=>'127.0.0.1','port'=>3306,'username'=>'','password'=>'','shared_database'=>'','database_pattern'=>'org_{org}_emp_{company}','user_host'=>'localhost'],
+            'support_widget'=>SupportWidgetSettings::defaults(),
+            'company_selector'=>['shortcut_enabled'=>false, 'shortcut_modifier'=>'alt_shift', 'shortcut_key'=>'E'],
             'acme'=>AcmeCertificates::defaults(),
             'dns'=>['enabled'=>false,'manual_confirmed'=>false,'token'=>'','zone_id'=>'','base_domain'=>'','organization_pattern'=>'{org}','company_pattern'=>'{company}-{org}','address_mode'=>'organization','type'=>'A','target'=>'','ttl'=>1,'proxied'=>false,'per_organization_target'=>false,'api_base_url'=>'https://api.cloudflare.com/client/v4','zone_name'=>'','dry_run'=>false,'managed_wildcard_dns'=>false,'managed_wildcard_target'=>'','custom_hostname_enabled'=>false,'custom_hostname_origin'=>'','custom_hostname_ca'=>'auto']];
     }
+    public function interfaceSettings(): array
+    {
+        $row = $this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
+        $stored = $row ? $this->app->vault->open($row['value']) : [];
+        $interface = [];
+        $allDefaults = self::defaults();
+        foreach (['company_selector', 'support_widget'] as $section) {
+            $defaults = $allDefaults[$section];
+            $interface[$section] = array_replace($defaults, array_intersect_key($stored[$section] ?? [], $defaults));
+        }
+        return $interface;
+    }
+
     public function get(bool $safe=false): array
     {
         $row=$this->app->db->one("SELECT value FROM pme_settings WHERE name='global_configuration'");
@@ -26,7 +41,7 @@ final class GlobalSettings
         if ($value['database']['use_stack']) {
             $value['database'] = array_replace($value['database'], $stack);
         }
-        if($safe){foreach(['database'=>['password'],'dns'=>['token'],'acme'=>['token']] as $section=>$keys){foreach($keys as $key){$value[$section][$key.'_set']=$value[$section][$key]!=='';unset($value[$section][$key]);}}}
+        if($safe){foreach(['database'=>['password'],'dns'=>['token'],'acme'=>['token'],'support_widget'=>['token']] as $section=>$keys){foreach($keys as $key){$value[$section][$key.'_set']=$value[$section][$key]!=='';unset($value[$section][$key]);}}}
         if ($safe) { $value['smtp'] = GlobalSmtp::visible(GlobalSmtp::read($this->app)); }
         $value['runtime']=\Multiempresa\Perfex\Installer::runtimeStatus($this->app);
         $value['runtime']['stack_database_available'] = $stack !== null;
@@ -39,6 +54,15 @@ final class GlobalSettings
         if(empty($actor['platform_admin'])){throw new Failure('platform_admin','Somente o administrador global pode alterar integrações.',403);}
         if (array_key_exists('acme', $input) && !is_array($input['acme'])) {
             throw new Failure('acme_configuration', 'Configuração ACME inválida.');
+        }
+        if (array_key_exists('smtp', $input) && !is_array($input['smtp'])) {
+            throw new Failure('smtp_settings', 'Configuração do SMTP global inválida.');
+        }
+        if (array_key_exists('support_widget', $input) && !is_array($input['support_widget'])) {
+            throw new Failure('support_widget', 'Configuração do widget de suporte inválida.');
+        }
+        if (array_key_exists('company_selector', $input) && !is_array($input['company_selector'])) {
+            throw new Failure('company_shortcut', 'Configuração do atalho de empresas inválida.');
         }
         $lock=new AdvisoryLock($this->app,'global-settings');$old=$this->get();$new=$old;
         $useStack = $old['database']['use_stack'];
@@ -65,6 +89,19 @@ final class GlobalSettings
             $smtp = GlobalSmtp::settings($input['smtp'], GlobalSmtp::read($this->app));
         }
         foreach(self::defaults() as $section=>$fields){foreach($fields as $key=>$default){if(array_key_exists($key,$input[$section]??[])){$new[$section][$key]=$input[$section][$key];}}}
+        if (isset($input['support_widget'])) {
+            $new['support_widget'] = SupportWidgetSettings::validate($new['support_widget'], $input['support_widget'], $old['support_widget']['token']);
+        }
+        if (isset($input['company_selector'])) {
+            $shortcut = $new['company_selector'];
+            $enabled = filter_var($shortcut['shortcut_enabled'], FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE);
+            $key = is_string($shortcut['shortcut_key']) ? strtoupper(trim($shortcut['shortcut_key'])) : '';
+            if ($enabled === null || !in_array($shortcut['shortcut_modifier'], ['none','ctrl','alt','shift','alt_shift','ctrl_shift','ctrl_alt'], true)
+                || !(preg_match('/\AF(?:[1-9]|1[0-2])\z/', $key) || ($shortcut['shortcut_modifier'] !== 'none' && preg_match('/\A[A-Z]\z/', $key)))) {
+                throw new Failure('company_shortcut', 'Use F1 a F12 ou combine uma letra de A a Z com uma tecla modificadora.');
+            }
+            $new['company_selector'] = array_replace($shortcut, ['shortcut_enabled'=>$enabled, 'shortcut_key'=>$key]);
+        }
         if (array_key_exists('acme', $input)) {
             $acmeLock = new AdvisoryLock($this->app, 'acme-wildcard');
             $new['acme'] = (new AcmeCertificates($this->app))->settings($input['acme'],$old['acme']);

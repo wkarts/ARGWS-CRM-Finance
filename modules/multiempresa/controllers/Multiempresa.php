@@ -71,7 +71,21 @@ class Multiempresa extends AdminController
     }
     public function switch_company() {
         if($this->input->method()!=='post'){show_error('Use POST.',405);}
-        try{$app=multiempresa_app();$actor=$app->auth->syncNative((int)get_staff_user_id());$company=(new \Multiempresa\Application\Installation($app))->switchTarget($actor,(string)$this->input->post('company_id'));$this->session->set_userdata('multiempresa_active_company',$company['id']);$this->output->set_header('Cache-Control: no-store, private');redirect($app->catalog->url($company).'__pme/start');}
+        try {
+            $app = multiempresa_app();
+            $actor = $app->auth->syncNative((int)get_staff_user_id());
+            $company = (new \Multiempresa\Application\Installation($app))->switchTarget($actor, (string)$this->input->post('company_id'));
+            $this->session->set_userdata('multiempresa_active_company', $company['id']);
+            $destination = $app->catalog->url($company);
+            if (\Multiempresa\Http\Entry::localSwitch($app->config['native_url'], $destination, $_SERVER['HTTP_HOST'] ?? '')) {
+                $verifier = \Multiempresa\Domain\Id::token();
+                $code = $app->auth->issueTicket($actor, $company['id'], hash('sha256', $verifier));
+                \Multiempresa\Http\Response::cookie('pme_sso_'.$company['id'], $verifier, parse_url($destination, PHP_URL_PATH) ?: '/', time()+90, $app->config['require_https'] ?? true);
+                header('Referrer-Policy: no-referrer');
+                \Multiempresa\Http\Response::redirect($destination.'__pme/callback?code='.rawurlencode($code));
+            }
+            \Multiempresa\Http\Response::redirect($destination.'__pme/start');
+        }
         catch(\Multiempresa\Domain\Failure $e){show_error(html_escape($e->getMessage()),$e->status);}
     }
     public function return_to_installation() {
@@ -83,6 +97,17 @@ class Multiempresa extends AdminController
     }
     public function staff_choices() {
         $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\CompanyManager($app))->staffChoices($actor,(string)$this->input->get('company_id'),(string)$this->input->get('search')),'edit');
+    }
+    public function staff_companies() {
+        $write = $this->input->method() === 'post';
+        $this->jsonAction(function ($app,$actor) use ($write) {
+            if (!is_admin() || empty($actor['platform_admin'])) {
+                throw new \Multiempresa\Domain\Failure('staff_access','Acesso restrito à administração da instalação principal.',403);
+            }
+            $service = new \Multiempresa\Application\StaffCompanies($app);
+            $params = $service::parameters(($write ? $this->input->post() : $this->input->get()) ?: []);
+            return $service->request($actor,$service->nativeStaff($params['staff_id']),null,$params,$write);
+        }, '', $write);
     }
     public function provision() {
         $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\Onboarding($app))->status($actor,(string)$this->input->get('id')));
@@ -152,9 +177,18 @@ class Multiempresa extends AdminController
     }
     private function selectorCompanies($app, array $actor): array {
         $installation = (new \Multiempresa\Application\Installation($app))->get();
-        if (!$installation['organization_id'] || !$installation['active']) { return []; }
-        return array_map(static fn(array $company): array => ['id'=>$company['id'],'name'=>$company['name']],
-            $app->catalog->accessible($actor['id'], $installation['organization_id']));
+        return (new \Multiempresa\Application\CompanyChoices($app))->recent(
+            $actor['id'], $installation['active'] ? $installation['organization_id'] : ''
+        );
+    }
+    public function company_search() {
+        $this->jsonAction(function ($app, $actor) {
+            $search = $this->input->get('search');
+            $page = $this->input->get('page');
+            return (new \Multiempresa\Application\CompanyChoices($app))->fromInstallation(
+                $actor, is_string($search) ? $search : '', is_scalar($page) ? (int)$page : 1
+            );
+        }, '');
     }
     public function module_job_start() {
         $this->jsonAction(function ($app, $actor) {
@@ -304,7 +338,7 @@ class Multiempresa extends AdminController
         $status=200;
         try {
             if(($post && $this->input->method()!=='post') || (!$post && $this->input->method()!=='get')){throw new \Multiempresa\Domain\Failure('method','Método não permitido.',405);}
-            if(!is_admin() && (!staff_can('view','multiempresa') || !staff_can($cap,'multiempresa'))){throw new \Multiempresa\Domain\Failure('permission','Você não tem permissão para esta operação.',403);}
+            if($cap!=='' && !is_admin() && (!staff_can('view','multiempresa') || !staff_can($cap,'multiempresa'))){throw new \Multiempresa\Domain\Failure('permission','Você não tem permissão para esta operação.',403);}
             $app=multiempresa_app();$actor=$app->auth->syncNative((int)get_staff_user_id());
             // Long jobs must not hold the native PHP session lock and block parallel navigation.
             if(session_status()===PHP_SESSION_ACTIVE){session_write_close();}

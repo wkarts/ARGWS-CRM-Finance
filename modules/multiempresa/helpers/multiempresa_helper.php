@@ -26,9 +26,16 @@ function multiempresa_selector() {
     try {
         $app=multiempresa_app();$actor=$app->auth->syncNative((int)get_staff_user_id());$service=new \Multiempresa\Application\Installation($app);$installation=$service->get();
         if(!$service->canAccess($actor,$installation)){return;}
-        $companies=$installation['organization_id']&&$installation['active']?$app->catalog->accessible($actor['id'],$installation['organization_id']):[];
-        array_unshift($companies,['id'=>\Multiempresa\Application\Installation::ID,'name'=>$installation['name']]);
-        \Multiempresa\Perfex\CompanySelector::render($app->config['native_url'].'modules/multiempresa/',$installation['name'],$installation['organization_name'],admin_url('multiempresa/switch_company'),get_instance()->security->get_csrf_token_name(),get_instance()->security->get_csrf_hash(),$companies,\Multiempresa\Application\Installation::ID,!$installation['organization_id']&&(int)$actor['platform_admin']);
+        $choices = new \Multiempresa\Application\CompanyChoices($app);
+        $recent = $installation['active'] ? $choices->recent($actor['id'], $installation['organization_id']) : [];
+        \Multiempresa\Perfex\CompanySelector::render(
+            $app->config['native_url'].'modules/multiempresa/', $installation['name'], $installation['organization_name'],
+            admin_url('multiempresa/switch_company'), admin_url('multiempresa/company_search'),
+            get_instance()->security->get_csrf_token_name(), get_instance()->security->get_csrf_hash(),
+            $recent, $installation, \Multiempresa\Application\Installation::ID,
+            !$installation['organization_id'] && (int)$actor['platform_admin'], '',
+            (new \Multiempresa\Application\GlobalSettings($app))->interfaceSettings()['company_selector']
+        );
     } catch (Throwable $e) { log_message('error','Multiempresa: seletor indisponível.'); }
 }
 function multiempresa_guard_native_context() {
