@@ -1,0 +1,1 @@
+O Monitor da aplicação reúne as conexões do MySQL, a manutenção do Multiempresa, os lotes, os módulos e os eventos da instalação. Administradores da empresa principal podem consultar o histórico e baixar o diagnóstico em Definições. As falhas de acesso também ficam registradas em arquivo quando o banco está indisponível.

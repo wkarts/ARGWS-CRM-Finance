@@ -75,6 +75,9 @@ foreach ($setup_menu as $key => $item) {
         </li>
         <?php hooks()->do_action('after_render_single_setup_menu', $item); ?>
         <?php } ?>
+        <?php if (is_admin() && !defined('PME_CONTEXT_READY')) { $totalSetupMenuItems++; ?>
+        <li class="menu-item-monitor-aplicacao"><a href="<?= admin_url('monitor_aplicacao'); ?>"><span class="menu-text">Monitor da aplicação</span></a></li>
+        <?php } ?>
         <?php if (crm_can_open_phpmyadmin()) { $totalSetupMenuItems++; ?>
         <li class="menu-item-phpmyadmin">
             <a href="/phpmyadmin/index.php?route=/database/structure&amp;server=1&amp;db=<?= e(rawurlencode($this->db->database)); ?>" target="_blank" rel="noopener noreferrer">

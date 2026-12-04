@@ -1,4 +1,16 @@
 <?php
+if (PHP_SAPI !== 'cli') {
+    register_shutdown_function(static function () {
+        $error = error_get_last();
+        $fatal = $error && in_array($error['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true);
+        $status = (int)http_response_code();
+        if ($fatal || $status >= 500) {
+            require_once __DIR__.'/application/services/MonitorJournal.php';
+            $mysql = function_exists('mysqli_connect_errno') ? (int)mysqli_connect_errno() : 0;
+            \app\services\MonitorJournal::record('aplicacao','falha',$mysql ? 'mysql' : ($fatal ? 'php_fatal' : 'http'),$mysql ?: $status);
+        }
+    });
+}
 // BEGIN MULTIEMPRESA BOOTSTRAP
 if (is_file(__DIR__.'/modules/multiempresa/routing-bootstrap.php')) { require __DIR__.'/modules/multiempresa/routing-bootstrap.php'; }
 // END MULTIEMPRESA BOOTSTRAP

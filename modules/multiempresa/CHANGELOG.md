@@ -1,3 +1,7 @@
+# 1.5.2 — Diagnóstico de acesso
+
+As falhas de entrada informam a etapa e o código ao monitor da instalação principal.
+
 # 1.5.1 — Entrada direta em empresas da mesma origem
 
 O seletor abre o painel em um redirecionamento. A sessão mantém as verificações de vínculo e organização e registra a empresa nas visitas recentes.
