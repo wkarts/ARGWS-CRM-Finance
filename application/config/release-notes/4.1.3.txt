@@ -1,3 +1,5 @@
 A troca entre a empresa principal e as empresas já provisionadas usa o endereço atual do CRM. A manutenção passa a ocorrer em segundo plano. Empresas interrompidas durante a preparação do backup podem retomar a atualização com os dados existentes.
 
 Em Empresas → Atualizações e backups, você pode solicitar um backup ou escolher data e hora. A navegação e a ativação de módulos dispensam a geração de cópias completas.
+
+A empresa principal pode autorizar as origens HTTPS que exibem o login e o painel em iframe em Definições → Configurações → Plataforma.

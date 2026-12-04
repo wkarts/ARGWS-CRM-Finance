@@ -18,7 +18,21 @@ tenant_dashboard_smoke() (
     done
     docker exec -e MYSQL_PWD="$root_password" "$database" mysql -uroot -e \
         "CREATE DATABASE finance_ci_tenant; GRANT ALL ON finance_ci_tenant.* TO 'argws_crm_ci'@'%';"
-    routes=$(docker exec -i -u 33:33 "$web" php <<'PHP'
+    hub=https://hub.example.test
+    settings="$url/admin/settings?group=argws_platform"
+    "${request[@]}" "$settings"
+    csrf=$(sed -n 's/.*name="csrf_token_name" value="\([a-f0-9]*\)".*/\1/p' "$page" | sed -n '1p')
+    grep -Fq 'id="crm_frame_ancestors"' "$page"
+    test -n "$csrf"
+    "${request[@]}" --data-urlencode "csrf_token_name=$csrf" --data-urlencode "settings[crm_frame_ancestors]=$hub" "$settings"
+    expected_policy="content-security-policy: frame-ancestors 'self' $hub"
+    frame_headers() {
+        curl -fsS -D - -o /dev/null "$@" | tr -d '\r' | tr '[:upper:]' '[:lower:]'
+    }
+    headers=$(frame_headers "$url/admin/authentication")
+    grep -Fxq "$expected_policy" <<< "$headers"
+    if grep -q '^x-frame-options:' <<< "$headers"; then return 1; fi
+    routes=$(docker exec -i -u 33:33 "$web" php -d display_errors=stderr -d log_errors=0 <<'PHP'
 <?php
 require '/app/modules/multiempresa/autoload.php';
 use Multiempresa\Application\{App,CompanyRoutes,Installation,Modules,Provisioner};
@@ -46,7 +60,10 @@ if ($app->catalog->company($id)['status'] !== 'active' ||
     (int)$pdo->query("SELECT COUNT(*) FROM tblclients WHERE company='Cliente anterior ao upgrade'")->fetchColumn() !== 1 ||
     (int)$pdo->query('SELECT version FROM tblmigrations')->fetchColumn() !== (int)$c['schema_version'] ||
     glob($app->state('backups/'.$id.'/*/snapshot.pme'))) {
-    throw new RuntimeException('Falha ao recuperar a empresa existente sem gerar backup.');
+    foreach ($app->db->all("SELECT stage,details FROM pme_execution_logs WHERE company_id=? AND status='failed' ORDER BY created_at DESC LIMIT 4",[$id]) as $log) {
+        file_put_contents('php://stderr',json_encode($log)."\n");
+    }
+    throw new RuntimeException('Falha ao recuperar a empresa existente sem gerar backup. Estado: '.($app->catalog->company($id)['error_code'] ?? 'sem erro'));
 }
 $routes = new CompanyRoutes($app);
 echo $routes->key($id).' '.$routes->key(Installation::ID);
@@ -70,11 +87,14 @@ PHP
         [[ "$effective" == "$url/$tenant_key/admin"* ]]
         grep -Fq 'aria-label="Empresa atual: Empresa Efí CI"' "$page"
         echo "Entrada na empresa provisionada, tentativa $attempt: ${effective##* } s"
+        headers=$(frame_headers -b "$jar" "$url/$tenant_key/admin")
+        grep -Fxq "$expected_policy" <<< "$headers"
+        if grep -q '^x-frame-options:' <<< "$headers"; then return 1; fi
         csrf=$(sed -n 's/.*name="csrf" value="\([A-Za-z0-9_-]*\)".*/\1/p' "$page" | sed -n '1p')
         "${request[@]}" --data-urlencode "csrf=$csrf" --data-urlencode 'company_id=installation' "$url/$tenant_key/__pme/switch"
         grep -Fq 'id="wrapper"' "$page"
     done
-    docker exec -i -u 33:33 "$web" php <<'PHP'
+    docker exec -i -u 33:33 "$web" php -d display_errors=stderr -d log_errors=0 <<'PHP'
 <?php
 require '/app/modules/multiempresa/autoload.php';
 $app = \Multiempresa\Application\App::environment();
