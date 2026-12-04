@@ -9,9 +9,9 @@ final class Schema
     public static function uninstall(Database $db): void
     {
         // Exact module tables, in reverse dependency order. Native Perfex tables are never enumerated.
-        foreach(['routes','user_preferences','lookup_cache','switch_tickets','user_organizations','organization_hosts','organization_config','execution_logs','plans','resources','certificates','profiles','onboardings','module_reviews','jobs','modules','update_steps','updates','gate','releases','settings','audit','events','endpoints','rate_limits','tokens','tickets','sessions','hosts','memberships','companies','org_members','users','organizations'] as $table){$db->exec('DROP TABLE IF EXISTS pme_'.$table);}
+        foreach(['company_visits','routes','user_preferences','lookup_cache','switch_tickets','user_organizations','organization_hosts','organization_config','execution_logs','plans','resources','certificates','profiles','onboardings','module_reviews','jobs','modules','update_steps','updates','gate','releases','settings','audit','events','endpoints','rate_limits','tokens','tickets','sessions','hosts','memberships','companies','org_members','users','organizations'] as $table){$db->exec('DROP TABLE IF EXISTS pme_'.$table);}
     }
-    public static function install(Database $db, int $version = 149): void
+    public static function install(Database $db, int $version = 150): void
     {
         $tables = [
             'organizations' => 'id VARCHAR(32) PRIMARY KEY, slug VARCHAR(63) NOT NULL UNIQUE, name VARCHAR(190) NOT NULL, active INTEGER NOT NULL DEFAULT 1',
@@ -48,11 +48,12 @@ final class Schema
         ];
         $tables['routes']='route_key VARCHAR(20) PRIMARY KEY, target_id VARCHAR(32) NOT NULL UNIQUE';
         $tables['user_preferences']='user_id VARCHAR(32) PRIMARY KEY, principal_access INTEGER NULL, last_company_id VARCHAR(32) NULL, identity_company VARCHAR(32) NULL, disabled_on_uninstall INTEGER NOT NULL DEFAULT 0';
+        $tables['company_visits']='user_id VARCHAR(32) NOT NULL, company_id VARCHAR(32) NOT NULL, visited_at BIGINT NOT NULL, PRIMARY KEY(user_id,company_id), FOREIGN KEY(user_id) REFERENCES pme_users(id) ON DELETE CASCADE, FOREIGN KEY(company_id) REFERENCES pme_companies(id) ON DELETE CASCADE';
         $tables['lookup_cache']='cache_key VARCHAR(64) PRIMARY KEY, data TEXT NOT NULL, expires_at BIGINT NOT NULL';
         $stages = [100=>['organizations','users','org_members','companies','memberships'],
             101=>['hosts','sessions','tickets','tokens','rate_limits','endpoints','events','audit','settings'],
             102=>['releases','gate','updates','update_steps','modules','jobs','module_reviews'],104=>['onboardings'],
-            105=>['profiles','certificates'],106=>['resources','plans'],107=>['execution_logs'],108=>['organization_config','organization_hosts'],109=>['user_organizations','switch_tickets'],112=>['lookup_cache'],120=>['routes','user_preferences']];
+            105=>['profiles','certificates'],106=>['resources','plans'],107=>['execution_logs'],108=>['organization_config','organization_hosts'],109=>['user_organizations','switch_tickets'],112=>['lookup_cache'],120=>['routes','user_preferences'],150=>['company_visits']];
         $selected=[];
         foreach ($stages as $stage=>$names) { if ($stage <= $version) { $selected=array_merge($selected,$names); } }
         foreach (array_intersect_key($tables,array_flip($selected)) as $name => $columns) {

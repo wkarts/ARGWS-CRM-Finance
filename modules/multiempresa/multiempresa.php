@@ -3,7 +3,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 /*
 Module Name: Multiempresa
 Description: Gestão multiempresa com assistente de implantação, ambientes isolados, módulos por empresa, controle de acessos e backups.
-Version: 1.4.9
+Version: 1.5.0
 Requires at least: 3.2.0
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro

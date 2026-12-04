@@ -11,6 +11,18 @@ function test(bool $ok,string $label): void { global $n; if (!$ok) { throw new R
 function fails(callable $fn,string $reason): void { try {$fn();} catch (Failure $e) {test($e->reason===$reason,$reason);return;} throw new RuntimeException('Expected '.$reason); }
 $state=sys_get_temp_dir().'/multiempresa-unit-'.Id::new(); Files::mkdir($state);
 $app=new App(['central'=>['dsn'=>'sqlite::memory:','table_prefix'=>'core_multiempresa_'],'native_prefix'=>'core_','master_key'=>base64_encode(random_bytes(32)),'state_dir'=>$state,'base_url'=>'https://crm.example.test/modules/multiempresa/tenant.php','native_url'=>'https://crm.example.test/']);
+$source='https://crm.example.test/primary/';
+foreach ([
+    [$source.'tenant/', 'crm.example.test', true],
+    ['https://crm.example.test:443/tenant/', 'crm.example.test', true],
+    ['https://tenant.example.test/', 'crm.example.test', false],
+    ['https://crm.example.test:8443/', 'crm.example.test', false],
+    ['http://crm.example.test/', 'crm.example.test', false],
+    [$source.'tenant/', 'alias.example.test', false],
+    [$source.'tenant.php?__pme_route=/tenant/', 'crm.example.test', false],
+] as [$target,$host,$local]) {
+    test(\Multiempresa\Http\Entry::localSwitch($source,$target,$host)===$local, 'verifier cookie origin '.$target.' '.$host);
+}
 Schema::install($app->db,100);
 test(count($app->db->all("SELECT name FROM sqlite_master WHERE type='table'"))===5,'migration 100');
 Schema::install($app->db,101);
@@ -83,4 +95,33 @@ fails(fn()=>SqlScript::rewrite($bare,'','r_'), 'sql_table_map');
 $literal = str_repeat("CLIENTE ' ' tblclients ", 20000);
 $statement = "INSERT INTO `tblclients` (`tbl_label`) VALUES('".str_replace("'","''",$literal)."')";
 test(SqlScript::rewrite($statement,'tbl','', ['clients'])===str_replace('INTO `tblclients`','INTO `clients`',$statement), 'large backup values and column names survive prefix normalization');
+Schema::install($app->db,149);
+Schema::install($app->db,150);
+Schema::install($app->db,150);
+$settings = new \Multiempresa\Application\GlobalSettings($app);
+foreach ([['none','f8'],['ctrl_shift','f12'],['alt_shift','E']] as [$modifier,$key]) {
+    $settings->save($actor,['company_selector'=>['shortcut_enabled'=>true,'shortcut_modifier'=>$modifier,'shortcut_key'=>$key]]);
+    $saved = $settings->interfaceSettings()['company_selector'];
+    test($saved['shortcut_enabled'] && $saved['shortcut_modifier']===$modifier && $saved['shortcut_key']===strtoupper($key),'atalho salvo '.$modifier.' '.$key);
+}
+foreach ([['none','A'],['none','F13'],['invalid','F2']] as [$modifier,$key]) {
+    fails(fn()=>$settings->save($actor,['company_selector'=>['shortcut_modifier'=>$modifier,'shortcut_key'=>$key]]),'company_shortcut');
+}
+$visible=$settings->save($actor,['support_widget'=>['enabled'=>true,'base_url'=>'https://hub.invalid','token'=>'public-test']]);
+test(!isset($visible['support_widget']['token']) && $visible['support_widget']['token_set'],'token do widget oculto no editor');
+$settings->save($actor,['support_widget'=>['enabled'=>false,'token'=>'']]);
+test(!$settings->interfaceSettings()['support_widget']['enabled'] && $settings->interfaceSettings()['support_widget']['token']==='public-test','desativação preserva o canal configurado');
+$app->db->pdo->exec("CREATE TABLE core_options (name TEXT,value TEXT)");
+$app->db->pdo->exec("UPDATE core_staff SET active=1");
+$actor=$app->auth->syncNative(1);
+(new \Multiempresa\Application\Installation($app))->configure($actor,$org);
+$app->db->exec("UPDATE pme_companies SET status='active' WHERE id=?",[$company]);
+$app->db->exec('INSERT INTO pme_memberships(company_id,user_id,staff_id,active) VALUES(?,?,1,1)',[$company,$actor['id']]);
+$app->db->exec("INSERT INTO pme_profiles(company_id,data,updated_at) VALUES(?,?,0)",[$company,'{"cnpj":"12345678000190"}']);
+$choices=new \Multiempresa\Application\CompanyChoices($app);
+$choices->recordVisit($actor['id'],$company);
+test(array_column($choices->search($actor['id'],$org,'12.345.678/0001-90',1)['rows'],'id')===[$company],'seletor encontra CNPJ formatado');
+test(array_column($choices->recent($actor['id'],$org),'id')===[$company],'últimas empresas por colaborador');
+$app->db->exec('UPDATE pme_memberships SET active=0 WHERE user_id=?',[$actor['id']]);
+test(!$choices->recent($actor['id'],$org) && !$choices->search($actor['id'],$org,'rascunho',1)['rows'],'revogação remove a empresa da busca e dos recentes');
 echo "RESULT $n assertions passed\n";

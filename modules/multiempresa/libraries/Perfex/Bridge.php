@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Multiempresa\Perfex;
 
+use Multiempresa\Application\{CompanyChoices,GlobalSettings,Installation};
 use Multiempresa\Domain\Failure;
 use Multiempresa\Infrastructure\Files;
 
@@ -49,6 +50,7 @@ final class Bridge
         SmtpBridge::register();
         hooks()->add_filter('admin_body_class',static fn($classes)=>array_merge($classes,['pme-tenant']));
         hooks()->add_action('app_admin_head',static function(){echo '<link rel="stylesheet" href="'.htmlspecialchars($GLOBALS['pme_app']->config['native_url'].'modules/multiempresa/assets/tenant.css?v='.Version::current(),ENT_QUOTES,'UTF-8').'">';});
+        hooks()->add_action('app_admin_footer', [SupportWidget::class,'render']);
         hooks()->add_action('before_render_aside_menu', [self::class,'selector']);
         hooks()->add_action('before_output_preview_image', [self::class,'guardPreview']);
         hooks()->add_action('before_output_preview_video', [self::class,'guardPreview']);
@@ -73,11 +75,18 @@ final class Bridge
         if (!$ctx->principal) {
             return;
         }
-        $company=$app->catalog->company($ctx->companyId);$companies=$app->catalog->accessible($ctx->principal['user_id'],$company['organization_id']);
-        $installation=(new \Multiempresa\Application\Installation($app))->get();
-        $actor=$app->auth->refresh($ctx->principal['user_id']);$service=new \Multiempresa\Application\Installation($app);
-        if($service->sameOrganization($company['organization_id'],$installation)&&$service->canAccess($actor,$installation)){array_unshift($companies,['id'=>\Multiempresa\Application\Installation::ID,'name'=>$installation['name']]);}
-        CompanySelector::render($app->config['native_url'].'modules/multiempresa/',$company['name'],$company['organization_name'],$ctx->baseUrl.'__pme/switch','csrf',$ctx->principal['csrf'],$companies,$ctx->companyId,false,!empty($actor['platform_admin'])?$app->config['native_url'].'admin/multiempresa':'');
-
+        $company = $app->catalog->company($ctx->companyId);
+        $actor = $app->auth->refresh($ctx->principal['user_id']);
+        $service = new Installation($app);
+        $installation = $service->get();
+        $primary = $service->sameOrganization($company['organization_id'], $installation) && $service->canAccess($actor, $installation)
+            ? $installation : null;
+        $recent = (new CompanyChoices($app))->recent($actor['id'], $company['organization_id']);
+        CompanySelector::render(
+            $app->config['native_url'].'modules/multiempresa/', $company['name'], $company['organization_name'],
+            $ctx->baseUrl.'__pme/switch', $ctx->baseUrl.'__pme/company-search', 'csrf', $ctx->principal['csrf'],
+            $recent, $primary, $ctx->companyId, false, !empty($actor['platform_admin']) ? $app->config['native_url'].'admin/multiempresa' : '',
+            (new GlobalSettings($app))->interfaceSettings()['company_selector']
+        );
     }
 }

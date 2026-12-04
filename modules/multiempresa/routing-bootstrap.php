@@ -26,7 +26,7 @@ if($pmeNormalized!==\Multiempresa\Integration\DomainReadiness::normalizeHost($pm
             exit;
         }
         if(!$pmeDomain||!(int)$pmeDomain['verified']){throw new \Multiempresa\Domain\Failure('domain_pending','Endereço ainda não disponível. Use o endereço atual da aplicação.',421);}
-        require __DIR__.'/tenant.php';exit;
+        $pmeRoutingApp=$app;require __DIR__.'/tenant.php';exit;
     }catch(\Throwable $e){http_response_code($e instanceof \Multiempresa\Domain\Failure?$e->status:503);header('Cache-Control: no-store');header('Content-Type: text/plain; charset=utf-8');echo \Multiempresa\Http\TenantError::message($e instanceof \Multiempresa\Domain\Failure?$e->status:503);exit;}
 }
 unset($pmeExpected,$pmeHost,$pmeCentral,$pmeNormalized);
@@ -39,7 +39,7 @@ try{
     if(!$target){throw new \Multiempresa\Domain\Failure('company_not_found','Empresa não encontrada.',404);}
     $expected=parse_url($app->config['native_url']);
     if(\Multiempresa\Integration\DomainReadiness::normalizeHost($_SERVER['HTTP_HOST']??'')!==\Multiempresa\Integration\DomainReadiness::normalizeHost($expected['host'].(isset($expected['port'])?':'.$expected['port']:''))){throw new \Multiempresa\Domain\Failure('unknown_host','Domínio não cadastrado.',421);}
-    if($target!==\Multiempresa\Application\Installation::ID){require __DIR__.'/tenant.php';exit;}
+    if($target!==\Multiempresa\Application\Installation::ID){$pmeRoutingApp=$app;require __DIR__.'/tenant.php';exit;}
     if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&preg_match('~\A(?:assets/|modules/[a-zA-Z0-9_]+/assets/|uploads/|media/)~',$pmeMatch[2]??'')){
         \Multiempresa\Http\Response::redirect($app->config['native_url'].$pmeMatch[2].(!empty($_SERVER['QUERY_STRING'])?'?'.$_SERVER['QUERY_STRING']:''));
     }

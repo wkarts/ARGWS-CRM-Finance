@@ -6,12 +6,26 @@
 .pme-company-selector .pme-company-title strong,.pme-company-selector .pme-company-title small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .pme-company-selector .pme-company-title strong{font-weight:500}
 .pme-company-selector .pme-company-title small{font-weight:400;font-size:12px}
-.pme-company-selector .dropdown-menu{width:100%;max-height:320px;overflow-y:auto}
+.pme-company-selector .dropdown-menu{width:100%;min-width:100%;max-width:calc(100vw - 40px);max-height:320px;overflow-y:auto}
 .pme-company-selector .dropdown-header{white-space:normal;overflow-wrap:anywhere}
 .pme-company-selector form{margin:0}
 .pme-company-selector .pme-company-option{display:flex;align-items:center;gap:9px;background:transparent;border:0;color:inherit;width:100%;text-align:left;padding:8px 14px;font:inherit}
 .pme-company-selector .pme-company-option span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pme-company-selector .pme-company-option:hover,.pme-company-selector .pme-company-option:focus{background:rgba(127,127,127,.1)}
 .pme-company-selector .pme-company-option:disabled{opacity:.65;cursor:default}
+.pme-company-selector .pme-company-option kbd{margin-left:auto;white-space:nowrap;font-size:11px}
 
 .pme-company-selector .pme-company-symbol{display:block;width:18px;height:18px;flex-shrink:0;color:inherit}
+
+.pme-company-selector [hidden],.pme-company-dialog [hidden]{display:none!important}
+.pme-company-dialog .pme-company-results{max-height:min(50vh,420px);overflow-y:auto;margin:0}
+.pme-company-dialog .pme-company-result{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;text-align:left;border-radius:4px;margin-bottom:4px;padding:8px 12px}
+.pme-company-dialog .pme-company-result:disabled{cursor:default}
+.pme-company-result-icon{flex:0 0 auto;opacity:.7}
+.pme-company-result-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.pme-company-result-text small{display:block}
+.pme-company-dialog .pme-company-symbol{display:block;width:16px;height:16px}
+.pme-company-status{margin:8px 0}
+.pme-company-status:empty{display:none}
+.pme-company-dialog [aria-busy="true"] .pme-company-result{cursor:wait}
+@media (max-width:767px){.pme-company-dialog .modal-dialog{margin:10px}.pme-company-dialog .pme-company-results{max-height:44vh}}

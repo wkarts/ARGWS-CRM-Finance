@@ -1,0 +1,3 @@
+O seletor de empresas mostra as últimas empresas acessadas e permite buscar por nome, código ou CNPJ. Em Configurações globais, escolha uma combinação de teclas ou uma tecla de função para abrir a busca. Gerencie os vínculos na aba Empresas do perfil do colaborador.
+
+A alternância no mesmo domínio usa menos redirecionamentos. O widget de suporte global carrega após a abertura do painel. O SMTP próprio da empresa tem prioridade, inclusive na principal. O SMTP global atende como fallback quando falta um serviço de e-mail próprio.
