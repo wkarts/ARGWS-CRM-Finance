@@ -1,0 +1,1 @@
+Ao trocar de empresa no mesmo endereço do CRM, o seletor abre o painel de destino com um único redirecionamento. A melhoria vale tanto para a saída da empresa principal quanto para a troca entre empresas cadastradas.

@@ -1,3 +1,7 @@
+# 1.5.1 — Entrada direta em empresas da mesma origem
+
+O seletor abre o painel em um redirecionamento. A sessão mantém as verificações de vínculo e organização e registra a empresa nas visitas recentes.
+
 # 1.5.0 — Seletor e acesso às empresas
 
 - Incorpora o seletor, empresas recentes, pesquisa por nome, código ou CNPJ e gestão dos vínculos no perfil do colaborador do Multiempresa para Perfex 1.4.8.
