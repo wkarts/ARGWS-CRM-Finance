@@ -1,0 +1,1 @@
+O Multiempresa 1.5.4 inclui operações em massa em Empresas → Configurações globais. Confira a prévia antes de aplicar alterações de administradores, funções ou moeda. O andamento e a retomada de falhas estão disponíveis por empresa. Novas empresas são provisionadas com BRL (R$).

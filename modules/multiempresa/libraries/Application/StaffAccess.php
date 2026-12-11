@@ -193,16 +193,31 @@ final class StaffAccess
         }
 
         $localId = $context === $id ? (int)$staff['staffid'] : $this->ensureCompanyStaff($staff,$user,$this->app->catalog->company($id));
-        $this->app->db->transaction(function () use ($actor,$id,$user,$localId) {
-            $this->app->db->exec('DELETE FROM pme_memberships WHERE company_id=? AND user_id=?',[$id,$user['id']]);
-            $this->app->db->exec('INSERT INTO pme_memberships(company_id,user_id,staff_id,active) VALUES(?,?,?,1)',[$id,$user['id'],$localId]);
-            $this->app->audit->log('membership.granted',$actor['id'],$id,['user_id'=>$user['id'],'staff_id'=>$localId]);
-        });
+        $this->app->db->transaction(fn() => $this->saveGrant($actor,$id,$user,$localId));
     }
 
-    private function ensureCompanyStaff(array $staff, array $user, array $company): int
+    private function saveGrant(array $actor, string $id, array $user, int $localId): void
     {
-        $pdo = $this->app->storage($company['mode'])->connect($this->app->vault->open($company['secrets'])['connection']);
+        $this->app->db->exec('DELETE FROM pme_memberships WHERE company_id=? AND user_id=?',[$id,$user['id']]);
+        $this->app->db->exec('INSERT INTO pme_memberships(company_id,user_id,staff_id,active) VALUES(?,?,?,1)',[$id,$user['id'],$localId]);
+        $this->app->audit->log('membership.granted',$actor['id'],$id,['user_id'=>$user['id'],'staff_id'=>$localId]);
+    }
+
+    /** The bulk operation holds the company lock and writes the local staff row first. */
+    public function completeBulkGrant(array $actor, string $company, array $user, int $staffId): void
+    {
+        $this->validate($actor, null, [$company], $user['id']);
+        $current = $this->app->db->one(
+            'SELECT staff_id,active FROM pme_memberships WHERE company_id=? AND user_id=?', [$company,$user['id']]
+        );
+        if (!$current || !(int)$current['active'] || (int)$current['staff_id'] !== $staffId) {
+            $this->saveGrant($actor, $company, $user, $staffId);
+        }
+    }
+
+    public function ensureCompanyStaff(array $staff, array $user, array $company, ?\PDO $pdo = null): int
+    {
+        $pdo ??= $this->app->storage($company['mode'])->connect($this->app->vault->open($company['secrets'])['connection']);
         $table = Id::identifier($company['table_prefix'].'staff');
         $q = $pdo->prepare('SELECT staffid,active FROM `'.$table.'` WHERE LOWER(email)=?');
         $q->execute([$user['email']]);

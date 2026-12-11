@@ -269,6 +269,31 @@ class Multiempresa extends AdminController
     public function lookup() {
         $this->jsonAction(function($app,$actor){if(!is_admin()&&!staff_can('create','multiempresa')&&!staff_can('edit','multiempresa')){throw new \Multiempresa\Domain\Failure('permission','Sem permissão para consultar dados cadastrais.',403);}$app->limits->hit('lookup:'.$actor['id'],20,60);return (new \Multiempresa\Application\Lookups($app))->lookup($actor,(string)$this->input->get('type'),(string)$this->input->get('value'));});
     }
+    public function bulk_choices() {
+        $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\CompanyBulk($app))->choices(
+            $actor,(string)$this->input->get('kind'),(string)$this->input->get('q')
+        ),'edit');
+    }
+    public function bulk_start() {
+        $this->jsonAction(function($app,$actor){
+            $bulk = new \Multiempresa\Application\CompanyBulk($app);
+            $input = $this->input->post() ?: [];
+            $status = match ($input['command'] ?? '') {
+                'preview' => $bulk->preview($actor,$input),
+                'confirm' => $bulk->confirm($actor,(string)($input['id'] ?? ''),false),
+                'retry' => $bulk->confirm($actor,(string)($input['id'] ?? ''),true),
+                default => throw new \Multiempresa\Domain\Failure('bulk_command','Ação inválida.'),
+            };
+            $bulk->launch($status['id']);
+            return $status;
+        },'edit',true);
+    }
+    public function bulk_status() {
+        $this->jsonAction(fn($app,$actor)=>(new \Multiempresa\Application\CompanyBulk($app))->status(
+            $actor,(string)$this->input->get('id')
+        ),'edit');
+    }
+
     public function start_company_import() {
         $this->jsonAction(function ($app, $actor) {
             $app->limits->hit('company-import:'.$actor['id'], 6, 60);
