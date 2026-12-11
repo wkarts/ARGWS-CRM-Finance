@@ -242,6 +242,7 @@
     </div>
     <footer class="pme-form-actions pme-settings-save"><span id="pme-settings-dirty" role="status">Nenhuma alteração pendente.</span><button type="submit" class="btn btn-primary pme-btn">Salvar configurações globais</button></footer>
   </form>
+  <?php include __DIR__.'/company_bulk.php'; ?>
   <div class="pme-settings-block pme-settings-removal">
     <h2>Remoção do módulo</h2>
     <p class="text-muted">Escolha preservar os ambientes ou remover as empresas provisionadas e seus recursos. A instalação principal será mantida.</p>

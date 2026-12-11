@@ -12,4 +12,5 @@
 <script src="<?= module_dir_url('multiempresa','assets/panel.js'); ?>?v=<?= \Multiempresa\Perfex\Version::current(); ?>" data-panel-api="<?= html_escape(admin_url('multiempresa/staff_choices')); ?>"></script>
 <script src="<?= module_dir_url('multiempresa','assets/restore.js'); ?>?v=<?= \Multiempresa\Perfex\Version::current(); ?>"></script>
 <script src="<?= module_dir_url('multiempresa','assets/company-import.js'); ?>?v=<?= \Multiempresa\Perfex\Version::current(); ?>"></script>
+<script src="<?= module_dir_url('multiempresa','assets/company-bulk.js'); ?>?v=<?= \Multiempresa\Perfex\Version::current(); ?>"></script>
 </body></html>

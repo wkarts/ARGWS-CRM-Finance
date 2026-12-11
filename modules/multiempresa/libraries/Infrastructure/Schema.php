@@ -11,7 +11,7 @@ final class Schema
         // Exact module tables, in reverse dependency order. Native Perfex tables are never enumerated.
         foreach(['company_visits','routes','user_preferences','lookup_cache','switch_tickets','user_organizations','organization_hosts','organization_config','execution_logs','plans','resources','certificates','profiles','onboardings','module_reviews','jobs','modules','update_steps','updates','gate','releases','settings','audit','events','endpoints','rate_limits','tokens','tickets','sessions','hosts','memberships','companies','org_members','users','organizations'] as $table){$db->exec('DROP TABLE IF EXISTS pme_'.$table);}
     }
-    public static function install(Database $db, int $version = 150): void
+    public static function install(Database $db, int $version = 154): void
     {
         $tables = [
             'organizations' => 'id VARCHAR(32) PRIMARY KEY, slug VARCHAR(63) NOT NULL UNIQUE, name VARCHAR(190) NOT NULL, active INTEGER NOT NULL DEFAULT 1',
@@ -59,6 +59,10 @@ final class Schema
         foreach (array_intersect_key($tables,array_flip($selected)) as $name => $columns) {
             $suffix = $db->driver() === 'mysql' ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci' : '';
             $db->exec('CREATE TABLE IF NOT EXISTS pme_' . $name . ' (' . $columns . ')' . $suffix);
+        }
+        if ($version >= 154 && $db->driver() === 'mysql'
+            && strtolower((string)($db->one("SHOW COLUMNS FROM pme_jobs WHERE Field='result'")['Type'] ?? '')) !== 'longtext') {
+            $db->exec('ALTER TABLE pme_jobs MODIFY result LONGTEXT NULL');
         }
         if ($version >= 149) {
             self::installBackupSchedule($db);
