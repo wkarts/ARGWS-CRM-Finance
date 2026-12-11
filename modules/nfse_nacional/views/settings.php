@@ -35,7 +35,7 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
         <li role="presentation" class="active"><a id="nfse-settings-issuer-tab" href="#nfse-settings-issuer" aria-controls="nfse-settings-issuer" role="tab" data-toggle="tab">Emitente</a></li>
         <li role="presentation"><a id="nfse-settings-emission-tab" href="#nfse-settings-emission" aria-controls="nfse-settings-emission" role="tab" data-toggle="tab">Emissão</a></li>
         <li role="presentation"><a id="nfse-settings-service-tab" href="#nfse-settings-service" aria-controls="nfse-settings-service" role="tab" data-toggle="tab">Serviço e tributos</a></li>
-        <li role="presentation"><a id="nfse-settings-ibpt-tab" href="#nfse-settings-ibpt" aria-controls="nfse-settings-ibpt" role="tab" data-toggle="tab">Tabela IBPT</a></li>
+        <li role="presentation"><a id="nfse-settings-ibpt-tab" href="#nfse-settings-ibpt" aria-controls="nfse-settings-ibpt" role="tab" data-toggle="tab">IBPT e esquemas XML</a></li>
         <li role="presentation"><a id="nfse-settings-certificate-tab" href="#nfse-settings-certificate" aria-controls="nfse-settings-certificate" role="tab" data-toggle="tab">Autenticação API</a></li>
         <li role="presentation"><a id="nfse-settings-accounting-tab" href="#nfse-settings-accounting" aria-controls="nfse-settings-accounting" role="tab" data-toggle="tab">Contabilidade</a></li>
     </ul>
@@ -73,47 +73,71 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                 <p class="help-block">O endereço salvo será usado nos novos rascunhos e nas prévias. O DANFSe autorizado utiliza os dados oficiais retornados pelo ambiente nacional.</p>
             </section>
         </div>
-        <div role="tabpanel" class="tab-pane" id="nfse-settings-emission" aria-labelledby="nfse-settings-emission-tab">
-            <h4 class="no-mtop mbot20">Emissão de documentos</h4>
-            <div data-nfse-production-note class="alert alert-warning"<?php echo (string) ($settings['environment'] ?? '2') === '1' ? '' : ' hidden'; ?>>As notas autorizadas em produção têm validade fiscal. Confira o emitente, o tomador e a tributação antes de transmitir.</div>
-            <?php $nfseCheckbox('settings[production_enabled]', 'Habilitar transmissão em produção', (string) ($settings['production_enabled'] ?? '0') === '1'); ?>
-            <?php $nfseSelect('settings[draft_competence_default]', 'Competência sugerida para a emissão da NFS-e', $settings['draft_competence_default'] ?? 'invoice_date', ['invoice_date' => 'Data do documento (fatura)', 'emission_date' => 'Data da emissão (dia da preparação)']); ?>
-            <p class="help-block">Aplica à emissão manual e à automação, apenas na criação do rascunho e quando não for informada a competência real do serviço. Na automação, usa o dia em que o cron inicia a emissão, não o dia do agendamento ou do pagamento. A opção não altera rascunhos existentes nem notas já enviadas.</p>
-            <hr><h4>Sincronização automática de NFS-e</h4>
-            <div class="row"><div class="col-sm-6">
-            <?php $nfseSelect('settings[national_sync_schedule][enabled]', 'Consultar notas emitidas e recebidas automaticamente', $settings['national_sync_schedule']['enabled'] ?? '0', ['0' => 'Desabilitada', '1' => 'Habilitada']); ?>
-            </div><div class="col-sm-6">
-            <?php $nfseInput('settings[national_sync_schedule][interval_minutes]', 'Intervalo entre consultas (minutos)', $settings['national_sync_schedule']['interval_minutes'] ?? '60', ['type' => 'number', 'min' => 1, 'max' => 10080, 'step' => 1]); ?>
-            </div></div>
-            <p class="help-block">O cron do CRM inicia novas consultas no intervalo configurado, no ambiente ativo desta empresa. Pausas solicitadas pelo serviço nacional prevalecem sobre o intervalo. O histórico e o cursor confirmado são preservados. Não depende da tabela IBPT.</p>
-            <hr><h4>Automações de emissão</h4>
-            <div class="row"><?php foreach (['paid' => 'Após o pagamento integral', 'created' => 'Após a criação da fatura'] as $event => $label): $rule = $settings['automations'][$event]; ?>
-            <div class="col-sm-6"><h5><?php echo $e($label); ?></h5>
-            <?php $nfseSelect('settings[automations][' . $event . '][mode]', 'Clientes e tomadores', $rule['mode'], ['disabled' => 'Desabilitado', 'all' => 'Habilitado para todos', 'selected' => 'Habilitado para selecionados']); ?>
-            <?php $nfseInput('settings[automations][' . $event . '][delay_minutes]', 'Intervalo em minutos (0 = imediatamente)', $rule['delay_minutes'], ['type' => 'number', 'min' => 0, 'max' => 43200, 'step' => 1]); ?>
-            </div><?php endforeach; ?></div>
-            <p class="help-block">Cada fatura utiliza um único momento de emissão. O padrão após criação é 30 minutos. O cron do CRM processa os agendamentos na primeira execução após o prazo, inclusive os imediatos (sem espera adicional). Uma fatura gera uma única NFS-e.</p>
-            <?php if (\NfseNacional\AutomationPolicy::enabled($settings)): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/automation')); ?>">Gerenciar automações e selecionados</a><?php endif; ?>
-            <hr>
-            <h4 class="no-mtop mbot20">Numeração da DPS</h4>
-            <div class="row"><div class="col-sm-6"><?php $nfseInput('settings[series]', 'Série da DPS', $settings['series'] ?? '1', ['type' => 'number', 'min' => 1, 'max' => 49999, 'step' => 1, 'required' => true]); ?></div><div class="col-sm-6"><?php $nfseInput('settings[next_number]', 'Numeração inicial da DPS', $settings['next_number'] ?? '1', ['maxlength' => 15, 'inputmode' => 'numeric', 'pattern' => '[1-9][0-9]{0,14}', 'required' => true]); ?></div></div>
-            <input type="hidden" name="settings[auto_correct_numbering]" value="0">
-            <div class="checkbox"><input type="checkbox" id="nfse_auto_correct_numbering" name="settings[auto_correct_numbering]" value="1"<?php echo ($settings['auto_correct_numbering'] ?? '0') === '1' ? ' checked' : ''; ?>><label for="nfse_auto_correct_numbering">Avançar automaticamente quando a numeração estiver comprovadamente ocupada</label></div>
-            <p class="help-block">Antes de transmitir, consulta até cinco números da mesma série. Recupera a nota se corresponder ao documento; avança somente quando o XML oficial comprovar outra operação. Timeout, E2404 isolado e HTTP 400 sem motivo não alteram a numeração.</p>
-            <p class="help-block">A numeração inicial é usada ao iniciar uma sequência. Números já reservados são preservados.</p>
-            <hr><h4>Listagem de faturas</h4>
-            <?php $nfseSelect('settings[invoice_column_position]', 'Posição da coluna NFS-e', $settings['invoice_column_position'] ?? 'last', function_exists('nfse_nacional_invoice_position_options') ? nfse_nacional_invoice_position_options() : ['last' => 'No final da listagem (padrão)', 'after:0' => 'Após Fatura #']); ?>
-            <p class="help-block">Define onde os ícones de NFS-e aparecem na listagem. A alteração preserva as colunas financeiras e vale ao reabrir a tela de faturas.</p>
-
+        <div role="tabpanel" class="tab-pane nfse-settings-organized" id="nfse-settings-emission" aria-labelledby="nfse-settings-emission-tab">
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-emission-options-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-emission-options-title">Emissão e numeração</h4></div>
+                <div data-nfse-production-note class="alert alert-warning"<?php echo (string) ($settings['environment'] ?? '2') === '1' ? '' : ' hidden'; ?>>As notas autorizadas em produção têm validade fiscal. Confira emitente, tomador e tributação antes de transmitir.</div>
+                <?php $nfseCheckbox('settings[production_enabled]', 'Habilitar transmissão em produção', (string) ($settings['production_enabled'] ?? '0') === '1'); ?>
+                <div class="row">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[draft_competence_default]', 'Competência sugerida', $settings['draft_competence_default'] ?? 'invoice_date', ['invoice_date' => 'Data do documento (fatura)', 'emission_date' => 'Data da emissão (dia da preparação)']); ?></div>
+                    <div class="col-sm-3"><?php $nfseInput('settings[series]', 'Série da DPS', $settings['series'] ?? '1', ['type' => 'number', 'min' => 1, 'max' => 49999, 'step' => 1, 'required' => true]); ?></div>
+                    <div class="col-sm-3"><?php $nfseInput('settings[next_number]', 'Número inicial da DPS', $settings['next_number'] ?? '1', ['maxlength' => 15, 'inputmode' => 'numeric', 'pattern' => '[1-9][0-9]{0,14}', 'required' => true]); ?></div>
+                </div>
+                <input type="hidden" name="settings[auto_correct_numbering]" value="0">
+                <div class="checkbox"><input type="checkbox" id="nfse_auto_correct_numbering" name="settings[auto_correct_numbering]" value="1"<?php echo ($settings['auto_correct_numbering'] ?? '0') === '1' ? ' checked' : ''; ?>><label for="nfse_auto_correct_numbering">Avançar quando a numeração estiver comprovadamente ocupada</label></div>
+                <details class="nfse-resource-details"><summary>Regras de competência e numeração</summary>
+                    <p class="help-block">A competência sugerida vale para novos rascunhos, na emissão manual e automática, quando não for informada a competência real do serviço. Na automação, a data da emissão é o dia em que o cron inicia a preparação, não o dia do agendamento ou pagamento. Documentos existentes são preservados.</p>
+                    <p class="help-block">A numeração inicial é usada ao iniciar a sequência; números reservados são preservados. O avanço automático consulta até cinco números da mesma série e exige XML oficial que comprove outra operação. Se a nota corresponder ao documento, ela é recuperada. Timeout, E2404 isolado ou HTTP 400 sem motivo não alteram a numeração.</p>
+                </details>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-emission-automation-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-emission-automation-title">Automações de emissão</h4>
+                    <?php if (\NfseNacional\AutomationPolicy::enabled($settings)): ?><a class="btn btn-default btn-sm" href="<?php echo $e(admin_url('nfse_nacional/automation')); ?>">Gerenciar automações e selecionados</a><?php endif; ?>
+                </div>
+                <div class="nfse-settings-pair">
+                    <?php foreach (['paid' => 'Após o pagamento integral', 'created' => 'Após a criação da fatura'] as $event => $label): $rule = $settings['automations'][$event]; ?>
+                    <div class="nfse-settings-subgroup"><h5><?php echo $e($label); ?></h5>
+                        <?php $nfseSelect('settings[automations][' . $event . '][mode]', 'Clientes e tomadores', $rule['mode'], ['disabled' => 'Desabilitado', 'all' => 'Habilitado para todos', 'selected' => 'Habilitado para selecionados']); ?>
+                        <?php $nfseInput('settings[automations][' . $event . '][delay_minutes]', 'Espera em minutos (0 = imediatamente)', $rule['delay_minutes'], ['type' => 'number', 'min' => 0, 'max' => 43200, 'step' => 1]); ?>
+                    </div><?php endforeach; ?>
+                </div>
+                <details class="nfse-resource-details"><summary>Quando a emissão será executada</summary>
+                    <p class="help-block">Cada fatura utiliza um único momento de emissão e gera uma única NFS-e. O padrão após criação é 30 minutos. O cron processa os agendamentos na primeira execução após o prazo, inclusive os imediatos.</p>
+                </details>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-emission-sync-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-emission-sync-title">Sincronização de NFS-e</h4></div>
+                <div class="row">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[national_sync_schedule][enabled]', 'Consulta automática de notas emitidas e recebidas', $settings['national_sync_schedule']['enabled'] ?? '0', ['0' => 'Desabilitada', '1' => 'Habilitada']); ?></div>
+                    <div class="col-sm-6"><?php $nfseInput('settings[national_sync_schedule][interval_minutes]', 'Intervalo entre consultas (minutos)', $settings['national_sync_schedule']['interval_minutes'] ?? '60', ['type' => 'number', 'min' => 1, 'max' => 10080, 'step' => 1]); ?></div>
+                </div>
+                <details class="nfse-resource-details"><summary>Funcionamento da sincronização</summary>
+                    <p class="help-block">O cron consulta no intervalo configurado e no ambiente ativo da empresa. Pausas solicitadas pelo serviço nacional prevalecem. Histórico e cursor confirmado são preservados. A consulta não depende da tabela IBPT.</p>
+                </details>
+            </section>
+            <details class="nfse-resource-panel nfse-settings-disclosure"><summary>Listagem de faturas</summary>
+                <?php $nfseSelect('settings[invoice_column_position]', 'Posição da coluna NFS-e', $settings['invoice_column_position'] ?? 'last', function_exists('nfse_nacional_invoice_position_options') ? nfse_nacional_invoice_position_options() : ['last' => 'No final da listagem (padrão)', 'after:0' => 'Após Fatura #']); ?>
+                <p class="help-block">Define a posição dos ícones NFS-e, preservando as colunas financeiras. Aplicado ao reabrir a listagem.</p>
+            </details>
         </div>
-        <div role="tabpanel" class="tab-pane" id="nfse-settings-service" aria-labelledby="nfse-settings-service-tab">
-            <h4 class="no-margin">Serviço padrão</h4>
-            <p class="text-muted mtop5 mbot20">Utilizado quando o tomador não possui um serviço padrão. Revise os dados da prestação no rascunho.</p>
-            <?php $nfseServiceFields('settings[service]', $service, true); ?>
-            <hr><h4 class="no-mtop mbot20">Regime tributário</h4>
-            <div class="row"><div class="col-sm-6"><?php $nfseSelect('settings[provider][simple_status]', 'Enquadramento no Simples Nacional', $provider['simple_status'] ?? '1', ['1' => 'Não optante', '2' => 'Optante — MEI', '3' => 'Optante — ME / EPP']); ?></div><div class="col-sm-6"><?php $nfseSelect('settings[provider][special_regime]', 'Regime especial de tributação', $provider['special_regime'] ?? '0', ['0' => 'Nenhum', '1' => 'Ato cooperado', '2' => 'Estimativa', '3' => 'Microempresa municipal', '4' => 'Notário ou registrador', '5' => 'Profissional autônomo', '6' => 'Sociedade de profissionais']); ?></div></div>
-            <?php $nfseSelect('settings[provider][simple_apportionment]', 'Apuração de tributos pelo Simples (quando aplicável)', $provider['simple_apportionment'] ?? '', ['' => 'Não informar', '1' => 'Tributos federais e ISSQN pelo Simples', '2' => 'Tributos federais pelo Simples e ISSQN fora do Simples', '3' => 'Tributos federais e ISSQN fora do Simples']); ?>
-            <hr><h4 class="no-mtop mbot20">ISSQN e tributos aproximados</h4>
+        <div role="tabpanel" class="tab-pane nfse-settings-organized" id="nfse-settings-service" aria-labelledby="nfse-settings-service-tab">
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-default-service-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-default-service-title">Serviço padrão</h4></div>
+                <p class="nfse-resource-note">Aplicado quando o tomador não possui um serviço próprio. Revise a prestação no rascunho.</p>
+                <?php $nfseServiceFields('settings[service]', $service, true, true); ?>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-tax-regime-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-tax-regime-title">Regime tributário</h4></div>
+                <div class="row">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[provider][simple_status]', 'Enquadramento no Simples Nacional', $provider['simple_status'] ?? '1', ['1' => 'Não optante', '2' => 'Optante — MEI', '3' => 'Optante — ME / EPP']); ?></div>
+                    <div class="col-sm-6"><?php $nfseSelect('settings[provider][special_regime]', 'Regime especial de tributação', $provider['special_regime'] ?? '0', ['0' => 'Nenhum', '1' => 'Ato cooperado', '2' => 'Estimativa', '3' => 'Microempresa municipal', '4' => 'Notário ou registrador', '5' => 'Profissional autônomo', '6' => 'Sociedade de profissionais']); ?></div>
+                </div>
+                <?php $nfseSelect('settings[provider][simple_apportionment]', 'Apuração de tributos pelo Simples (quando aplicável)', $provider['simple_apportionment'] ?? '', ['' => 'Não informar', '1' => 'Tributos federais e ISSQN pelo Simples', '2' => 'Tributos federais pelo Simples e ISSQN fora do Simples', '3' => 'Tributos federais e ISSQN fora do Simples']); ?>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-iss-defaults-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-iss-defaults-title">ISSQN e tributos aproximados</h4></div>
+                <?php $nfseTaxFields('settings[tax]', $tax); ?>
+                <details class="nfse-resource-details" data-nfse-rate-options<?php echo \NfseNacional\CompetenceRate::enabled($settings) ? ' open' : ''; ?>><summary>Alíquotas variáveis por competência</summary>
             <?php $nfseCheckbox('settings[variable_simple_rate]', 'Usar alíquota cheia variável do Simples Nacional por competência', ($settings['variable_simple_rate'] ?? '0') === '1', ['data-nfse-variable-rate' => true]); ?>
             <?php $nfseCheckbox('settings[variable_iss_rate]', 'Usar alíquota variável do ISSQN por competência', ($settings['variable_iss_rate'] ?? '0') === '1', ['data-nfse-variable-iss-rate' => true]); ?>
             <div class="checkbox checkbox-primary"><input type="hidden" name="settings[variable_iss_rate_source]" value="iss"><input type="checkbox" name="settings[variable_iss_rate_source]" id="nfse_shared_monthly_rate" value="simple" data-nfse-shared-rate<?php echo ($settings['variable_iss_rate_source'] ?? 'iss') === 'simple' ? ' checked' : ''; ?>><label for="nfse_shared_monthly_rate">Utilizar no ISSQN a mesma alíquota cadastrada para o Simples Nacional</label></div>
@@ -124,51 +148,74 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                 <div class="row"><div class="col-sm-4"><?php $nfseInput('rate_competence_display', 'Competência consultada', $rateMonth, ['type' => 'month', 'data-nfse-settings-rate-month' => true]); ?></div></div>
                 <p class="help-block" data-nfse-settings-rate-status role="status"></p>
             </div>
-            <?php $nfseTaxFields('settings[tax]', $tax); ?>
-            <p class="help-block">Esses padrões podem ser personalizados no cadastro de cada tomador e revisados no rascunho. O valor calculado do ISSQN aparece na emissão conforme a base e a alíquota informadas.</p>
-            <hr><h4 class="no-mtop mbot20">IBS e CBS</h4>
-            <?php $nfseIbsFields('settings[ibscbs]', $ibscbs); ?>
+                </details>
+                <p class="nfse-resource-note">Padrões personalizáveis por tomador e no rascunho. O ISSQN é calculado conforme a base e a alíquota da emissão.</p>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-ibs-defaults-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-ibs-defaults-title">IBS e CBS</h4></div>
+                <?php $nfseIbsFields('settings[ibscbs]', $ibscbs); ?>
+            </section>
         </div>
         <div role="tabpanel" class="tab-pane" id="nfse-settings-ibpt" aria-labelledby="nfse-settings-ibpt-tab">
             <?php require __DIR__ . '/ibpt_table.php'; ?>
+            <?php require __DIR__ . '/schema_manager.php'; ?>
         </div>
-        <div role="tabpanel" class="tab-pane" id="nfse-settings-certificate" aria-labelledby="nfse-settings-certificate-tab">
-            <h4 class="no-margin">Autenticação da API</h4>
-            <div class="row"><div class="col-sm-8"><?php $nfseSelect('settings[environment]', 'Ambiente de emissão', $settings['environment'] ?? '2', ['2' => 'Produção restrita (homologação) — sem validade fiscal', '1' => 'Produção — validade fiscal'], ['data-nfse-environment' => true]); ?></div></div>
-            <?php $nfseCheckbox('settings[show_production_environment]', 'Exibir indicador de produção nas telas', $settings['show_production_environment'] ?? '0'); ?>
-            <p class="help-block">O indicador de produção fica oculto por padrão. Homologação permanece sempre identificada. Esta opção não altera o ambiente de emissão nem os documentos fiscais.</p>
-
-            <p class="help-block">O ambiente ativo utiliza o mesmo certificado e as mesmas credenciais. Trocar de ambiente não altera os cadastros.</p>
-            <?php $nfseSelect('settings[auth_method]', 'Método de autenticação', $settings['auth_method'] ?? 'certificate', ['certificate' => 'Certificado digital A1', 'username_password' => 'Usuário e senha — indisponível na API nacional']); ?>
-            <p class="help-block">As APIs SEFIN/ADN utilizadas exigem certificado A1 em produção e produção restrita. Usuário e senha do portal não autenticam essas operações. Selecionar senha bloqueia a operação com uma mensagem; o método não é trocado automaticamente.</p>
-            <?php if (($settings['auth_certificate_conflict'] ?? '0') === '1'): ?><p class="text-warning">Há certificados anteriores diferentes. Escolha abaixo qual será compartilhado ou envie um novo A1. Os certificados anteriores permanecem preservados.</p><?php endif; ?>
+        <div role="tabpanel" class="tab-pane nfse-settings-organized" id="nfse-settings-certificate" aria-labelledby="nfse-settings-certificate-tab">
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-api-profile-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-api-profile-title">Ambiente e versão</h4></div>
+                <div class="row">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[environment]', 'Ambiente de emissão', $settings['environment'] ?? '2', ['2' => 'Produção restrita (homologação) — sem validade fiscal', '1' => 'Produção — validade fiscal'], ['data-nfse-environment' => true]); ?></div>
+            <?php $legacyEmissionAvailable = \NfseNacional\IntegrationProfile::legacyEmissionAvailable();
+                $selectedLayout = $settings['integration_layout'] ?? \NfseNacional\Config::merge($settings)['integration_layout']; ?>
+            <div class="col-sm-6"><div class="form-group">
+                <label for="nfse_settings_integration_layout_">Versão do leiaute — produção e homologação</label>
+                <select class="form-control" id="nfse_settings_integration_layout_" name="settings[integration_layout]" required aria-describedby="nfse-layout-policy">
+                    <?php if (!$legacyEmissionAvailable && $selectedLayout === '1.01'): ?><option value="" selected>Selecione a versão para novas emissões</option><?php endif; ?>
+                    <?php foreach (['1.01' => $legacyEmissionAvailable ? '1.01 — emissão até 31/12/2026' : '1.01 — somente histórico', '1.02' => '1.02 (NT009)', 'latest' => 'Mais recente suportada — atualmente 1.02'] as $layoutOption => $layoutLabel): ?>
+                    <option value="<?php echo $e($layoutOption); ?>"<?php echo $layoutOption === '1.01' && !$legacyEmissionAvailable ? ' disabled' : ($selectedLayout === $layoutOption ? ' selected' : ''); ?>><?php echo $e($layoutLabel); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div></div>
+                </div>
+                <p class="nfse-resource-note">Uma versão e o mesmo certificado para os dois ambientes.</p>
+                <details class="nfse-resource-details"><summary>Regras do leiaute e identificação do ambiente</summary>
+                    <p class="help-block" id="nfse-layout-policy">A partir de 01/01/2027, novas emissões e reenvios no módulo exigem 1.02; a 1.01 fica para histórico. Documentos existentes conservam o XML original. Atualizar schemas não muda a seleção.</p>
+                    <?php $nfseCheckbox('settings[show_production_environment]', 'Exibir indicador de produção nas telas', $settings['show_production_environment'] ?? '0'); ?>
+                    <p class="help-block">O indicador de produção fica oculto por padrão; homologação permanece identificada. Esta opção não altera o ambiente nem os documentos.</p>
+                </details>
+            </section>
+            <section class="nfse-resource-panel nfse-settings-card" aria-labelledby="nfse-api-certificate-title">
+                <div class="nfse-resource-heading"><h4 id="nfse-api-certificate-title">Autenticação e certificado A1</h4>
+                    <span class="label <?php echo $certificateAvailable ? 'label-success' : 'label-warning'; ?>"><?php echo $certificateAvailable ? 'Certificado disponível' : 'Certificado indisponível'; ?></span>
+                </div>
+                <?php $nfseSelect('settings[auth_method]', 'Método de autenticação', $settings['auth_method'] ?? 'certificate', ['certificate' => 'Certificado digital A1', 'username_password' => 'Usuário e senha — indisponível na API nacional']); ?>
+                <p class="help-block">SEFIN/ADN exigem A1 nos dois ambientes. Usuário e senha do portal não autenticam essas operações. Selecionar senha bloqueia a operação; o método não é trocado automaticamente.</p>
+                <?php if (!empty($certificateState['message'])): ?><p class="help-block"><?php echo $e($certificateState['message']); ?></p><?php endif; ?>
+                <?php if ($certificateAvailable && $certificate): ?><div class="nfse-resource-metadata">
+                    <?php if (is_scalar($certificateName) && $certificateName !== ''): ?><dl><dt>Titular</dt><dd class="nfse-preserve-text"><?php echo $e($certificateName); ?></dd></dl><?php endif; ?>
+                    <?php if (!empty($certificate['tax_id']) && is_scalar($certificate['tax_id'])): ?><dl><dt>CPF / CNPJ</dt><dd><?php echo $e($certificate['tax_id']); ?></dd></dl><?php endif; ?>
+                    <?php if (is_scalar($certificateExpiry) && $certificateExpiry !== ''): ?><dl><dt>Válido até</dt><dd><?php echo $e($nfseDate($certificateExpiry)); ?></dd></dl><?php endif; ?>
+                </div><?php endif; ?>
+                <?php if (($settings['auth_certificate_conflict'] ?? '0') === '1'): ?><p class="text-warning">Há certificados anteriores diferentes. Escolha o certificado compartilhado ou envie um novo A1. Os anteriores serão preservados.</p><?php endif; ?>
+                <details class="nfse-resource-details" data-nfse-certificate-options<?php echo !$certificateAvailable || ($settings['auth_certificate_conflict'] ?? '0') === '1' ? ' open' : ''; ?>><summary>Instalar ou substituir certificado A1</summary>
             <?php $savedCertificates = ['' => 'Manter cadastro atual']; foreach (['2' => 'A1 anteriormente usado em produção restrita', '1' => 'A1 anteriormente usado em produção'] as $env => $label) { if (!empty($authState[$env]['certificate_available'])) { $savedCertificates[$env] = $label; } } if ($localCertificate) { $savedCertificates['local'] = 'A1 local já cadastrado'; } if (count($savedCertificates) > 1) { $nfseSelect('auth_saved_certificate', 'Aproveitar certificado anterior', '', $savedCertificates); } ?>
-            <?php if (!empty($authState['legacy_profiles_differ'])): ?><p class="help-block">Os métodos anteriores por ambiente foram preservados no histórico protegido. O método do ambiente ativo foi adotado no cadastro único; confira sua escolha antes de salvar.</p><?php endif; ?>
-            <h4>Usuário e senha</h4>
-            <p class="help-block">Cadastro protegido compartilhado, preservado para serviços que aceitem esse método. Não representa autenticação funcional na API nacional atual.</p>
-            <div class="row"><div class="col-sm-6"><?php $nfseInput('auth_username', 'Usuário', '', ['maxlength' => 200, 'autocomplete' => 'off', 'placeholder' => 'Deixe em branco para preservar']); ?></div><div class="col-sm-6"><?php $nfseInput('auth_password', 'Senha', '', ['type' => 'password', 'maxlength' => 1024, 'autocomplete' => 'new-password', 'placeholder' => 'Deixe em branco para preservar']); ?></div></div>
-            <?php $savedLogins = ['' => 'Manter cadastro atual']; foreach (['2' => 'Credenciais anteriores de produção restrita', '1' => 'Credenciais anteriores de produção'] as $env => $label) { if (!empty($authState[$env]['legacy_login_configured'])) { $savedLogins[$env] = $label; } } if (count($savedLogins) > 1) { $nfseSelect('auth_saved_login', 'Aproveitar credenciais anteriores', '', $savedLogins); } ?>
-            <?php $nfseCheckbox('auth_clear_login', 'Excluir usuário e senha cadastrados', false); ?>
-            <hr>
-            <h4 class="no-margin">Certificado digital A1</h4>
-            <p class="text-muted mtop5 mbot20">O certificado disponível para esta empresa é identificado automaticamente.</p>
-            <p><span class="label <?php echo $certificateAvailable ? 'label-success' : 'label-warning'; ?>"><?php echo $certificateAvailable ? 'Certificado disponível' : 'Certificado indisponível'; ?></span></p>
-            <?php if (!empty($certificateState['message'])): ?><p class="help-block"><?php echo $e($certificateState['message']); ?></p><?php endif; ?>
-            <?php if ($certificateAvailable && $certificate): ?><div class="row mtop15">
-                <?php if (is_scalar($certificateName) && $certificateName !== ''): ?><div class="col-sm-6"><dl><dt>Titular</dt><dd class="nfse-preserve-text"><?php echo $e($certificateName); ?></dd></dl></div><?php endif; ?>
-                <?php if (!empty($certificate['tax_id']) && is_scalar($certificate['tax_id'])): ?><div class="col-sm-6"><dl><dt>CPF / CNPJ</dt><dd><?php echo $e($certificate['tax_id']); ?></dd></dl></div><?php endif; ?>
-                <?php if (is_scalar($certificateExpiry) && $certificateExpiry !== ''): ?><div class="col-sm-6"><dl><dt>Válido até</dt><dd><?php echo $e($nfseDate($certificateExpiry)); ?></dd></dl></div><?php endif; ?>
-            </div><?php endif; ?>
-            <hr>
-            <p class="text-muted mtop5 mbot20">Use o certificado da empresa automaticamente ou cadastre um A1 local com prioridade nos dois ambientes.</p>
-            <?php if ($localCertificate): ?><p><span class="label label-info">A1 local cadastrado</span></p><?php endif; ?>
+                    <?php if ($localCertificate): ?><p><span class="label label-info">A1 local cadastrado</span></p><?php endif; ?>
             <fieldset id="nfse-local-certificate-fields" data-nfse-local-certificate-fields>
                 <div class="row"><div class="col-sm-6"><?php $nfseInput('certificate', $localCertificate ? 'Substituir certificado (.pfx / .p12)' : 'Arquivo do certificado (.pfx / .p12)', '', ['type' => 'file', 'accept' => '.pfx,.p12', 'data-nfse-certificate' => true]); ?></div><div class="col-sm-6"><?php $nfseInput('certificate_password', 'Senha do arquivo selecionado', '', ['type' => 'password', 'autocomplete' => 'new-password', 'maxlength' => 1024]); ?></div></div>
                 <p class="help-block">Selecione o A1 do emitente, com até 4 MB. Informe a senha ao selecionar um arquivo. Ela não será exibida novamente.</p>
             </fieldset>
-            <input type="hidden" name="settings[use_local_certificate]" value="1">
-            <p class="help-block">O certificado local configurado tem prioridade nos dois ambientes. Sem A1 local, o certificado da empresa é aproveitado automaticamente.</p>
-            <?php if ($localCertificate): ?><button type="button" class="btn btn-link text-danger nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/remove_certificate')); ?>" data-nfse-confirm="Remover o certificado A1 local cadastrado? A disponibilidade para novas emissões será verificada novamente." data-reload="1">Remover certificado A1 local</button><?php endif; ?>
+                    <p class="help-block">O A1 local tem prioridade nos dois ambientes. Sem A1 local, o certificado da empresa é aproveitado automaticamente.</p>
+                    <?php if ($localCertificate): ?><button type="button" class="btn btn-link text-danger nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/remove_certificate')); ?>" data-nfse-confirm="Remover o certificado A1 local cadastrado? A disponibilidade para novas emissões será verificada novamente." data-reload="1">Remover certificado A1 local</button><?php endif; ?>
+                </details>
+                <input type="hidden" name="settings[use_local_certificate]" value="1">
+            </section>
+            <details class="nfse-resource-panel nfse-settings-disclosure" data-nfse-login-options<?php echo ($settings['auth_method'] ?? 'certificate') === 'username_password' ? ' open' : ''; ?>><summary>Usuário e senha — cadastro legado</summary>
+                <p class="help-block">Credenciais protegidas e compartilhadas, preservadas para serviços que aceitem esse método. Não autenticam a API nacional atual.</p>
+            <div class="row"><div class="col-sm-6"><?php $nfseInput('auth_username', 'Usuário', '', ['maxlength' => 200, 'autocomplete' => 'off', 'placeholder' => 'Deixe em branco para preservar']); ?></div><div class="col-sm-6"><?php $nfseInput('auth_password', 'Senha', '', ['type' => 'password', 'maxlength' => 1024, 'autocomplete' => 'new-password', 'placeholder' => 'Deixe em branco para preservar']); ?></div></div>
+            <?php $savedLogins = ['' => 'Manter cadastro atual']; foreach (['2' => 'Credenciais anteriores de produção restrita', '1' => 'Credenciais anteriores de produção'] as $env => $label) { if (!empty($authState[$env]['legacy_login_configured'])) { $savedLogins[$env] = $label; } } if (count($savedLogins) > 1) { $nfseSelect('auth_saved_login', 'Aproveitar credenciais anteriores', '', $savedLogins); } ?>
+            <?php $nfseCheckbox('auth_clear_login', 'Excluir usuário e senha cadastrados', false); ?>
+                <?php if (!empty($authState['legacy_profiles_differ'])): ?><p class="help-block">Os métodos anteriores por ambiente foram preservados no histórico protegido. O método do ambiente ativo foi adotado no cadastro único; confira a escolha antes de salvar.</p><?php endif; ?>
+            </details>
         </div>
         <div role="tabpanel" class="tab-pane" id="nfse-settings-accounting" aria-labelledby="nfse-settings-accounting-tab">
             <section aria-labelledby="nfse-closing-report-title">

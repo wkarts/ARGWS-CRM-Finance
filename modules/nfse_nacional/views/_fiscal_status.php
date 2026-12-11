@@ -19,6 +19,7 @@ $dpsId = (string) ($fiscalStatus['dps_id'] ?? $document['dps_id'] ?? '');
                 <p>Transmissão: <strong data-nfse-transmission-label><?php echo $e($transmissionLabel); ?></strong></p>
                 <p class="text-muted" data-nfse-fiscal-explanation><?php echo $e($fiscalExplanation); ?></p>
                 <?php if (!empty($fiscalStatus['last_submitted_at'])): ?><p class="text-muted"><strong>Última tentativa de transmissão:</strong> <?php echo $e($nfseDate($fiscalStatus['last_submitted_at'], true)); ?></p><?php endif; ?>
+                <?php if (!empty($fiscalStatus['dps_issued_at'])): ?><p class="text-muted"><strong>Data/hora na DPS:</strong> <?php echo $e($fiscalStatus['dps_issued_at']); ?><br><strong>Relógio do servidor no envio:</strong> <?php echo $e($fiscalStatus['server_time_at_submission'] ?? ''); ?></p><?php endif; ?>
                 <?php if ($environment === '2'): ?><p class="text-warning">Ambiente de testes. Este documento não possui validade fiscal.</p><?php endif; ?>
                 <?php if ($issued): ?>
                     <p class="nfse-access-key"><strong>Chave de acesso da NFS-e</strong><br><?php echo $e($fiscalStatus['access_key'] ?? $document['access_key'] ?? ''); ?></p>

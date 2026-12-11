@@ -1,0 +1,480 @@
+{
+  "version": "1.2.6",
+  "date": "2026-12-10",
+  "runtime": "PHP 8.4.27; Node.js; jsdom 26",
+  "suite_count": 110,
+  "passed": 110,
+  "php_suites": 86,
+  "js_suites": 24,
+  "php_syntax_files": 686,
+  "fiscal_network_calls": 0,
+  "sql_matrix_executed": false,
+  "live_xsd_downloads": [
+    {
+      "environment": "1",
+      "version": "1.01",
+      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual",
+      "origin": "Portal Nacional",
+      "package": "esquemas-xsd-v1.01-20260209.zip",
+      "sha256": "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
+      "checked_at": "2026-12-10T23:25:47Z",
+      "state": "current",
+      "pending_package": "",
+      "message": "Pacote oficial obtido e conferido. Esquemas compatíveis ativos."
+    },
+    {
+      "environment": "2",
+      "version": "1.02",
+      "source": "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita",
+      "origin": "Portal Nacional",
+      "package": "esquemas-xsd-producao-restrita-20261208.zip",
+      "sha256": "1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3",
+      "checked_at": "2026-12-10T23:25:54Z",
+      "state": "current",
+      "pending_package": "",
+      "message": "Pacote oficial obtido e conferido. Esquemas compatíveis ativos."
+    }
+  ],
+  "suites": [
+    {
+      "name": "ibpt_nbs_view_test.php",
+      "passed": true
+    },
+    {
+      "name": "closing_retention_test.php",
+      "passed": true
+    },
+    {
+      "name": "national_service_test.php",
+      "passed": true
+    },
+    {
+      "name": "monthly_context_migration_test.php",
+      "passed": true
+    },
+    {
+      "name": "registration_lookup_test.php",
+      "passed": true
+    },
+    {
+      "name": "recovery_worker_test.php",
+      "passed": true
+    },
+    {
+      "name": "closing_report_test.php",
+      "passed": true
+    },
+    {
+      "name": "reports_test.php",
+      "passed": true
+    },
+    {
+      "name": "invoice_context_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_nbs_catalog_test.php",
+      "passed": true
+    },
+    {
+      "name": "provider_tax_revision_test.php",
+      "passed": true
+    },
+    {
+      "name": "environment_layout_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_cache_status_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_pdf_test.php",
+      "passed": true
+    },
+    {
+      "name": "pkcs12_reader_test.php",
+      "passed": true
+    },
+    {
+      "name": "transmission_state_test.php",
+      "passed": true
+    },
+    {
+      "name": "navigation_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_expired_view_test.php",
+      "passed": true
+    },
+    {
+      "name": "closing_grouping_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_import_test.php",
+      "passed": true
+    },
+    {
+      "name": "preview_service_test.php",
+      "passed": true
+    },
+    {
+      "name": "sync_schedule_test.php",
+      "passed": true
+    },
+    {
+      "name": "client_danfe_test.php",
+      "passed": true
+    },
+    {
+      "name": "invoice_billing_test.php",
+      "passed": true
+    },
+    {
+      "name": "automation_page_test.php",
+      "passed": true
+    },
+    {
+      "name": "substitution_test.php",
+      "passed": true
+    },
+    {
+      "name": "document_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_test.php",
+      "passed": true
+    },
+    {
+      "name": "emission_profile_test.php",
+      "passed": true
+    },
+    {
+      "name": "distribution_date_fallback_test.php",
+      "passed": true
+    },
+    {
+      "name": "report_pdf_test.php",
+      "passed": true
+    },
+    {
+      "name": "fiscal_events_test.php",
+      "passed": true
+    },
+    {
+      "name": "event_client_test.php",
+      "passed": true
+    },
+    {
+      "name": "automation_queue_test.php",
+      "passed": true
+    },
+    {
+      "name": "preview_views_test.php",
+      "passed": true
+    },
+    {
+      "name": "api_environments_test.php",
+      "passed": true
+    },
+    {
+      "name": "font_package_test.php",
+      "passed": true
+    },
+    {
+      "name": "schema_manager_test.php",
+      "passed": true
+    },
+    {
+      "name": "national_views_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_public_summary_test.php",
+      "passed": true
+    },
+    {
+      "name": "operational_log_test.php",
+      "passed": true
+    },
+    {
+      "name": "service_test.php",
+      "passed": true
+    },
+    {
+      "name": "danfe_preview_test.php",
+      "passed": true
+    },
+    {
+      "name": "closing_fiscal_test.php",
+      "passed": true
+    },
+    {
+      "name": "service_defaults_test.php",
+      "passed": true
+    },
+    {
+      "name": "active_client_test.php",
+      "passed": true
+    },
+    {
+      "name": "lifecycle_service_test.php",
+      "passed": true
+    },
+    {
+      "name": "print_controller_test.php",
+      "passed": true
+    },
+    {
+      "name": "accounting_views_test.php",
+      "passed": true
+    },
+    {
+      "name": "pdf_runtime_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_import_controller_test.php",
+      "passed": true
+    },
+    {
+      "name": "billing_install_test.php",
+      "passed": true
+    },
+    {
+      "name": "sdk_test.php",
+      "passed": true
+    },
+    {
+      "name": "distribution_client_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_expired_warning_test.php",
+      "passed": true
+    },
+    {
+      "name": "crm_data_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_import_layout_test.php",
+      "passed": true
+    },
+    {
+      "name": "integration_test.php",
+      "passed": true
+    },
+    {
+      "name": "competence_automation_policy_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_older_version_test.php",
+      "passed": true
+    },
+    {
+      "name": "monthly_package_test.php",
+      "passed": true
+    },
+    {
+      "name": "unified_auth_test.php",
+      "passed": true
+    },
+    {
+      "name": "draft_tax_test.php",
+      "passed": true
+    },
+    {
+      "name": "establishment_address_test.php",
+      "passed": true
+    },
+    {
+      "name": "tenant_scope_test.php",
+      "passed": true
+    },
+    {
+      "name": "accounting_boundary_test.php",
+      "passed": true
+    },
+    {
+      "name": "auth_environment_test.php",
+      "passed": true
+    },
+    {
+      "name": "ibpt_management_controller_test.php",
+      "passed": true
+    },
+    {
+      "name": "preview_controller_test.php",
+      "passed": true
+    },
+    {
+      "name": "ui_transport_test.php",
+      "passed": true
+    },
+    {
+      "name": "numbering_recovery_test.php",
+      "passed": true
+    },
+    {
+      "name": "fiscal_events_views_test.php",
+      "passed": true
+    },
+    {
+      "name": "api_error_catalog_test.php",
+      "passed": true
+    },
+    {
+      "name": "dual_competence_rates_test.php",
+      "passed": true
+    },
+    {
+      "name": "hooks_test.php",
+      "passed": true
+    },
+    {
+      "name": "settings_upload_test.php",
+      "passed": true
+    },
+    {
+      "name": "migration_sequence_test.php",
+      "passed": true
+    },
+    {
+      "name": "log_views_test.php",
+      "passed": true
+    },
+    {
+      "name": "tax_estimate_test.php",
+      "passed": true
+    },
+    {
+      "name": "monthly_automation_test.php",
+      "passed": true
+    },
+    {
+      "name": "invoice_recipient_test.php",
+      "passed": true
+    },
+    {
+      "name": "api_error_formats_test.php",
+      "passed": true
+    },
+    {
+      "name": "rejected_deletion_test.php",
+      "passed": true
+    },
+    {
+      "name": "log_controller_test.php",
+      "passed": true
+    },
+    {
+      "name": "service_catalog_test.php",
+      "passed": true
+    },
+    {
+      "name": "certificate_resolver_test.php",
+      "passed": true
+    },
+    {
+      "name": "invoice_automation_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "document_return_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "confirmation_modal_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_deferred_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_modal_scope_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "management_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "rates_monthly_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_grid_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "navigation_test.js",
+      "passed": true
+    },
+    {
+      "name": "diagnostic_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "provider_address_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "preview_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "email_grid_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "draft_lifecycle_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_native_tab_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "recovery_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "ibpt_management_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "transmission_retry_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "accounting_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "schema_manager_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_native_preview_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "invoice_billing_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "ibpt_ui_test.js",
+      "passed": true
+    },
+    {
+      "name": "sync_progress_ui_test.js",
+      "passed": true
+    }
+  ]
+}

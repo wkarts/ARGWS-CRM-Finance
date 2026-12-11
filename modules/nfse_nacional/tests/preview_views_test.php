@@ -75,6 +75,11 @@ foreach ($cases as $status => $transmission) {
     $data = $base + ['document' => $document, 'documents' => [$document], 'fiscal_status' => $fiscalStatus];
     $html = previewViewRender('document', $data);
     $xpath = previewViewDom($html);
+    previewViewCheck($xpath->query('//select[@name="draft[provider_tax][simple_status]"]')->length === ($issued ? 0 : 1), $status . ': enquadramento da DPS aparece apenas antes da emissão');
+    if (!$issued) {
+        previewViewCheck($xpath->query('//select[@name="draft[provider_tax][simple_status]"]/option[@value="1" and @selected]')->length === 1, $status . ': seleção exibe o valor armazenado, sem presumir opção pelo Simples');
+        previewViewCheck($xpath->query('//fieldset[@disabled]//select[@name="draft[provider_tax][simple_status]"]')->length === (in_array($status, ['processing','uncertain'], true) ? 1 : 0), $status . ': campos respeitam bloqueio de confirmação pendente');
+    }
     previewViewCheck($xpath->query('//a[@data-nfse-preview and @href="https://crm.example.invalid/empresa-a/admin/nfse_nacional/preview/8" and @target="_blank" and @rel="noopener noreferrer"]')->length === 1, $status . ': prévia GET mantém empresa e abre em aba segura');
     previewViewCheck($xpath->query('//a[@data-nfse-preview and (@data-nfse-url or @data-nfse-emission or contains(@class,"nfse-action"))]')->length === 0, $status . ': prévia não executa ação de transmissão');
     previewViewCheck($xpath->query('//a[contains(@href,"/download/8/pdf")]')->length === 1, $status . ': download do PDF existe antes e após emissão');
@@ -186,5 +191,16 @@ foreach (['authorized', 'pending'] as $collection) {
     $xpath = previewViewDom($html);
     previewViewCheck($xpath->query('//select[@name="status"]/option[@value="cancelled"]')->length === ($collection === 'authorized' ? 1 : 0), $collection . ': filtro de canceladas fica entre as emitidas');
 }
+
+$difference = $base + ['document'=>['id'=>8, 'invoice_id'=>51, 'client_id'=>12, 'status'=>'rejected', 'environment'=>'2', 'draft_hash'=>str_repeat('a',64), 'attempts'=>1], 'provider_tax_settings_differ'=>true, 'has_submitted_dps'=>true];
+$diffXpath = previewViewDom(previewViewRender('document', $difference));
+previewViewCheck($diffXpath->query('//*[@data-nfse-provider-tax-difference]')->length === 1 && $diffXpath->query('//a[contains(@href,"/download/8/dps")]')->length === 1, 'rejeitada alerta divergência do cadastro e oferece DPS original arquivada');
+$difference['draft']['provider'] = ['simple_status'=>'3', 'simple_apportionment'=>'2', 'special_regime'=>'6'];
+$diffXpath = previewViewDom(previewViewRender('document', $difference));
+foreach (['simple_status'=>'3', 'simple_apportionment'=>'2', 'special_regime'=>'6'] as $field=>$value) {
+    previewViewCheck($diffXpath->query('//select[@name="draft[provider_tax][' . $field . ']"]/option[@value="' . $value . '" and @selected]')->length === 1, 'formulário usa enquadramento efetivo da DPS: ' . $field);
+}
+$difference['can']['edit'] = false;
+previewViewCheck(previewViewDom(previewViewRender('document', $difference))->query('//fieldset[@disabled]//select[@name="draft[provider_tax][simple_status]"]')->length === 1, 'permissão de edição também bloqueia mudança do enquadramento');
 
 echo 'OK: ' . $checks . " verificações de prévias, situação fiscal, cancelamento e permissões visuais.\n";

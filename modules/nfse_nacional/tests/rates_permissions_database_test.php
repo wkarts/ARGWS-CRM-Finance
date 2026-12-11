@@ -45,6 +45,13 @@ $c=ratesController('GET',[]);try{$c->national('received');throw new LogicExcepti
 $grants=['view','settings'];$fixed=$model->settings();$fixed['tax']['simple_rate']='2.00';$fixed['tax']['total_tax_mode']='simple';
 $s=NfseNacional\Config::sanitize(['variable_simple_rate'=>'1','tax'=>['simple_rate'=>'11.41','total_tax_mode'=>'ibpt','iss_rate'=>'3.00']],$fixed);$model->saveSettings($s);
 verify($s['tax']['total_tax_mode']==='ibpt'&&$s['tax']['iss_rate']==='3.00'&&$s['tax']['simple_rate']==='2.00','settings save accepts IBPT and ISS changes while preserving static percentage');
+$currentMonth = (new DateTimeImmutable('now', new DateTimeZone('America/Bahia')))->format('Y-m');
+if ($currentMonth !== '2026-11') {
+    $db->insert($model->table('competence_rates'), [
+        'issuer' => '11222333000181', 'competence' => $currentMonth, 'rate' => '11.55',
+        'updated_by' => 7, 'updated_at' => date('Y-m-d H:i:s'),
+    ]);
+}
 $data=$model->settingsData();verify($data['monthly_rate']['rate']===$model->competenceRate($data['rate_month'])['rate'],'settings receives current monthly rate separately from fixed setting');
 extract($data);ob_start();require dirname(__DIR__).'/views/settings.php';$html=ob_get_clean();verify(str_contains($html,'data-nfse-monthly-rate="11.55"')&&str_contains($html,'data-nfse-fixed-rate="2.00"'),'monthly and fixed values remain separate in settings HTML');
 // 086 is additive/restartable; existing Simples register is never rewritten.

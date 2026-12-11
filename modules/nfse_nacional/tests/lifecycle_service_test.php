@@ -146,8 +146,8 @@ final class LifeGateway {
     public string $postMode = 'accept'; public ?array $getResponse = null; public $afterAccept = null;
     public function __construct(private LifeModel $model) {}
     public function factory(): callable {
-        return fn(string $environment, Certificate $certificate) => new EventClient($environment, $certificate,
-            fn($method, $url, $body, $cert) => $this->request($environment, $method, $url, $body, $cert));
+        return fn(string $environment, Certificate $certificate, ?string $version = null) => new EventClient($environment, $certificate,
+            fn($method, $url, $body, $cert) => $this->request($environment, $method, $url, $body, $cert), null, $version);
     }
     private function request(string $environment, string $method, string $url, ?string $body, Certificate $certificate): array {
         $this->calls[] = [$method, $url];

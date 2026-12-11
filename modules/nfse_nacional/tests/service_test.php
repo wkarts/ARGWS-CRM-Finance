@@ -526,7 +526,7 @@ foreach (['chave diferente' => static function (array $response): array {
 }
 
 foreach (['sem DPS' => ['dps_id' => null], 'sem tentativa' => ['attempts' => 0], 'sem XML original' => ['request_enc' => null],
-    'rascunho' => ['status' => 'draft'], 'cancelada' => ['status' => 'cancelled']] as $label => $changes) {
+    'rascunho sem tentativa' => ['status' => 'draft', 'attempts' => 0], 'cancelada' => ['status' => 'cancelled']] as $label => $changes) {
     $unsubmittedModel = clone $recoveryModel;
     $unsubmittedModel->doc = array_replace($pendingRecoveryDoc, $changes);
     $unsubmittedCalls = 0;

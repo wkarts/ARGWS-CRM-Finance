@@ -33,7 +33,7 @@ final class FiscalStatus
         if (in_array($status, ['draft', 'ready'], true)) {
             if ($attempts > 0) {
                 $transmission = 'Versão atual não transmitida';
-                $explanation = 'Houve uma tentativa anterior. Os dados corrigidos e salvos ainda não foram autorizados. A prévia não tem validade fiscal.';
+                $explanation = 'Houve uma tentativa anterior. O rascunho salvo ainda não foi autorizado. A prévia não tem validade fiscal.';
             } elseif ($status === 'ready') {
                 $explanation = 'Dados validados localmente. A DPS ainda não foi enviada ao Sistema Nacional NFS-e.';
             }
@@ -67,6 +67,8 @@ final class FiscalStatus
             'is_authorized' => $authorized, 'is_cancelled' => $cancelled, 'has_official_xml' => $official,
             'environment' => $test ? '2' : '1', 'attempts' => $attempts,
             'last_submitted_at' => self::text($meta, 'last_submitted_at', 40),
+            'dps_issued_at' => self::text($meta, 'dps_issued_at', 40),
+            'server_time_at_submission' => self::text($meta, 'server_time_at_submission', 40),
             'processed_at' => $note ? $note->text('dhProc') : self::text($meta, 'processed_at', 40),
             // The national layout identifies authorization by key and nNFSe; do not invent an NF-e nProt.
             'protocol' => self::text($meta, 'protocol', 100),

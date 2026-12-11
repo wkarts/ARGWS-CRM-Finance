@@ -26,7 +26,7 @@ final class EventRequest
 
     /** The caller must also check stored status, permission, production gate and municipal rules. */
     public static function build(NfseDocument $note, string $authorTaxId, string $type, string $reasonCode, string $reason,
-        Certificate $certificate, ?string $occurredAt = null): string
+        Certificate $certificate, ?string $occurredAt = null, ?string $layoutVersion = null): string
     {
         $definition = self::definition($type);
         $authorTaxId = Config::taxId($authorTaxId);
@@ -49,7 +49,7 @@ final class EventRequest
         $doc = new \DOMDocument('1.0', 'UTF-8');
         $doc->preserveWhiteSpace = true; $doc->formatOutput = false;
         $root = $doc->createElementNS(XmlSigner::NFSE_NS, 'pedRegEvento');
-        $root->setAttribute('versao', '1.01'); $doc->appendChild($root);
+        $root->setAttribute('versao', IntegrationProfile::version($note->environment(), $layoutVersion)); $doc->appendChild($root);
         $info = self::append($doc, $root, 'infPedReg');
         $info->setAttribute('Id', 'PRE' . $note->accessKey() . $type);
         self::append($doc, $info, 'tpAmb', $note->environment());
@@ -79,7 +79,7 @@ final class EventRequest
         if (strlen($xml) > self::MAX_XML) { throw new \InvalidArgumentException('O pedido de evento excede o limite seguro.'); }
         $doc = XmlSigner::loadSafe($xml); $xp = self::xpath($doc);
         $root = $doc->documentElement;
-        if (!$root || $root->localName !== 'pedRegEvento' || $root->namespaceURI !== XmlSigner::NFSE_NS || $root->getAttribute('versao') !== '1.01'
+        if (!$root || $root->localName !== 'pedRegEvento' || $root->namespaceURI !== XmlSigner::NFSE_NS || !in_array($root->getAttribute('versao'), ['1.01', '1.02'], true)
             || $xp->query('/n:pedRegEvento/n:infPedReg')->length !== 1 || $xp->query('//*[local-name()="infPedReg"]')->length !== 1
             || $xp->query('//*[@Id]')->length !== 1 || $xp->query('//ds:Signature')->length !== 1
             || $xp->query('/n:pedRegEvento/ds:Signature')->length !== 1) {
@@ -199,7 +199,9 @@ final class EventRequest
 
     private static function validateSchema(\DOMDocument $doc, string $environment): void
     {
-        $path = dirname(__DIR__, 2) . '/schemas/' . ($environment === '1' ? '20260209' : '20261020') . '/pedRegEvento_v1.01.xsd';
+        $version = $doc->documentElement->getAttribute('versao');
+        $dpsPath = (new DpsBuilder())->schemaPath($environment, $version);
+        $path = dirname($dpsPath) . '/pedRegEvento_v' . $version . '.xsd';
         if (!is_file($path)) { throw new \RuntimeException('O esquema dos eventos fiscais deste ambiente não está instalado no módulo.'); }
         $directory = realpath(dirname($path));
         $previous = libxml_use_internal_errors(true);

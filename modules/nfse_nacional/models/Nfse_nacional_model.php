@@ -82,7 +82,7 @@ class Nfse_nacional_model extends App_Model
         $authState = \NfseNacional\EnvironmentAuth::publicState($this->authMaterial());
         $diagnostics = [['label' => 'Versão do módulo', 'ok' => defined('NFSE_NACIONAL_VERSION'),
             'message' => defined('NFSE_NACIONAL_VERSION') ? NFSE_NACIONAL_VERSION : 'Não identificada']];
-        foreach (['openssl', 'curl', 'dom', 'zlib', 'mbstring'] as $ext) {
+        foreach (['openssl', 'curl', 'dom', 'zlib', 'mbstring', 'zip'] as $ext) {
             $diagnostics[] = ['label' => 'PHP ' . $ext, 'ok' => extension_loaded($ext), 'message' => extension_loaded($ext) ? 'Disponível' : 'Ausente'];
         }
         $ci = &get_instance();
@@ -90,7 +90,7 @@ class Nfse_nacional_model extends App_Model
         $pdf = \NfseNacional\Danfe::diagnostics();
         $diagnostics[] = ['label' => 'DANFSe', 'ok' => !empty($pdf['available']), 'message' => $pdf['message']];
         foreach (['1' => 'Produção', '2' => 'Testes'] as $env => $label) {
-            $path = (new \NfseNacional\DpsBuilder())->schemaPath((string) $env);
+            $path = (new \NfseNacional\DpsBuilder())->schemaPath((string) $env, \NfseNacional\IntegrationProfile::selected($settings, (string) $env));
             $diagnostics[] = ['label' => 'Esquema XML — ' . $label, 'ok' => is_file($path), 'message' => is_file($path) ? 'Disponível' : 'Arquivo ausente'];
         }
         // Opening settings only inspects the local table. It must never download
@@ -105,6 +105,15 @@ class Nfse_nacional_model extends App_Model
         } catch (Throwable $error) {
             $ibptTable['message'] = 'Não foi possível consultar a tabela IBPT armazenada. Reabra a guia e tente novamente.';
         }
+        $schemaStatus = [];
+        try {
+            $manager = \NfseNacional\SchemaManager::current();
+            foreach (['1', '2'] as $env) { $schemaStatus[$env] = $manager->status($env); }
+            $schemaStatus['1-1.02'] = $manager->status('1', '1.02');
+            $schemaStatus['2-1.01'] = $manager->status('2', '1.01');
+        } catch (Throwable $error) {
+            $diagnostics[] = ['label' => 'Atualização dos esquemas XML', 'ok' => false, 'message' => 'Cache indisponível; os esquemas incluídos no módulo permanecem disponíveis.'];
+        }
         $monthlyClosingHistory=[];
         try { $monthlyClosingHistory=(new \NfseNacional\MonthlyAutomation($this))->history(); }
         catch (Throwable $error) {
@@ -115,7 +124,7 @@ class Nfse_nacional_model extends App_Model
             'certificate' => $state['metadata'] ?? [], 'local_certificate' => self::decode($row['certificate_meta'] ?? '{}'),
             'certificate_state' => ['available' => (bool) ($state['available'] ?? false), 'message' => (string) ($state['message'] ?? '')],
             'auth_state' => $authState, 'rate_month' => $rateMonth, 'monthly_rate' => $monthlyRate, 'monthly_iss_rate' => $monthlyIssRate,
-            'monthly_closing_history' => $monthlyClosingHistory, 'diagnostics' => $diagnostics, 'ibpt_table' => $ibptTable];
+            'monthly_closing_history' => $monthlyClosingHistory, 'diagnostics' => $diagnostics, 'ibpt_table' => $ibptTable, 'schema_status' => $schemaStatus];
     }
 
     public function saveSettings(array $settings, ?string $certificate = null, ?array $metadata = null, ?array $authMaterial = null): void
@@ -708,11 +717,12 @@ class Nfse_nacional_model extends App_Model
                 return (int) $old['id'];
             }
             $this->assertInvoice($invoice);
+            \NfseNacional\IntegrationProfile::assertEmissionAllowed($environment, \NfseNacional\IntegrationProfile::selected($settings, $environment));
             $selection = $recipientSelection ?? $this->invoiceRecipientSelection($invoiceId, (int) $invoice->clientid);
             $resolved = $this->recipientSelectionData((int) $invoice->clientid, $selection);
             $profile = $resolved['profile'];
             $emission = EmissionProfile::resolve($settings, $profile, $resolved['recipient_defaults'], $invoice->items ?? []);
-            $draft = ['environment' => $environment, 'competence' => DraftCompetence::resolve($settings, $invoice, $explicitCompetence), 'provider' => $settings['provider'],
+            $draft = ['environment' => $environment, 'layout_version' => \NfseNacional\IntegrationProfile::selected($settings, $environment), 'competence' => DraftCompetence::resolve($settings, $invoice, $explicitCompetence), 'provider' => $settings['provider'],
                 'recipient' => $resolved['recipient'], 'recipient_selection' => $resolved['selection'], 'service' => $emission['service'],
                 'values' => $emission['tax'] + \NfseNacional\InvoiceBilling::fiscalValues($invoice),
                 'ibscbs' => $emission['ibscbs'], 'invoice_values_acknowledged' => '0'];

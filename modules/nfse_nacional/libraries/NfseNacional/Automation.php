@@ -9,11 +9,11 @@ final class Automation
     public function __construct(private $model, private $service = null)
     {
         $this->db = $model->db;
-        $this->service = $service ?? new Service($model, static fn($environment, $certificate) =>
+        $this->service = $service ?? new Service($model, static fn($environment, $certificate, $version) =>
             new ApiClient($environment, $certificate, null, static function (array $event) {
                 try { OperationalLog::current()->record('info', (string) ($event['operation'] ?? 'api.request'), 'Resposta da emissão automática.', $event); }
                 catch (\Throwable $ignored) { /* Optional logging must not change a fiscal result. */ }
-            }));
+            }, $version));
     }
     public static function schema(): array
     {

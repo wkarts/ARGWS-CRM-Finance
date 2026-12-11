@@ -75,6 +75,11 @@ final class NfseDocument
     public function accessKey(): string { return $this->accessKey; }
     public function dpsId(): string { return $this->dpsId; }
     public function environment(): string { return $this->environment; }
+    public function layoutVersion(): string
+    {
+        return IntegrationProfile::version($this->environment,
+            $this->xpath->evaluate('string(/n:NFSe/n:infNFSe/n:DPS/@versao)'));
+    }
     public function number(): string { return $this->number; }
 
     /** Only unambiguous, namespace-qualified scalar paths are accepted. */

@@ -13,14 +13,16 @@ final class EventClient
     private const MAX_RESPONSE = 4194304;
     private const MAX_XML = 5242880;
     private string $environment;
+    private string $layoutVersion;
     private Certificate $certificate;
     private $transport;
     private $observer;
 
-    public function __construct(string $environment, Certificate $certificate, ?callable $transport = null, ?callable $observer = null)
+    public function __construct(string $environment, Certificate $certificate, ?callable $transport = null, ?callable $observer = null, ?string $layoutVersion = null)
     {
         if (!in_array($environment, ['1', '2'], true)) { throw new \InvalidArgumentException('Ambiente fiscal inválido.'); }
-        $this->environment = $environment; $this->certificate = $certificate;
+        $this->environment = $environment;
+        $this->layoutVersion = IntegrationProfile::version($environment, $layoutVersion); $this->certificate = $certificate;
         $this->transport = $transport; $this->observer = $observer;
     }
 
@@ -28,6 +30,7 @@ final class EventClient
     public function submit(string $signedRequest): array
     {
         $request = EventRequest::inspect($signedRequest, $this->certificate);
+        IntegrationProfile::assertSubmission($this->environment, $this->layoutVersion, IntegrationProfile::xmlVersion($signedRequest));
         if ($request['environment'] !== $this->environment) { throw new \InvalidArgumentException('O ambiente do pedido de evento difere do ambiente da conexão.'); }
         $compressed = gzencode($signedRequest, 9);
         if ($compressed === false) { throw new \RuntimeException('Não foi possível compactar o pedido de evento.'); }
@@ -48,7 +51,7 @@ final class EventClient
     private function request(string $method, string $path, ?array $payload, string $key, string $type, int $sequence, ?array $expectedRequest = null): ?array
     {
         $this->certificate->assertUsable();
-        $base = $this->environment === '1' ? 'https://sefin.nfse.gov.br/SefinNacional' : 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional';
+        $base = IntegrationProfile::sefin($this->environment, $this->layoutVersion);
         $body = $payload === null ? null : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $log = ['operation' => $method === 'POST' ? 'api.event_submit' : 'api.event_find',
             'service' => 'sefin_nacional', 'environment' => $this->environment, 'method' => $method,

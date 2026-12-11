@@ -1,0 +1,75 @@
+{
+  "defaults": {},
+  "configured": {
+    "settings": {
+      "environment": "1",
+      "production_enabled": "1",
+      "integration_layout": "1.02",
+      "auth_certificate_conflict": "1",
+      "auth_method": "username_password",
+      "variable_simple_rate": "1",
+      "variable_iss_rate": "1",
+      "variable_iss_rate_source": "simple",
+      "national_sync_schedule": {
+        "enabled": "1",
+        "interval_minutes": "60"
+      },
+      "automations": {
+        "paid": {
+          "mode": "all",
+          "delay_minutes": "0"
+        },
+        "created": {
+          "mode": "disabled",
+          "delay_minutes": "30"
+        }
+      },
+      "service": {
+        "national_code": "040101",
+        "municipal_code": "001",
+        "municipality_code": "2927408",
+        "nbs": "123456789",
+        "description": "Prestação de teste"
+      },
+      "tax": {
+        "iss_taxation": "1",
+        "retention": "2",
+        "iss_rate": "3.00",
+        "total_tax_mode": "simple",
+        "simple_rate": "4.00"
+      },
+      "ibscbs": {
+        "enabled": "1",
+        "operation_indicator": "100301",
+        "cst": "000",
+        "class_code": "000001",
+        "destination_indicator": "0",
+        "final_consumer": "1",
+        "purpose": "0"
+      }
+    },
+    "certificate_state": {
+      "available": true,
+      "message": "Certificado sintético disponível."
+    },
+    "certificate": {
+      "name": "Emitente de teste",
+      "tax_id": "11222333000181",
+      "valid_to": "2027-12-31"
+    },
+    "local_certificate": {
+      "name": "Certificado local sintético"
+    },
+    "auth_state": {
+      "1": {
+        "certificate_available": true,
+        "legacy_login_configured": true
+      },
+      "2": {
+        "certificate_available": true,
+        "legacy_login_configured": true
+      },
+      "legacy_profiles_differ": true
+    }
+  }
+}

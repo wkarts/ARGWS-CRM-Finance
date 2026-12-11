@@ -1,3 +1,86 @@
+## 1.3.4 — 10/12/2026
+
+- Ajuste fino nas configurações: listas de Serviço e NBS abertas para baixo recebem margem superior de 2 px.
+- Preserva a abertura para cima, altura dos campos, pesquisa e seleção. Sem alterações fiscais ou de banco de dados.
+
+## 1.3.3 — 10/12/2026
+
+- Remove o espaço entre o botão e a lista aberta dos comboboxes Serviço e NBS nas configurações.
+- Elimina a folga de linha de base do botão e zera a margem do menu externo, ancorando-o à borda do campo.
+- Preserva abertura para cima, pesquisa, seleção, disposição dos campos e demais cartões.
+- Sem alteração de regras fiscais, IBPT, XSDs, transmissão ou banco de dados.
+
+## 1.3.2 — 10/12/2026
+
+- Corrige o CSS que aplicava altura e espaçamento de campo à caixa externa do Bootstrap Select.
+- Remove borda, sombra e recuo duplicados dos comboboxes de Serviço e NBS nas configurações; alinha seus botões em 32 px com os outros campos.
+- Preserva pesquisa, seleção, valores, disposição NBS/descrição e demais cartões.
+- Sem alteração fiscal, de IBPT, XSDs ou banco de dados.
+
+## 1.3.1 — 10/12/2026
+
+- Ajusta somente o cartão Serviço padrão: NBS acima da descrição do serviço, ambos em largura total.
+- Preserva a primeira linha do cartão, os demais cartões e a disposição do formulário de emissão.
+- Sem alteração de campos, valores, regras fiscais, IBPT, XSDs ou banco de dados.
+
+## 1.3.0 — 10/12/2026
+
+- Organiza Emissão, Serviço e tributos e Autenticação API em cartões compactos, com regras complementares recolhidas e controles preservados.
+- Agrupa ambiente/leiaute, certificado, credenciais legadas, automações, sincronização e tributos conforme a função de cada guia.
+- Abre automaticamente a seção de um campo inválido; mantém credenciais visíveis quando esse método é selecionado e o cadastro de A1 aberto em ausência/conflito.
+- Distingue homologação 1.01 sem atualização publicada de falha de download. Mantém o pacote histórico e identifica a situação como Histórico local, sem instalar XSD 1.02 nem simular atualização.
+- Corrige a apresentação do resultado anterior específico da 1.2.9 ao abrir as configurações, sem nova consulta de rede. Falhas novas de conexão, HTML ou ZIP continuam indicadas.
+- Preserva regras fiscais, IBPT, XML/assinatura, versão por documento, APIs e corte de emissão de 2027. Migração sem alterações SQL.
+
+## 1.2.9 — 10/12/2026
+
+- Compacta a guia IBPT e esquemas XML: resumo de UF/versão/vigência/situação, detalhes e importação CSV recolhidos.
+- Reúne os quatro pacotes XSD em tabela, com atualização e detalhes por linha; horário de Brasília e avisos locais, sem salto para o topo.
+- Preserva formulário nativo, CSRF, importação, regras de vigência e atualização IBPT, cache e validação dos schemas.
+- Aplica a regra de emissão solicitada para 01/01/2027, à meia-noite de Brasília: 1.01 fica histórica; preparação de novos documentos e POSTs/reenvios de DPS 1.01 são bloqueados nos dois ambientes.
+- Mantém consultas, XMLs e eventos de notas existentes. A escolha de 1.02 não converte documentos antigos; rascunhos sem transmissão podem ser excluídos e preparados novamente pelo fluxo existente.
+- Desabilita a seleção e a atualização automática dos pacotes 1.01 após o corte. A data é política do módulo, distinta da descontinuação oficial dos endpoints, ainda sem data no comunicado consultado.
+- Migração sem alterações SQL.
+
+## 1.2.8 — 10/12/2026
+
+- Substitui a escolha exclusiva de produção por um único seletor de versão, válido para produção e homologação. Alterar o ambiente não altera a versão selecionada.
+- Remove a trava local que impedia o envio de leiaute 1.01 em homologação. A aceitação pelo serviço nacional é tratada pela resposta fiscal, sem conversão ou tentativa automática em outra versão.
+- Respeita as diferenças estruturais dos XSDs de produção 1.01, homologação histórica 1.01 e 1.02. Validação local e assinatura cobrem as quatro combinações.
+- Eventos seguem a versão da nota nos dois ambientes, preservando pedidos pendentes já assinados.
+- Inclui painel e cache de schemas de homologação 1.01. A descoberta não confunde pacote 1.02 publicado com uma atualização de 1.01.
+- Converte a configuração anterior para uma seleção única preservando o contrato do ambiente que estava ativo. Formulário antigo continua aceito como alias; não se mantém um segundo parâmetro.
+- Mantém documentos, sequências, integrações, permissões e regras IBPT. Migração sem mudanças SQL.
+
+## 1.2.7 — 10/12/2026
+
+- Adiciona seleção por empresa de produção 1.01, 1.02 ou mais recente suportada (atualmente 1.02). Instalações existentes continuam em 1.01 até alteração explícita.
+- Fixa o contrato no rascunho e resolve documentos legados pelo XML armazenado. Consultas, correções de numeração, recuperação, reenvios e substituições mantêm a versão do documento.
+- Produção 1.02 usa SEFIN `/v2` com geração XML e validação XSD correspondentes. Homologação atual permanece em 1.02.
+- Eventos locais e do acervo nacional usam o contrato da nota em produção e preservam pedidos pendentes já assinados.
+- Mantém caches e atualização de XSD separados para produção 1.01, produção 1.02 e homologação 1.02. Inclui o pacote oficial de produção publicado em 08/12/2026, conferido por hash.
+- Bloqueia mistura XML/API antes do POST. Homologação histórica 1.01 permanece consultável; novo envio incompatível não muda XML nem incrementa tentativas.
+- Preserva série/sequência, vínculos de fatura, permissões, autenticação, download IBPT por UF e correções da 1.2.6. Migração sem mudanças SQL.
+
+## 1.2.6 — 10/12/2026
+
+- Corrige o hash desatualizado na tela após rejeição da transmissão e preserva a proteção contra conflitos reais de salvamento.
+- Salvar sem alteração mantém rejeição, erro, XML submetido e histórico; consulta sem nota localizada conserva a rejeição definitiva.
+- Uniformiza o tratamento de `idDps` opcional nulo/vazio e mantém a correlação integral do XML. Acrescenta diagnóstico sanitizado do identificador e horários para E0008.
+- Recuperação por chave utiliza a DPS arquivada após revisão, inclusive em rascunhos com tentativa anterior.
+- Inclui os XSDs oficiais 08/12/2026 e adapta novas DPS e pedidos de evento de produção restrita ao leiaute 1.02. Preserva os pedidos antigos já assinados.
+- Adiciona atualização diária dos esquemas pelo cron e botões manuais na guia IBPT e esquemas XML, com download direto do Portal Nacional, isolamento por empresa e manutenção do último pacote compatível.
+- Mudanças no contrato XML ficam baixadas e pendentes de compatibilização. Produção mantém o leiaute 1.01 do endpoint existente, publicado em paralelo ao endpoint v2.
+- Migração 126 sem alterações de tabelas ou regravação de documentos. Consulte [ATUALIZACAO_126.md](docs/ATUALIZACAO_126.md).
+
+## 1.2.5 — 08/12/2026
+
+- Permite revisar o enquadramento do emitente na guia Tributação da própria DPS: Simples Nacional, apuração pelo Simples e regime especial. Não altera CNPJ, município, competência ou numeração. Notas autorizadas, canceladas e transmissões com confirmação pendente continuam protegidas.
+- Alerta quando o enquadramento de uma DPS já tentada difere das configurações atuais. A opção correta deve corresponder ao cadastro oficial na competência; a versão não converte automaticamente o emitente em optante nem presume resolver a rejeição E0039.
+- Mantém disponível o XML assinado da última tentativa após salvar uma correção. A exportação devolve os bytes efetivamente enviados, sem reconstruir o documento corrigido como se já tivesse sido transmitido.
+- Antes do reenvio, consulta a DPS original e recupera eventual autorização tardia pelo conteúdo original, inclusive com correção automática de numeração habilitada. Revisar, salvar ou validar não transmite.
+- Preserva o fechamento e os relatórios da 1.2.4. A migração não reescreve documentos, parâmetros fiscais ou agendamentos. Correções salvas em versões anteriores que já apagaram a DPS transmitida não podem ter o XML original reconstruído.
+
 ## 1.2.4 — 04/12/2026
 
 - Agrupa os relatórios de fechamento por emitidas/recebidas, situação, código nacional/municipal do serviço e retenção. Inclui subtotais dos grupos, dos serviços e das situações, sem misturar canceladas com autorizadas.
