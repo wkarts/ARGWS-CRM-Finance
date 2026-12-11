@@ -1,6 +1,6 @@
 {
     "name": "multiempresa",
-    "version": "1.5.2",
+    "version": "1.5.3",
     "type": "perfex-module",
     "php": ">=8.1",
     "migration_type": "sequential",

@@ -10,6 +10,8 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.3.5:** corrige a perda do motivo das falhas de sincronização e a indicação incorreta de HTTP 0 após a resposta do ADN. Registra código, campo, posição do item, NSU e hash do XML, sem exportar o conteúdo fiscal. A operação iniciada pela tela reúne a consulta e a falha no mesmo diagnóstico. Consulte [ATUALIZACAO_135.md](docs/ATUALIZACAO_135.md).
+
 **Versão 1.3.4:** desloca a lista aberta de Serviço e NBS em 2 px para baixo, conforme o ajuste visual solicitado. Consulte [ATUALIZACAO_134.md](docs/ATUALIZACAO_134.md).
 
 **Versão 1.3.3:** remove o intervalo entre os campos Serviço/NBS e suas listas abertas, mantendo a abertura para cima e a pesquisa. Consulte [ATUALIZACAO_133.md](docs/ATUALIZACAO_133.md).
