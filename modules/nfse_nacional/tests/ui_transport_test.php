@@ -67,6 +67,7 @@ final class UiRecipientOptionsModel
     public function settings(): array { return \NfseNacional\Config::defaults(); }
     public array $calls = [];
     public bool $deny = false;
+    public function assertActiveClient(int $id): void { if ($id !== 12 || $this->deny) { throw new RuntimeException('Cliente não permitido.'); } }
     public function invoiceRecipientContext(int $clientId, int $invoiceId): array
     {
         $this->calls[] = [$clientId, $invoiceId];

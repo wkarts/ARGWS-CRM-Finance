@@ -1,0 +1,5822 @@
+{
+  "defaults": [
+    {
+      "tag": "INPUT",
+      "name": "auth_clear_login",
+      "id": "nfse_auth_clear_login",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_clear_login",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_password",
+      "id": "nfse_auth_password",
+      "type": "password",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "1024",
+        "accept": null,
+        "autocomplete": "new-password",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_username",
+      "id": "nfse_auth_username",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "200",
+        "accept": null,
+        "autocomplete": "off",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "certificate_password",
+      "id": "nfse_certificate_password",
+      "type": "password",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "1024",
+        "accept": null,
+        "autocomplete": "new-password",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "certificate",
+      "id": "nfse_certificate",
+      "type": "file",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": ".pfx,.p12",
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseCertificate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "rate_competence_display",
+      "id": "nfse_rate_competence_display",
+      "type": "month",
+      "value": "2026-12",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseSettingsRateMonth": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[auth_method]",
+      "id": "nfse_settings_auth_method_",
+      "type": "select-one",
+      "value": "certificate",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "certificate",
+          "disabled": false
+        },
+        {
+          "value": "username_password",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[auto_correct_numbering]",
+      "id": "nfse_auto_correct_numbering",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[auto_correct_numbering]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[automations][created][delay_minutes]",
+      "id": "nfse_settings_automations__created__delay_minutes_",
+      "type": "number",
+      "value": "30",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "0",
+        "max": "43200",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[automations][created][mode]",
+      "id": "nfse_settings_automations__created__mode_",
+      "type": "select-one",
+      "value": "disabled",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "disabled",
+          "disabled": false
+        },
+        {
+          "value": "all",
+          "disabled": false
+        },
+        {
+          "value": "selected",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[automations][paid][delay_minutes]",
+      "id": "nfse_settings_automations__paid__delay_minutes_",
+      "type": "number",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "0",
+        "max": "43200",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[automations][paid][mode]",
+      "id": "nfse_settings_automations__paid__mode_",
+      "type": "select-one",
+      "value": "disabled",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "disabled",
+          "disabled": false
+        },
+        {
+          "value": "all",
+          "disabled": false
+        },
+        {
+          "value": "selected",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[draft_competence_default]",
+      "id": "nfse_settings_draft_competence_default_",
+      "type": "select-one",
+      "value": "invoice_date",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "invoice_date",
+          "disabled": false
+        },
+        {
+          "value": "emission_date",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[environment]",
+      "id": "nfse_settings_environment_",
+      "type": "select-one",
+      "value": "2",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseEnvironment": ""
+      },
+      "options": [
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][class_code]",
+      "id": "nfse_settings_ibscbs__class_code_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "6",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][cst]",
+      "id": "nfse_settings_ibscbs__cst_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "3",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][destination_indicator]",
+      "id": "nfse_settings_ibscbs__destination_indicator_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][enabled]",
+      "id": "nfse_settings_ibscbs__enabled_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseIbsToggle": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][enabled]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][final_consumer]",
+      "id": "nfse_settings_ibscbs__final_consumer_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][operation_indicator]",
+      "id": "nfse_settings_ibscbs__operation_indicator_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "6",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][purpose]",
+      "id": "nfse_settings_ibscbs__purpose_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[integration_layout]",
+      "id": "nfse_settings_integration_layout_",
+      "type": "select-one",
+      "value": "1.02",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1.01",
+          "disabled": false
+        },
+        {
+          "value": "1.02",
+          "disabled": false
+        },
+        {
+          "value": "latest",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[invoice_column_position]",
+      "id": "nfse_settings_invoice_column_position_",
+      "type": "select-one",
+      "value": "last",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "last",
+          "disabled": false
+        },
+        {
+          "value": "after:0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[national_sync_schedule][enabled]",
+      "id": "nfse_settings_national_sync_schedule__enabled_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[national_sync_schedule][interval_minutes]",
+      "id": "nfse_settings_national_sync_schedule__interval_minutes_",
+      "type": "number",
+      "value": "60",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "1",
+        "max": "10080",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[next_number]",
+      "id": "nfse_settings_next_number_",
+      "type": "text",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[1-9][0-9]{0,14}",
+        "maxlength": "15",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[production_enabled]",
+      "id": "nfse_settings_production_enabled_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[production_enabled]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][simple_apportionment]",
+      "id": "nfse_settings_provider__simple_apportionment_",
+      "type": "select-one",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][simple_status]",
+      "id": "nfse_settings_provider__simple_status_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][special_regime]",
+      "id": "nfse_settings_provider__special_regime_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        },
+        {
+          "value": "4",
+          "disabled": false
+        },
+        {
+          "value": "5",
+          "disabled": false
+        },
+        {
+          "value": "6",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[series]",
+      "id": "nfse_settings_series_",
+      "type": "number",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": "1",
+        "max": "49999",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "TEXTAREA",
+      "name": "settings[service][description]",
+      "id": "nfse_settings_service__description_",
+      "type": "textarea",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "2000",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][municipal_code]",
+      "id": "nfse_settings_service__municipal_code_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "3",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][municipality_code]",
+      "id": "nfse_settings_service__municipality_code_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[0-9]{7}",
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[service][national_code]",
+      "id": "nfse_settings_service__national_code_",
+      "type": "select-one",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseServiceCatalog": "",
+        "liveSearch": "true",
+        "liveSearchNormalize": "true",
+        "width": "100%",
+        "size": "8",
+        "noneResultsText": "Nenhum serviço encontrado para {0}"
+      },
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "010101",
+          "disabled": false
+        },
+        {
+          "value": "010201",
+          "disabled": false
+        },
+        {
+          "value": "010301",
+          "disabled": false
+        },
+        {
+          "value": "010302",
+          "disabled": false
+        },
+        {
+          "value": "010401",
+          "disabled": false
+        },
+        {
+          "value": "010501",
+          "disabled": false
+        },
+        {
+          "value": "010601",
+          "disabled": false
+        },
+        {
+          "value": "010701",
+          "disabled": false
+        },
+        {
+          "value": "010801",
+          "disabled": false
+        },
+        {
+          "value": "010901",
+          "disabled": false
+        },
+        {
+          "value": "010902",
+          "disabled": false
+        },
+        {
+          "value": "020101",
+          "disabled": false
+        },
+        {
+          "value": "030201",
+          "disabled": false
+        },
+        {
+          "value": "030301",
+          "disabled": false
+        },
+        {
+          "value": "030302",
+          "disabled": false
+        },
+        {
+          "value": "030303",
+          "disabled": false
+        },
+        {
+          "value": "030304",
+          "disabled": false
+        },
+        {
+          "value": "030305",
+          "disabled": false
+        },
+        {
+          "value": "030401",
+          "disabled": false
+        },
+        {
+          "value": "030402",
+          "disabled": false
+        },
+        {
+          "value": "030403",
+          "disabled": false
+        },
+        {
+          "value": "030501",
+          "disabled": false
+        },
+        {
+          "value": "040101",
+          "disabled": false
+        },
+        {
+          "value": "040102",
+          "disabled": false
+        },
+        {
+          "value": "040201",
+          "disabled": false
+        },
+        {
+          "value": "040202",
+          "disabled": false
+        },
+        {
+          "value": "040203",
+          "disabled": false
+        },
+        {
+          "value": "040204",
+          "disabled": false
+        },
+        {
+          "value": "040205",
+          "disabled": false
+        },
+        {
+          "value": "040301",
+          "disabled": false
+        },
+        {
+          "value": "040302",
+          "disabled": false
+        },
+        {
+          "value": "040303",
+          "disabled": false
+        },
+        {
+          "value": "040401",
+          "disabled": false
+        },
+        {
+          "value": "040501",
+          "disabled": false
+        },
+        {
+          "value": "040601",
+          "disabled": false
+        },
+        {
+          "value": "040701",
+          "disabled": false
+        },
+        {
+          "value": "040801",
+          "disabled": false
+        },
+        {
+          "value": "040802",
+          "disabled": false
+        },
+        {
+          "value": "040803",
+          "disabled": false
+        },
+        {
+          "value": "040901",
+          "disabled": false
+        },
+        {
+          "value": "041001",
+          "disabled": false
+        },
+        {
+          "value": "041101",
+          "disabled": false
+        },
+        {
+          "value": "041201",
+          "disabled": false
+        },
+        {
+          "value": "041301",
+          "disabled": false
+        },
+        {
+          "value": "041401",
+          "disabled": false
+        },
+        {
+          "value": "041501",
+          "disabled": false
+        },
+        {
+          "value": "041601",
+          "disabled": false
+        },
+        {
+          "value": "041701",
+          "disabled": false
+        },
+        {
+          "value": "041702",
+          "disabled": false
+        },
+        {
+          "value": "041703",
+          "disabled": false
+        },
+        {
+          "value": "041704",
+          "disabled": false
+        },
+        {
+          "value": "041801",
+          "disabled": false
+        },
+        {
+          "value": "041901",
+          "disabled": false
+        },
+        {
+          "value": "042001",
+          "disabled": false
+        },
+        {
+          "value": "042101",
+          "disabled": false
+        },
+        {
+          "value": "042201",
+          "disabled": false
+        },
+        {
+          "value": "042301",
+          "disabled": false
+        },
+        {
+          "value": "050101",
+          "disabled": false
+        },
+        {
+          "value": "050102",
+          "disabled": false
+        },
+        {
+          "value": "050201",
+          "disabled": false
+        },
+        {
+          "value": "050202",
+          "disabled": false
+        },
+        {
+          "value": "050301",
+          "disabled": false
+        },
+        {
+          "value": "050401",
+          "disabled": false
+        },
+        {
+          "value": "050501",
+          "disabled": false
+        },
+        {
+          "value": "050601",
+          "disabled": false
+        },
+        {
+          "value": "050701",
+          "disabled": false
+        },
+        {
+          "value": "050801",
+          "disabled": false
+        },
+        {
+          "value": "050901",
+          "disabled": false
+        },
+        {
+          "value": "060101",
+          "disabled": false
+        },
+        {
+          "value": "060201",
+          "disabled": false
+        },
+        {
+          "value": "060301",
+          "disabled": false
+        },
+        {
+          "value": "060401",
+          "disabled": false
+        },
+        {
+          "value": "060501",
+          "disabled": false
+        },
+        {
+          "value": "060601",
+          "disabled": false
+        },
+        {
+          "value": "070101",
+          "disabled": false
+        },
+        {
+          "value": "070102",
+          "disabled": false
+        },
+        {
+          "value": "070103",
+          "disabled": false
+        },
+        {
+          "value": "070104",
+          "disabled": false
+        },
+        {
+          "value": "070105",
+          "disabled": false
+        },
+        {
+          "value": "070106",
+          "disabled": false
+        },
+        {
+          "value": "070201",
+          "disabled": false
+        },
+        {
+          "value": "070202",
+          "disabled": false
+        },
+        {
+          "value": "070301",
+          "disabled": false
+        },
+        {
+          "value": "070302",
+          "disabled": false
+        },
+        {
+          "value": "070401",
+          "disabled": false
+        },
+        {
+          "value": "070501",
+          "disabled": false
+        },
+        {
+          "value": "070502",
+          "disabled": false
+        },
+        {
+          "value": "070601",
+          "disabled": false
+        },
+        {
+          "value": "070602",
+          "disabled": false
+        },
+        {
+          "value": "070701",
+          "disabled": false
+        },
+        {
+          "value": "070801",
+          "disabled": false
+        },
+        {
+          "value": "070901",
+          "disabled": false
+        },
+        {
+          "value": "070902",
+          "disabled": false
+        },
+        {
+          "value": "071001",
+          "disabled": false
+        },
+        {
+          "value": "071002",
+          "disabled": false
+        },
+        {
+          "value": "071101",
+          "disabled": false
+        },
+        {
+          "value": "071102",
+          "disabled": false
+        },
+        {
+          "value": "071201",
+          "disabled": false
+        },
+        {
+          "value": "071301",
+          "disabled": false
+        },
+        {
+          "value": "071601",
+          "disabled": false
+        },
+        {
+          "value": "071701",
+          "disabled": false
+        },
+        {
+          "value": "071801",
+          "disabled": false
+        },
+        {
+          "value": "071901",
+          "disabled": false
+        },
+        {
+          "value": "072001",
+          "disabled": false
+        },
+        {
+          "value": "072002",
+          "disabled": false
+        },
+        {
+          "value": "072003",
+          "disabled": false
+        },
+        {
+          "value": "072101",
+          "disabled": false
+        },
+        {
+          "value": "072201",
+          "disabled": false
+        },
+        {
+          "value": "080101",
+          "disabled": false
+        },
+        {
+          "value": "080102",
+          "disabled": false
+        },
+        {
+          "value": "080201",
+          "disabled": false
+        },
+        {
+          "value": "090101",
+          "disabled": false
+        },
+        {
+          "value": "090102",
+          "disabled": false
+        },
+        {
+          "value": "090103",
+          "disabled": false
+        },
+        {
+          "value": "090104",
+          "disabled": false
+        },
+        {
+          "value": "090201",
+          "disabled": false
+        },
+        {
+          "value": "090202",
+          "disabled": false
+        },
+        {
+          "value": "090301",
+          "disabled": false
+        },
+        {
+          "value": "100101",
+          "disabled": false
+        },
+        {
+          "value": "100102",
+          "disabled": false
+        },
+        {
+          "value": "100103",
+          "disabled": false
+        },
+        {
+          "value": "100104",
+          "disabled": false
+        },
+        {
+          "value": "100105",
+          "disabled": false
+        },
+        {
+          "value": "100201",
+          "disabled": false
+        },
+        {
+          "value": "100202",
+          "disabled": false
+        },
+        {
+          "value": "100301",
+          "disabled": false
+        },
+        {
+          "value": "100401",
+          "disabled": false
+        },
+        {
+          "value": "100402",
+          "disabled": false
+        },
+        {
+          "value": "100403",
+          "disabled": false
+        },
+        {
+          "value": "100501",
+          "disabled": false
+        },
+        {
+          "value": "100502",
+          "disabled": false
+        },
+        {
+          "value": "100601",
+          "disabled": false
+        },
+        {
+          "value": "100701",
+          "disabled": false
+        },
+        {
+          "value": "100801",
+          "disabled": false
+        },
+        {
+          "value": "100901",
+          "disabled": false
+        },
+        {
+          "value": "101001",
+          "disabled": false
+        },
+        {
+          "value": "110101",
+          "disabled": false
+        },
+        {
+          "value": "110102",
+          "disabled": false
+        },
+        {
+          "value": "110201",
+          "disabled": false
+        },
+        {
+          "value": "110301",
+          "disabled": false
+        },
+        {
+          "value": "110401",
+          "disabled": false
+        },
+        {
+          "value": "110402",
+          "disabled": false
+        },
+        {
+          "value": "110501",
+          "disabled": false
+        },
+        {
+          "value": "120101",
+          "disabled": false
+        },
+        {
+          "value": "120201",
+          "disabled": false
+        },
+        {
+          "value": "120301",
+          "disabled": false
+        },
+        {
+          "value": "120401",
+          "disabled": false
+        },
+        {
+          "value": "120501",
+          "disabled": false
+        },
+        {
+          "value": "120601",
+          "disabled": false
+        },
+        {
+          "value": "120701",
+          "disabled": false
+        },
+        {
+          "value": "120801",
+          "disabled": false
+        },
+        {
+          "value": "120901",
+          "disabled": false
+        },
+        {
+          "value": "120902",
+          "disabled": false
+        },
+        {
+          "value": "120903",
+          "disabled": false
+        },
+        {
+          "value": "121001",
+          "disabled": false
+        },
+        {
+          "value": "121101",
+          "disabled": false
+        },
+        {
+          "value": "121201",
+          "disabled": false
+        },
+        {
+          "value": "121301",
+          "disabled": false
+        },
+        {
+          "value": "121401",
+          "disabled": false
+        },
+        {
+          "value": "121501",
+          "disabled": false
+        },
+        {
+          "value": "121601",
+          "disabled": false
+        },
+        {
+          "value": "121701",
+          "disabled": false
+        },
+        {
+          "value": "130201",
+          "disabled": false
+        },
+        {
+          "value": "130301",
+          "disabled": false
+        },
+        {
+          "value": "130401",
+          "disabled": false
+        },
+        {
+          "value": "130501",
+          "disabled": false
+        },
+        {
+          "value": "140101",
+          "disabled": false
+        },
+        {
+          "value": "140201",
+          "disabled": false
+        },
+        {
+          "value": "140301",
+          "disabled": false
+        },
+        {
+          "value": "140401",
+          "disabled": false
+        },
+        {
+          "value": "140501",
+          "disabled": false
+        },
+        {
+          "value": "140601",
+          "disabled": false
+        },
+        {
+          "value": "140701",
+          "disabled": false
+        },
+        {
+          "value": "140801",
+          "disabled": false
+        },
+        {
+          "value": "140901",
+          "disabled": false
+        },
+        {
+          "value": "141001",
+          "disabled": false
+        },
+        {
+          "value": "141101",
+          "disabled": false
+        },
+        {
+          "value": "141201",
+          "disabled": false
+        },
+        {
+          "value": "141301",
+          "disabled": false
+        },
+        {
+          "value": "141302",
+          "disabled": false
+        },
+        {
+          "value": "141401",
+          "disabled": false
+        },
+        {
+          "value": "141402",
+          "disabled": false
+        },
+        {
+          "value": "141403",
+          "disabled": false
+        },
+        {
+          "value": "141404",
+          "disabled": false
+        },
+        {
+          "value": "150101",
+          "disabled": false
+        },
+        {
+          "value": "150102",
+          "disabled": false
+        },
+        {
+          "value": "150103",
+          "disabled": false
+        },
+        {
+          "value": "150104",
+          "disabled": false
+        },
+        {
+          "value": "150105",
+          "disabled": false
+        },
+        {
+          "value": "150201",
+          "disabled": false
+        },
+        {
+          "value": "150202",
+          "disabled": false
+        },
+        {
+          "value": "150203",
+          "disabled": false
+        },
+        {
+          "value": "150204",
+          "disabled": false
+        },
+        {
+          "value": "150205",
+          "disabled": false
+        },
+        {
+          "value": "150206",
+          "disabled": false
+        },
+        {
+          "value": "150207",
+          "disabled": false
+        },
+        {
+          "value": "150208",
+          "disabled": false
+        },
+        {
+          "value": "150301",
+          "disabled": false
+        },
+        {
+          "value": "150302",
+          "disabled": false
+        },
+        {
+          "value": "150303",
+          "disabled": false
+        },
+        {
+          "value": "150304",
+          "disabled": false
+        },
+        {
+          "value": "150305",
+          "disabled": false
+        },
+        {
+          "value": "150306",
+          "disabled": false
+        },
+        {
+          "value": "150307",
+          "disabled": false
+        },
+        {
+          "value": "150308",
+          "disabled": false
+        },
+        {
+          "value": "150401",
+          "disabled": false
+        },
+        {
+          "value": "150501",
+          "disabled": false
+        },
+        {
+          "value": "150502",
+          "disabled": false
+        },
+        {
+          "value": "150503",
+          "disabled": false
+        },
+        {
+          "value": "150504",
+          "disabled": false
+        },
+        {
+          "value": "150505",
+          "disabled": false
+        },
+        {
+          "value": "150601",
+          "disabled": false
+        },
+        {
+          "value": "150602",
+          "disabled": false
+        },
+        {
+          "value": "150603",
+          "disabled": false
+        },
+        {
+          "value": "150604",
+          "disabled": false
+        },
+        {
+          "value": "150605",
+          "disabled": false
+        },
+        {
+          "value": "150606",
+          "disabled": false
+        },
+        {
+          "value": "150607",
+          "disabled": false
+        },
+        {
+          "value": "150608",
+          "disabled": false
+        },
+        {
+          "value": "150701",
+          "disabled": false
+        },
+        {
+          "value": "150702",
+          "disabled": false
+        },
+        {
+          "value": "150703",
+          "disabled": false
+        },
+        {
+          "value": "150704",
+          "disabled": false
+        },
+        {
+          "value": "150801",
+          "disabled": false
+        },
+        {
+          "value": "150802",
+          "disabled": false
+        },
+        {
+          "value": "150803",
+          "disabled": false
+        },
+        {
+          "value": "150804",
+          "disabled": false
+        },
+        {
+          "value": "150901",
+          "disabled": false
+        },
+        {
+          "value": "151001",
+          "disabled": false
+        },
+        {
+          "value": "151002",
+          "disabled": false
+        },
+        {
+          "value": "151003",
+          "disabled": false
+        },
+        {
+          "value": "151004",
+          "disabled": false
+        },
+        {
+          "value": "151005",
+          "disabled": false
+        },
+        {
+          "value": "151101",
+          "disabled": false
+        },
+        {
+          "value": "151201",
+          "disabled": false
+        },
+        {
+          "value": "151301",
+          "disabled": false
+        },
+        {
+          "value": "151302",
+          "disabled": false
+        },
+        {
+          "value": "151303",
+          "disabled": false
+        },
+        {
+          "value": "151304",
+          "disabled": false
+        },
+        {
+          "value": "151305",
+          "disabled": false
+        },
+        {
+          "value": "151306",
+          "disabled": false
+        },
+        {
+          "value": "151401",
+          "disabled": false
+        },
+        {
+          "value": "151402",
+          "disabled": false
+        },
+        {
+          "value": "151403",
+          "disabled": false
+        },
+        {
+          "value": "151501",
+          "disabled": false
+        },
+        {
+          "value": "151502",
+          "disabled": false
+        },
+        {
+          "value": "151601",
+          "disabled": false
+        },
+        {
+          "value": "151602",
+          "disabled": false
+        },
+        {
+          "value": "151701",
+          "disabled": false
+        },
+        {
+          "value": "151702",
+          "disabled": false
+        },
+        {
+          "value": "151703",
+          "disabled": false
+        },
+        {
+          "value": "151801",
+          "disabled": false
+        },
+        {
+          "value": "151802",
+          "disabled": false
+        },
+        {
+          "value": "151803",
+          "disabled": false
+        },
+        {
+          "value": "151804",
+          "disabled": false
+        },
+        {
+          "value": "151805",
+          "disabled": false
+        },
+        {
+          "value": "160101",
+          "disabled": false
+        },
+        {
+          "value": "160102",
+          "disabled": false
+        },
+        {
+          "value": "160103",
+          "disabled": false
+        },
+        {
+          "value": "160104",
+          "disabled": false
+        },
+        {
+          "value": "160201",
+          "disabled": false
+        },
+        {
+          "value": "170101",
+          "disabled": false
+        },
+        {
+          "value": "170102",
+          "disabled": false
+        },
+        {
+          "value": "170201",
+          "disabled": false
+        },
+        {
+          "value": "170202",
+          "disabled": false
+        },
+        {
+          "value": "170203",
+          "disabled": false
+        },
+        {
+          "value": "170204",
+          "disabled": false
+        },
+        {
+          "value": "170205",
+          "disabled": false
+        },
+        {
+          "value": "170301",
+          "disabled": false
+        },
+        {
+          "value": "170302",
+          "disabled": false
+        },
+        {
+          "value": "170303",
+          "disabled": false
+        },
+        {
+          "value": "170401",
+          "disabled": false
+        },
+        {
+          "value": "170501",
+          "disabled": false
+        },
+        {
+          "value": "170601",
+          "disabled": false
+        },
+        {
+          "value": "170801",
+          "disabled": false
+        },
+        {
+          "value": "170901",
+          "disabled": false
+        },
+        {
+          "value": "171001",
+          "disabled": false
+        },
+        {
+          "value": "171002",
+          "disabled": false
+        },
+        {
+          "value": "171101",
+          "disabled": false
+        },
+        {
+          "value": "171102",
+          "disabled": false
+        },
+        {
+          "value": "171201",
+          "disabled": false
+        },
+        {
+          "value": "171301",
+          "disabled": false
+        },
+        {
+          "value": "171401",
+          "disabled": false
+        },
+        {
+          "value": "171501",
+          "disabled": false
+        },
+        {
+          "value": "171601",
+          "disabled": false
+        },
+        {
+          "value": "171701",
+          "disabled": false
+        },
+        {
+          "value": "171801",
+          "disabled": false
+        },
+        {
+          "value": "171901",
+          "disabled": false
+        },
+        {
+          "value": "172001",
+          "disabled": false
+        },
+        {
+          "value": "172101",
+          "disabled": false
+        },
+        {
+          "value": "172201",
+          "disabled": false
+        },
+        {
+          "value": "172301",
+          "disabled": false
+        },
+        {
+          "value": "172401",
+          "disabled": false
+        },
+        {
+          "value": "172501",
+          "disabled": false
+        },
+        {
+          "value": "180101",
+          "disabled": false
+        },
+        {
+          "value": "180102",
+          "disabled": false
+        },
+        {
+          "value": "180103",
+          "disabled": false
+        },
+        {
+          "value": "190101",
+          "disabled": false
+        },
+        {
+          "value": "190102",
+          "disabled": false
+        },
+        {
+          "value": "200101",
+          "disabled": false
+        },
+        {
+          "value": "200102",
+          "disabled": false
+        },
+        {
+          "value": "200201",
+          "disabled": false
+        },
+        {
+          "value": "200301",
+          "disabled": false
+        },
+        {
+          "value": "210101",
+          "disabled": false
+        },
+        {
+          "value": "220101",
+          "disabled": false
+        },
+        {
+          "value": "230101",
+          "disabled": false
+        },
+        {
+          "value": "230102",
+          "disabled": false
+        },
+        {
+          "value": "240101",
+          "disabled": false
+        },
+        {
+          "value": "240102",
+          "disabled": false
+        },
+        {
+          "value": "250101",
+          "disabled": false
+        },
+        {
+          "value": "250201",
+          "disabled": false
+        },
+        {
+          "value": "250202",
+          "disabled": false
+        },
+        {
+          "value": "250301",
+          "disabled": false
+        },
+        {
+          "value": "250401",
+          "disabled": false
+        },
+        {
+          "value": "250501",
+          "disabled": false
+        },
+        {
+          "value": "260101",
+          "disabled": false
+        },
+        {
+          "value": "260102",
+          "disabled": false
+        },
+        {
+          "value": "270101",
+          "disabled": false
+        },
+        {
+          "value": "280101",
+          "disabled": false
+        },
+        {
+          "value": "290101",
+          "disabled": false
+        },
+        {
+          "value": "300101",
+          "disabled": false
+        },
+        {
+          "value": "300102",
+          "disabled": false
+        },
+        {
+          "value": "310101",
+          "disabled": false
+        },
+        {
+          "value": "310102",
+          "disabled": false
+        },
+        {
+          "value": "310103",
+          "disabled": false
+        },
+        {
+          "value": "310104",
+          "disabled": false
+        },
+        {
+          "value": "320101",
+          "disabled": false
+        },
+        {
+          "value": "330101",
+          "disabled": false
+        },
+        {
+          "value": "340101",
+          "disabled": false
+        },
+        {
+          "value": "350101",
+          "disabled": false
+        },
+        {
+          "value": "350102",
+          "disabled": false
+        },
+        {
+          "value": "350103",
+          "disabled": false
+        },
+        {
+          "value": "360101",
+          "disabled": false
+        },
+        {
+          "value": "370101",
+          "disabled": false
+        },
+        {
+          "value": "380101",
+          "disabled": false
+        },
+        {
+          "value": "390101",
+          "disabled": false
+        },
+        {
+          "value": "400101",
+          "disabled": false
+        },
+        {
+          "value": "990101",
+          "disabled": false
+        },
+        {
+          "value": "990201",
+          "disabled": false
+        },
+        {
+          "value": "990301",
+          "disabled": false
+        },
+        {
+          "value": "990302",
+          "disabled": false
+        },
+        {
+          "value": "990303",
+          "disabled": false
+        },
+        {
+          "value": "990304",
+          "disabled": false
+        },
+        {
+          "value": "990305",
+          "disabled": false
+        },
+        {
+          "value": "990401",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][nbs]",
+      "id": "nfse_settings_service__nbs_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[0-9]{9}",
+        "maxlength": "9",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[show_production_environment]",
+      "id": "nfse_settings_show_production_environment_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[show_production_environment]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][iss_rate]",
+      "id": "nfse_settings_tax__iss_rate_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][iss_taxation]",
+      "id": "nfse_settings_tax__iss_taxation_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        },
+        {
+          "value": "4",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][retention]",
+      "id": "nfse_settings_tax__retention_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][simple_rate]",
+      "id": "nfse_settings_tax__simple_rate_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_federal]",
+      "id": "nfse_settings_tax__total_federal_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_municipal]",
+      "id": "nfse_settings_tax__total_municipal_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_state]",
+      "id": "nfse_settings_tax__total_state_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][total_tax_mode]",
+      "id": "nfse_settings_tax__total_tax_mode_",
+      "type": "select-one",
+      "value": "none",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseTaxMode": ""
+      },
+      "options": [
+        {
+          "value": "none",
+          "disabled": false
+        },
+        {
+          "value": "ibpt",
+          "disabled": false
+        },
+        {
+          "value": "amount",
+          "disabled": false
+        },
+        {
+          "value": "simple",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[use_local_certificate]",
+      "id": "",
+      "type": "hidden",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate_source]",
+      "id": "nfse_shared_monthly_rate",
+      "type": "checkbox",
+      "value": "simple",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseSharedRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate_source]",
+      "id": "",
+      "type": "hidden",
+      "value": "iss",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate]",
+      "id": "nfse_settings_variable_iss_rate_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseVariableIssRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_simple_rate]",
+      "id": "nfse_settings_variable_simple_rate_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseVariableRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_simple_rate]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    }
+  ],
+  "configured": [
+    {
+      "tag": "INPUT",
+      "name": "auth_clear_login",
+      "id": "nfse_auth_clear_login",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_clear_login",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_password",
+      "id": "nfse_auth_password",
+      "type": "password",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "1024",
+        "accept": null,
+        "autocomplete": "new-password",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "auth_saved_certificate",
+      "id": "nfse_auth_saved_certificate",
+      "type": "select-one",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "local",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "auth_saved_login",
+      "id": "nfse_auth_saved_login",
+      "type": "select-one",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "auth_username",
+      "id": "nfse_auth_username",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "200",
+        "accept": null,
+        "autocomplete": "off",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "certificate_password",
+      "id": "nfse_certificate_password",
+      "type": "password",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "1024",
+        "accept": null,
+        "autocomplete": "new-password",
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "certificate",
+      "id": "nfse_certificate",
+      "type": "file",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": ".pfx,.p12",
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseCertificate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "rate_competence_display",
+      "id": "nfse_rate_competence_display",
+      "type": "month",
+      "value": "2026-12",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseSettingsRateMonth": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[auth_method]",
+      "id": "nfse_settings_auth_method_",
+      "type": "select-one",
+      "value": "username_password",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "certificate",
+          "disabled": false
+        },
+        {
+          "value": "username_password",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[auto_correct_numbering]",
+      "id": "nfse_auto_correct_numbering",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[auto_correct_numbering]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[automations][created][delay_minutes]",
+      "id": "nfse_settings_automations__created__delay_minutes_",
+      "type": "number",
+      "value": "30",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "0",
+        "max": "43200",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[automations][created][mode]",
+      "id": "nfse_settings_automations__created__mode_",
+      "type": "select-one",
+      "value": "disabled",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "disabled",
+          "disabled": false
+        },
+        {
+          "value": "all",
+          "disabled": false
+        },
+        {
+          "value": "selected",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[automations][paid][delay_minutes]",
+      "id": "nfse_settings_automations__paid__delay_minutes_",
+      "type": "number",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "0",
+        "max": "43200",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[automations][paid][mode]",
+      "id": "nfse_settings_automations__paid__mode_",
+      "type": "select-one",
+      "value": "all",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "disabled",
+          "disabled": false
+        },
+        {
+          "value": "all",
+          "disabled": false
+        },
+        {
+          "value": "selected",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[draft_competence_default]",
+      "id": "nfse_settings_draft_competence_default_",
+      "type": "select-one",
+      "value": "invoice_date",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "invoice_date",
+          "disabled": false
+        },
+        {
+          "value": "emission_date",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[environment]",
+      "id": "nfse_settings_environment_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseEnvironment": ""
+      },
+      "options": [
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][class_code]",
+      "id": "nfse_settings_ibscbs__class_code_",
+      "type": "text",
+      "value": "000001",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "6",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][cst]",
+      "id": "nfse_settings_ibscbs__cst_",
+      "type": "text",
+      "value": "000",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "3",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][destination_indicator]",
+      "id": "nfse_settings_ibscbs__destination_indicator_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][enabled]",
+      "id": "nfse_settings_ibscbs__enabled_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": true,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseIbsToggle": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][enabled]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][final_consumer]",
+      "id": "nfse_settings_ibscbs__final_consumer_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[ibscbs][operation_indicator]",
+      "id": "nfse_settings_ibscbs__operation_indicator_",
+      "type": "text",
+      "value": "100301",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "6",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[ibscbs][purpose]",
+      "id": "nfse_settings_ibscbs__purpose_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[integration_layout]",
+      "id": "nfse_settings_integration_layout_",
+      "type": "select-one",
+      "value": "1.02",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1.01",
+          "disabled": false
+        },
+        {
+          "value": "1.02",
+          "disabled": false
+        },
+        {
+          "value": "latest",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[invoice_column_position]",
+      "id": "nfse_settings_invoice_column_position_",
+      "type": "select-one",
+      "value": "last",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "last",
+          "disabled": false
+        },
+        {
+          "value": "after:0",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[national_sync_schedule][enabled]",
+      "id": "nfse_settings_national_sync_schedule__enabled_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[national_sync_schedule][interval_minutes]",
+      "id": "nfse_settings_national_sync_schedule__interval_minutes_",
+      "type": "number",
+      "value": "60",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": "1",
+        "max": "10080",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[next_number]",
+      "id": "nfse_settings_next_number_",
+      "type": "text",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[1-9][0-9]{0,14}",
+        "maxlength": "15",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[production_enabled]",
+      "id": "nfse_settings_production_enabled_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": true,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[production_enabled]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][simple_apportionment]",
+      "id": "nfse_settings_provider__simple_apportionment_",
+      "type": "select-one",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][simple_status]",
+      "id": "nfse_settings_provider__simple_status_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[provider][special_regime]",
+      "id": "nfse_settings_provider__special_regime_",
+      "type": "select-one",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "0",
+          "disabled": false
+        },
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        },
+        {
+          "value": "4",
+          "disabled": false
+        },
+        {
+          "value": "5",
+          "disabled": false
+        },
+        {
+          "value": "6",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[series]",
+      "id": "nfse_settings_series_",
+      "type": "number",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": "",
+        "disabled": null,
+        "min": "1",
+        "max": "49999",
+        "step": "1",
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "TEXTAREA",
+      "name": "settings[service][description]",
+      "id": "nfse_settings_service__description_",
+      "type": "textarea",
+      "value": "Prestação de teste",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "2000",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][municipal_code]",
+      "id": "nfse_settings_service__municipal_code_",
+      "type": "text",
+      "value": "001",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "3",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][municipality_code]",
+      "id": "nfse_settings_service__municipality_code_",
+      "type": "text",
+      "value": "2927408",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[0-9]{7}",
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[service][national_code]",
+      "id": "nfse_settings_service__national_code_",
+      "type": "select-one",
+      "value": "040101",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseServiceCatalog": "",
+        "liveSearch": "true",
+        "liveSearchNormalize": "true",
+        "width": "100%",
+        "size": "8",
+        "noneResultsText": "Nenhum serviço encontrado para {0}"
+      },
+      "options": [
+        {
+          "value": "",
+          "disabled": false
+        },
+        {
+          "value": "010101",
+          "disabled": false
+        },
+        {
+          "value": "010201",
+          "disabled": false
+        },
+        {
+          "value": "010301",
+          "disabled": false
+        },
+        {
+          "value": "010302",
+          "disabled": false
+        },
+        {
+          "value": "010401",
+          "disabled": false
+        },
+        {
+          "value": "010501",
+          "disabled": false
+        },
+        {
+          "value": "010601",
+          "disabled": false
+        },
+        {
+          "value": "010701",
+          "disabled": false
+        },
+        {
+          "value": "010801",
+          "disabled": false
+        },
+        {
+          "value": "010901",
+          "disabled": false
+        },
+        {
+          "value": "010902",
+          "disabled": false
+        },
+        {
+          "value": "020101",
+          "disabled": false
+        },
+        {
+          "value": "030201",
+          "disabled": false
+        },
+        {
+          "value": "030301",
+          "disabled": false
+        },
+        {
+          "value": "030302",
+          "disabled": false
+        },
+        {
+          "value": "030303",
+          "disabled": false
+        },
+        {
+          "value": "030304",
+          "disabled": false
+        },
+        {
+          "value": "030305",
+          "disabled": false
+        },
+        {
+          "value": "030401",
+          "disabled": false
+        },
+        {
+          "value": "030402",
+          "disabled": false
+        },
+        {
+          "value": "030403",
+          "disabled": false
+        },
+        {
+          "value": "030501",
+          "disabled": false
+        },
+        {
+          "value": "040101",
+          "disabled": false
+        },
+        {
+          "value": "040102",
+          "disabled": false
+        },
+        {
+          "value": "040201",
+          "disabled": false
+        },
+        {
+          "value": "040202",
+          "disabled": false
+        },
+        {
+          "value": "040203",
+          "disabled": false
+        },
+        {
+          "value": "040204",
+          "disabled": false
+        },
+        {
+          "value": "040205",
+          "disabled": false
+        },
+        {
+          "value": "040301",
+          "disabled": false
+        },
+        {
+          "value": "040302",
+          "disabled": false
+        },
+        {
+          "value": "040303",
+          "disabled": false
+        },
+        {
+          "value": "040401",
+          "disabled": false
+        },
+        {
+          "value": "040501",
+          "disabled": false
+        },
+        {
+          "value": "040601",
+          "disabled": false
+        },
+        {
+          "value": "040701",
+          "disabled": false
+        },
+        {
+          "value": "040801",
+          "disabled": false
+        },
+        {
+          "value": "040802",
+          "disabled": false
+        },
+        {
+          "value": "040803",
+          "disabled": false
+        },
+        {
+          "value": "040901",
+          "disabled": false
+        },
+        {
+          "value": "041001",
+          "disabled": false
+        },
+        {
+          "value": "041101",
+          "disabled": false
+        },
+        {
+          "value": "041201",
+          "disabled": false
+        },
+        {
+          "value": "041301",
+          "disabled": false
+        },
+        {
+          "value": "041401",
+          "disabled": false
+        },
+        {
+          "value": "041501",
+          "disabled": false
+        },
+        {
+          "value": "041601",
+          "disabled": false
+        },
+        {
+          "value": "041701",
+          "disabled": false
+        },
+        {
+          "value": "041702",
+          "disabled": false
+        },
+        {
+          "value": "041703",
+          "disabled": false
+        },
+        {
+          "value": "041704",
+          "disabled": false
+        },
+        {
+          "value": "041801",
+          "disabled": false
+        },
+        {
+          "value": "041901",
+          "disabled": false
+        },
+        {
+          "value": "042001",
+          "disabled": false
+        },
+        {
+          "value": "042101",
+          "disabled": false
+        },
+        {
+          "value": "042201",
+          "disabled": false
+        },
+        {
+          "value": "042301",
+          "disabled": false
+        },
+        {
+          "value": "050101",
+          "disabled": false
+        },
+        {
+          "value": "050102",
+          "disabled": false
+        },
+        {
+          "value": "050201",
+          "disabled": false
+        },
+        {
+          "value": "050202",
+          "disabled": false
+        },
+        {
+          "value": "050301",
+          "disabled": false
+        },
+        {
+          "value": "050401",
+          "disabled": false
+        },
+        {
+          "value": "050501",
+          "disabled": false
+        },
+        {
+          "value": "050601",
+          "disabled": false
+        },
+        {
+          "value": "050701",
+          "disabled": false
+        },
+        {
+          "value": "050801",
+          "disabled": false
+        },
+        {
+          "value": "050901",
+          "disabled": false
+        },
+        {
+          "value": "060101",
+          "disabled": false
+        },
+        {
+          "value": "060201",
+          "disabled": false
+        },
+        {
+          "value": "060301",
+          "disabled": false
+        },
+        {
+          "value": "060401",
+          "disabled": false
+        },
+        {
+          "value": "060501",
+          "disabled": false
+        },
+        {
+          "value": "060601",
+          "disabled": false
+        },
+        {
+          "value": "070101",
+          "disabled": false
+        },
+        {
+          "value": "070102",
+          "disabled": false
+        },
+        {
+          "value": "070103",
+          "disabled": false
+        },
+        {
+          "value": "070104",
+          "disabled": false
+        },
+        {
+          "value": "070105",
+          "disabled": false
+        },
+        {
+          "value": "070106",
+          "disabled": false
+        },
+        {
+          "value": "070201",
+          "disabled": false
+        },
+        {
+          "value": "070202",
+          "disabled": false
+        },
+        {
+          "value": "070301",
+          "disabled": false
+        },
+        {
+          "value": "070302",
+          "disabled": false
+        },
+        {
+          "value": "070401",
+          "disabled": false
+        },
+        {
+          "value": "070501",
+          "disabled": false
+        },
+        {
+          "value": "070502",
+          "disabled": false
+        },
+        {
+          "value": "070601",
+          "disabled": false
+        },
+        {
+          "value": "070602",
+          "disabled": false
+        },
+        {
+          "value": "070701",
+          "disabled": false
+        },
+        {
+          "value": "070801",
+          "disabled": false
+        },
+        {
+          "value": "070901",
+          "disabled": false
+        },
+        {
+          "value": "070902",
+          "disabled": false
+        },
+        {
+          "value": "071001",
+          "disabled": false
+        },
+        {
+          "value": "071002",
+          "disabled": false
+        },
+        {
+          "value": "071101",
+          "disabled": false
+        },
+        {
+          "value": "071102",
+          "disabled": false
+        },
+        {
+          "value": "071201",
+          "disabled": false
+        },
+        {
+          "value": "071301",
+          "disabled": false
+        },
+        {
+          "value": "071601",
+          "disabled": false
+        },
+        {
+          "value": "071701",
+          "disabled": false
+        },
+        {
+          "value": "071801",
+          "disabled": false
+        },
+        {
+          "value": "071901",
+          "disabled": false
+        },
+        {
+          "value": "072001",
+          "disabled": false
+        },
+        {
+          "value": "072002",
+          "disabled": false
+        },
+        {
+          "value": "072003",
+          "disabled": false
+        },
+        {
+          "value": "072101",
+          "disabled": false
+        },
+        {
+          "value": "072201",
+          "disabled": false
+        },
+        {
+          "value": "080101",
+          "disabled": false
+        },
+        {
+          "value": "080102",
+          "disabled": false
+        },
+        {
+          "value": "080201",
+          "disabled": false
+        },
+        {
+          "value": "090101",
+          "disabled": false
+        },
+        {
+          "value": "090102",
+          "disabled": false
+        },
+        {
+          "value": "090103",
+          "disabled": false
+        },
+        {
+          "value": "090104",
+          "disabled": false
+        },
+        {
+          "value": "090201",
+          "disabled": false
+        },
+        {
+          "value": "090202",
+          "disabled": false
+        },
+        {
+          "value": "090301",
+          "disabled": false
+        },
+        {
+          "value": "100101",
+          "disabled": false
+        },
+        {
+          "value": "100102",
+          "disabled": false
+        },
+        {
+          "value": "100103",
+          "disabled": false
+        },
+        {
+          "value": "100104",
+          "disabled": false
+        },
+        {
+          "value": "100105",
+          "disabled": false
+        },
+        {
+          "value": "100201",
+          "disabled": false
+        },
+        {
+          "value": "100202",
+          "disabled": false
+        },
+        {
+          "value": "100301",
+          "disabled": false
+        },
+        {
+          "value": "100401",
+          "disabled": false
+        },
+        {
+          "value": "100402",
+          "disabled": false
+        },
+        {
+          "value": "100403",
+          "disabled": false
+        },
+        {
+          "value": "100501",
+          "disabled": false
+        },
+        {
+          "value": "100502",
+          "disabled": false
+        },
+        {
+          "value": "100601",
+          "disabled": false
+        },
+        {
+          "value": "100701",
+          "disabled": false
+        },
+        {
+          "value": "100801",
+          "disabled": false
+        },
+        {
+          "value": "100901",
+          "disabled": false
+        },
+        {
+          "value": "101001",
+          "disabled": false
+        },
+        {
+          "value": "110101",
+          "disabled": false
+        },
+        {
+          "value": "110102",
+          "disabled": false
+        },
+        {
+          "value": "110201",
+          "disabled": false
+        },
+        {
+          "value": "110301",
+          "disabled": false
+        },
+        {
+          "value": "110401",
+          "disabled": false
+        },
+        {
+          "value": "110402",
+          "disabled": false
+        },
+        {
+          "value": "110501",
+          "disabled": false
+        },
+        {
+          "value": "120101",
+          "disabled": false
+        },
+        {
+          "value": "120201",
+          "disabled": false
+        },
+        {
+          "value": "120301",
+          "disabled": false
+        },
+        {
+          "value": "120401",
+          "disabled": false
+        },
+        {
+          "value": "120501",
+          "disabled": false
+        },
+        {
+          "value": "120601",
+          "disabled": false
+        },
+        {
+          "value": "120701",
+          "disabled": false
+        },
+        {
+          "value": "120801",
+          "disabled": false
+        },
+        {
+          "value": "120901",
+          "disabled": false
+        },
+        {
+          "value": "120902",
+          "disabled": false
+        },
+        {
+          "value": "120903",
+          "disabled": false
+        },
+        {
+          "value": "121001",
+          "disabled": false
+        },
+        {
+          "value": "121101",
+          "disabled": false
+        },
+        {
+          "value": "121201",
+          "disabled": false
+        },
+        {
+          "value": "121301",
+          "disabled": false
+        },
+        {
+          "value": "121401",
+          "disabled": false
+        },
+        {
+          "value": "121501",
+          "disabled": false
+        },
+        {
+          "value": "121601",
+          "disabled": false
+        },
+        {
+          "value": "121701",
+          "disabled": false
+        },
+        {
+          "value": "130201",
+          "disabled": false
+        },
+        {
+          "value": "130301",
+          "disabled": false
+        },
+        {
+          "value": "130401",
+          "disabled": false
+        },
+        {
+          "value": "130501",
+          "disabled": false
+        },
+        {
+          "value": "140101",
+          "disabled": false
+        },
+        {
+          "value": "140201",
+          "disabled": false
+        },
+        {
+          "value": "140301",
+          "disabled": false
+        },
+        {
+          "value": "140401",
+          "disabled": false
+        },
+        {
+          "value": "140501",
+          "disabled": false
+        },
+        {
+          "value": "140601",
+          "disabled": false
+        },
+        {
+          "value": "140701",
+          "disabled": false
+        },
+        {
+          "value": "140801",
+          "disabled": false
+        },
+        {
+          "value": "140901",
+          "disabled": false
+        },
+        {
+          "value": "141001",
+          "disabled": false
+        },
+        {
+          "value": "141101",
+          "disabled": false
+        },
+        {
+          "value": "141201",
+          "disabled": false
+        },
+        {
+          "value": "141301",
+          "disabled": false
+        },
+        {
+          "value": "141302",
+          "disabled": false
+        },
+        {
+          "value": "141401",
+          "disabled": false
+        },
+        {
+          "value": "141402",
+          "disabled": false
+        },
+        {
+          "value": "141403",
+          "disabled": false
+        },
+        {
+          "value": "141404",
+          "disabled": false
+        },
+        {
+          "value": "150101",
+          "disabled": false
+        },
+        {
+          "value": "150102",
+          "disabled": false
+        },
+        {
+          "value": "150103",
+          "disabled": false
+        },
+        {
+          "value": "150104",
+          "disabled": false
+        },
+        {
+          "value": "150105",
+          "disabled": false
+        },
+        {
+          "value": "150201",
+          "disabled": false
+        },
+        {
+          "value": "150202",
+          "disabled": false
+        },
+        {
+          "value": "150203",
+          "disabled": false
+        },
+        {
+          "value": "150204",
+          "disabled": false
+        },
+        {
+          "value": "150205",
+          "disabled": false
+        },
+        {
+          "value": "150206",
+          "disabled": false
+        },
+        {
+          "value": "150207",
+          "disabled": false
+        },
+        {
+          "value": "150208",
+          "disabled": false
+        },
+        {
+          "value": "150301",
+          "disabled": false
+        },
+        {
+          "value": "150302",
+          "disabled": false
+        },
+        {
+          "value": "150303",
+          "disabled": false
+        },
+        {
+          "value": "150304",
+          "disabled": false
+        },
+        {
+          "value": "150305",
+          "disabled": false
+        },
+        {
+          "value": "150306",
+          "disabled": false
+        },
+        {
+          "value": "150307",
+          "disabled": false
+        },
+        {
+          "value": "150308",
+          "disabled": false
+        },
+        {
+          "value": "150401",
+          "disabled": false
+        },
+        {
+          "value": "150501",
+          "disabled": false
+        },
+        {
+          "value": "150502",
+          "disabled": false
+        },
+        {
+          "value": "150503",
+          "disabled": false
+        },
+        {
+          "value": "150504",
+          "disabled": false
+        },
+        {
+          "value": "150505",
+          "disabled": false
+        },
+        {
+          "value": "150601",
+          "disabled": false
+        },
+        {
+          "value": "150602",
+          "disabled": false
+        },
+        {
+          "value": "150603",
+          "disabled": false
+        },
+        {
+          "value": "150604",
+          "disabled": false
+        },
+        {
+          "value": "150605",
+          "disabled": false
+        },
+        {
+          "value": "150606",
+          "disabled": false
+        },
+        {
+          "value": "150607",
+          "disabled": false
+        },
+        {
+          "value": "150608",
+          "disabled": false
+        },
+        {
+          "value": "150701",
+          "disabled": false
+        },
+        {
+          "value": "150702",
+          "disabled": false
+        },
+        {
+          "value": "150703",
+          "disabled": false
+        },
+        {
+          "value": "150704",
+          "disabled": false
+        },
+        {
+          "value": "150801",
+          "disabled": false
+        },
+        {
+          "value": "150802",
+          "disabled": false
+        },
+        {
+          "value": "150803",
+          "disabled": false
+        },
+        {
+          "value": "150804",
+          "disabled": false
+        },
+        {
+          "value": "150901",
+          "disabled": false
+        },
+        {
+          "value": "151001",
+          "disabled": false
+        },
+        {
+          "value": "151002",
+          "disabled": false
+        },
+        {
+          "value": "151003",
+          "disabled": false
+        },
+        {
+          "value": "151004",
+          "disabled": false
+        },
+        {
+          "value": "151005",
+          "disabled": false
+        },
+        {
+          "value": "151101",
+          "disabled": false
+        },
+        {
+          "value": "151201",
+          "disabled": false
+        },
+        {
+          "value": "151301",
+          "disabled": false
+        },
+        {
+          "value": "151302",
+          "disabled": false
+        },
+        {
+          "value": "151303",
+          "disabled": false
+        },
+        {
+          "value": "151304",
+          "disabled": false
+        },
+        {
+          "value": "151305",
+          "disabled": false
+        },
+        {
+          "value": "151306",
+          "disabled": false
+        },
+        {
+          "value": "151401",
+          "disabled": false
+        },
+        {
+          "value": "151402",
+          "disabled": false
+        },
+        {
+          "value": "151403",
+          "disabled": false
+        },
+        {
+          "value": "151501",
+          "disabled": false
+        },
+        {
+          "value": "151502",
+          "disabled": false
+        },
+        {
+          "value": "151601",
+          "disabled": false
+        },
+        {
+          "value": "151602",
+          "disabled": false
+        },
+        {
+          "value": "151701",
+          "disabled": false
+        },
+        {
+          "value": "151702",
+          "disabled": false
+        },
+        {
+          "value": "151703",
+          "disabled": false
+        },
+        {
+          "value": "151801",
+          "disabled": false
+        },
+        {
+          "value": "151802",
+          "disabled": false
+        },
+        {
+          "value": "151803",
+          "disabled": false
+        },
+        {
+          "value": "151804",
+          "disabled": false
+        },
+        {
+          "value": "151805",
+          "disabled": false
+        },
+        {
+          "value": "160101",
+          "disabled": false
+        },
+        {
+          "value": "160102",
+          "disabled": false
+        },
+        {
+          "value": "160103",
+          "disabled": false
+        },
+        {
+          "value": "160104",
+          "disabled": false
+        },
+        {
+          "value": "160201",
+          "disabled": false
+        },
+        {
+          "value": "170101",
+          "disabled": false
+        },
+        {
+          "value": "170102",
+          "disabled": false
+        },
+        {
+          "value": "170201",
+          "disabled": false
+        },
+        {
+          "value": "170202",
+          "disabled": false
+        },
+        {
+          "value": "170203",
+          "disabled": false
+        },
+        {
+          "value": "170204",
+          "disabled": false
+        },
+        {
+          "value": "170205",
+          "disabled": false
+        },
+        {
+          "value": "170301",
+          "disabled": false
+        },
+        {
+          "value": "170302",
+          "disabled": false
+        },
+        {
+          "value": "170303",
+          "disabled": false
+        },
+        {
+          "value": "170401",
+          "disabled": false
+        },
+        {
+          "value": "170501",
+          "disabled": false
+        },
+        {
+          "value": "170601",
+          "disabled": false
+        },
+        {
+          "value": "170801",
+          "disabled": false
+        },
+        {
+          "value": "170901",
+          "disabled": false
+        },
+        {
+          "value": "171001",
+          "disabled": false
+        },
+        {
+          "value": "171002",
+          "disabled": false
+        },
+        {
+          "value": "171101",
+          "disabled": false
+        },
+        {
+          "value": "171102",
+          "disabled": false
+        },
+        {
+          "value": "171201",
+          "disabled": false
+        },
+        {
+          "value": "171301",
+          "disabled": false
+        },
+        {
+          "value": "171401",
+          "disabled": false
+        },
+        {
+          "value": "171501",
+          "disabled": false
+        },
+        {
+          "value": "171601",
+          "disabled": false
+        },
+        {
+          "value": "171701",
+          "disabled": false
+        },
+        {
+          "value": "171801",
+          "disabled": false
+        },
+        {
+          "value": "171901",
+          "disabled": false
+        },
+        {
+          "value": "172001",
+          "disabled": false
+        },
+        {
+          "value": "172101",
+          "disabled": false
+        },
+        {
+          "value": "172201",
+          "disabled": false
+        },
+        {
+          "value": "172301",
+          "disabled": false
+        },
+        {
+          "value": "172401",
+          "disabled": false
+        },
+        {
+          "value": "172501",
+          "disabled": false
+        },
+        {
+          "value": "180101",
+          "disabled": false
+        },
+        {
+          "value": "180102",
+          "disabled": false
+        },
+        {
+          "value": "180103",
+          "disabled": false
+        },
+        {
+          "value": "190101",
+          "disabled": false
+        },
+        {
+          "value": "190102",
+          "disabled": false
+        },
+        {
+          "value": "200101",
+          "disabled": false
+        },
+        {
+          "value": "200102",
+          "disabled": false
+        },
+        {
+          "value": "200201",
+          "disabled": false
+        },
+        {
+          "value": "200301",
+          "disabled": false
+        },
+        {
+          "value": "210101",
+          "disabled": false
+        },
+        {
+          "value": "220101",
+          "disabled": false
+        },
+        {
+          "value": "230101",
+          "disabled": false
+        },
+        {
+          "value": "230102",
+          "disabled": false
+        },
+        {
+          "value": "240101",
+          "disabled": false
+        },
+        {
+          "value": "240102",
+          "disabled": false
+        },
+        {
+          "value": "250101",
+          "disabled": false
+        },
+        {
+          "value": "250201",
+          "disabled": false
+        },
+        {
+          "value": "250202",
+          "disabled": false
+        },
+        {
+          "value": "250301",
+          "disabled": false
+        },
+        {
+          "value": "250401",
+          "disabled": false
+        },
+        {
+          "value": "250501",
+          "disabled": false
+        },
+        {
+          "value": "260101",
+          "disabled": false
+        },
+        {
+          "value": "260102",
+          "disabled": false
+        },
+        {
+          "value": "270101",
+          "disabled": false
+        },
+        {
+          "value": "280101",
+          "disabled": false
+        },
+        {
+          "value": "290101",
+          "disabled": false
+        },
+        {
+          "value": "300101",
+          "disabled": false
+        },
+        {
+          "value": "300102",
+          "disabled": false
+        },
+        {
+          "value": "310101",
+          "disabled": false
+        },
+        {
+          "value": "310102",
+          "disabled": false
+        },
+        {
+          "value": "310103",
+          "disabled": false
+        },
+        {
+          "value": "310104",
+          "disabled": false
+        },
+        {
+          "value": "320101",
+          "disabled": false
+        },
+        {
+          "value": "330101",
+          "disabled": false
+        },
+        {
+          "value": "340101",
+          "disabled": false
+        },
+        {
+          "value": "350101",
+          "disabled": false
+        },
+        {
+          "value": "350102",
+          "disabled": false
+        },
+        {
+          "value": "350103",
+          "disabled": false
+        },
+        {
+          "value": "360101",
+          "disabled": false
+        },
+        {
+          "value": "370101",
+          "disabled": false
+        },
+        {
+          "value": "380101",
+          "disabled": false
+        },
+        {
+          "value": "390101",
+          "disabled": false
+        },
+        {
+          "value": "400101",
+          "disabled": false
+        },
+        {
+          "value": "990101",
+          "disabled": false
+        },
+        {
+          "value": "990201",
+          "disabled": false
+        },
+        {
+          "value": "990301",
+          "disabled": false
+        },
+        {
+          "value": "990302",
+          "disabled": false
+        },
+        {
+          "value": "990303",
+          "disabled": false
+        },
+        {
+          "value": "990304",
+          "disabled": false
+        },
+        {
+          "value": "990305",
+          "disabled": false
+        },
+        {
+          "value": "990401",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[service][nbs]",
+      "id": "nfse_settings_service__nbs_",
+      "type": "text",
+      "value": "123456789",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": "[0-9]{9}",
+        "maxlength": "9",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[show_production_environment]",
+      "id": "nfse_settings_show_production_environment_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[show_production_environment]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][iss_rate]",
+      "id": "nfse_settings_tax__iss_rate_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][iss_taxation]",
+      "id": "nfse_settings_tax__iss_taxation_",
+      "type": "select-one",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        },
+        {
+          "value": "4",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][retention]",
+      "id": "nfse_settings_tax__retention_",
+      "type": "select-one",
+      "value": "2",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": [
+        {
+          "value": "1",
+          "disabled": false
+        },
+        {
+          "value": "2",
+          "disabled": false
+        },
+        {
+          "value": "3",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][simple_rate]",
+      "id": "nfse_settings_tax__simple_rate_",
+      "type": "text",
+      "value": "",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "7",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_federal]",
+      "id": "nfse_settings_tax__total_federal_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_municipal]",
+      "id": "nfse_settings_tax__total_municipal_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[tax][total_state]",
+      "id": "nfse_settings_tax__total_state_",
+      "type": "text",
+      "value": "0.00",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": "18",
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "SELECT",
+      "name": "settings[tax][total_tax_mode]",
+      "id": "nfse_settings_tax__total_tax_mode_",
+      "type": "select-one",
+      "value": "simple",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseTaxMode": ""
+      },
+      "options": [
+        {
+          "value": "none",
+          "disabled": false
+        },
+        {
+          "value": "ibpt",
+          "disabled": false
+        },
+        {
+          "value": "amount",
+          "disabled": false
+        },
+        {
+          "value": "simple",
+          "disabled": false
+        }
+      ]
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[use_local_certificate]",
+      "id": "",
+      "type": "hidden",
+      "value": "1",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate_source]",
+      "id": "nfse_shared_monthly_rate",
+      "type": "checkbox",
+      "value": "simple",
+      "checked": true,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseSharedRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate_source]",
+      "id": "",
+      "type": "hidden",
+      "value": "iss",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate]",
+      "id": "nfse_settings_variable_iss_rate_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": true,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseVariableIssRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_iss_rate]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_simple_rate]",
+      "id": "nfse_settings_variable_simple_rate_",
+      "type": "checkbox",
+      "value": "1",
+      "checked": true,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {
+        "nfseVariableRate": ""
+      },
+      "options": null
+    },
+    {
+      "tag": "INPUT",
+      "name": "settings[variable_simple_rate]",
+      "id": "",
+      "type": "hidden",
+      "value": "0",
+      "checked": false,
+      "attributes": {
+        "required": null,
+        "disabled": null,
+        "min": null,
+        "max": null,
+        "step": null,
+        "pattern": null,
+        "maxlength": null,
+        "accept": null,
+        "autocomplete": null,
+        "multiple": null
+      },
+      "data": {},
+      "options": null
+    }
+  ]
+}

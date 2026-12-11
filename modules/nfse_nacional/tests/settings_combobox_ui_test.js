@@ -1,0 +1,56 @@
+'use strict';
+const fs=require('fs'),path=require('path'),cp=require('child_process'),assert=require('assert'),{JSDOM}=require('jsdom');
+const root=path.resolve(__dirname,'..');
+const fixture=String.raw`namespace NfseNacional {final class IbptTable {public static function current():self{return new self();}public function services(string $uf):array{return [['code'=>'122011200','description'=>'Serviços de pré-escola'],['code'=>'122011300','description'=>'Ensino fundamental']];}}} namespace {function nfse_nacional_model(){return new class {function settings(){return ['provider'=>['state'=>'BA']];}};}$fixture=$argv[1];$argv[1]=json_encode(['settings'=>['service'=>['national_code'=>'080101','nbs'=>'122011200']]]);require $fixture;}`;
+const pause=()=>new Promise(r=>setTimeout(r,50));
+(async()=>{
+ const html=cp.execFileSync(process.env.PHP_BIN||'php',['-r',fixture,path.join(__dirname,'fixtures/settings_organization_view.php')],{encoding:'utf8'});
+ const dom=new JSDOM(html,{url:'https://crm.example.invalid/empresa-a/admin/settings',runScripts:'outside-only',pretendToBeVisual:true});
+ const w=dom.window,d=w.document;await new Promise(r=>d.addEventListener('DOMContentLoaded',r,{once:true}));
+ for(const filename of [require.resolve('bootstrap/dist/css/bootstrap.css'),require.resolve('bootstrap-select/dist/css/bootstrap-select.css'),process.env.NFSE_TEST_CSS||path.join(root,'assets/nfse_nacional.css')]){const style=d.createElement('style');style.textContent=fs.readFileSync(filename,'utf8');d.head.appendChild(style);}
+ w.HTMLElement.prototype.scrollIntoView=function(){};w.fetch=()=>{throw Error('Abrir combobox não deve iniciar requisição');};
+ for(const filename of [require.resolve('jquery/dist/jquery.js'),require.resolve('bootstrap/dist/js/bootstrap.js'),require.resolve('bootstrap-select/dist/js/bootstrap-select.js'),path.join(root,'assets/nfse_nacional.js')])w.eval(fs.readFileSync(filename,'utf8'));
+ await pause();
+ const controls=[...d.querySelectorAll('#nfse-settings-service select[data-nfse-service-catalog],#nfse-settings-service select[data-nfse-nbs-catalog]')];assert.equal(controls.length,2);
+ const metrics=[];
+ for(const select of controls){
+  const wrapper=select.closest('.bootstrap-select'),button=wrapper&&wrapper.querySelector('button.dropdown-toggle');
+  assert(wrapper&&button&&w.jQuery(select).data('selectpicker'),'Plugin real deve estar inicializado');
+  const outer=w.getComputedStyle(wrapper),inner=w.getComputedStyle(button);
+  metrics.push({field:select.name,padding:outer.padding,border:outer.borderTopWidth,shadow:outer.boxShadow,buttonHeight:inner.height});
+  assert.equal(outer.paddingTop,'0px','Caixa externa sem espaço acima do combobox: '+JSON.stringify(metrics));
+  assert.equal(outer.paddingLeft,'0px','Caixa externa sem recuo lateral');
+  assert.equal(parseFloat(outer.borderTopWidth)||0,0,'Sem borda duplicada');assert.equal(outer.boxShadow,'none','Sem linha de sombra na caixa externa');
+  assert.equal(inner.height,'32px','Combobox com a altura dos outros campos');
+  assert.equal(inner.height,w.getComputedStyle(d.querySelector('[name="settings[service][municipal_code]"]')).height);
+  assert(wrapper.querySelector('.bs-searchbox input[type=search]'),'Busca continua disponível');
+  assert.equal(inner.display,'flex','Botão sem espaço de linha de base abaixo');
+  w.jQuery(button).trigger('click');await pause();
+  assert(wrapper.classList.contains('open'),'Lista abre pelo botão original');
+  assert.equal(button.getAttribute('aria-expanded'),'true');
+  const menu=wrapper.querySelector(':scope > .dropdown-menu');
+  wrapper.classList.remove('dropup');
+  const down=w.getComputedStyle(menu);
+  assert.equal(down.position,'absolute','Lista sobreposta sem deslocar o formulário');
+  assert.equal(down.top,'100%','Lista abre a partir da borda inferior do campo');
+  assert.equal(down.bottom,'auto');
+  assert.equal(down.marginTop,'2px','Lista deslocada 2 px abaixo do campo');
+  assert.equal(down.marginBottom,'0px','Sem intervalo abaixo da lista');
+  wrapper.classList.add('dropup');
+  const up=w.getComputedStyle(menu);
+  assert.equal(up.top,'auto','Abertura para cima permanece disponível');
+  assert.equal(up.bottom,'100%');
+  assert.equal(up.marginTop,'0px');assert.equal(up.marginBottom,'0px');
+  wrapper.classList.remove('dropup');
+  w.jQuery(button).trigger('click');
+  assert(!wrapper.classList.contains('open'),'Lista fecha pelo botão original');
+  assert.equal(button.getAttribute('aria-expanded'),'false');
+ }
+ const nbs=controls.find(e=>e.hasAttribute('data-nfse-nbs-catalog'));const nbsPicker=w.jQuery(nbs).data('selectpicker');
+ nbsPicker.$searchbox.val('fundamental').trigger('input');await pause();
+ assert(nbsPicker.selectpicker.search.data.some(item=>String(item.text).includes('fundamental')),'Pesquisa filtra o catálogo NBS');
+ w.jQuery(nbs).selectpicker('val','122011300');
+ assert.equal(nbs.value,'122011300');assert.equal(new w.FormData(d.getElementById('settings-form')).get('settings[service][nbs]'),'122011300','Seleção permanece no formulário original');
+ const code=controls.find(e=>e.hasAttribute('data-nfse-service-catalog'));assert.equal(code.value,'080101','Código de serviço preservado');
+ console.log('OK: Bootstrap Select real; '+JSON.stringify(metrics)+'; listas 2 px abaixo do campo, abertura para cima preservada, pesquisa, seleção e formulário preservados.');dom.window.close();
+})().catch(error=>{console.error(error);process.exit(1);});

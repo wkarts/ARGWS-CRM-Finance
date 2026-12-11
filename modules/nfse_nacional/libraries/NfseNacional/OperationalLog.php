@@ -287,7 +287,7 @@ final class OperationalLog
                 }
             } elseif ($key === 'event_type') {
                 if (is_string($value) && preg_match('/^[0-9]{6}$/D', $value)) { $out[$key] = $value; }
-            } elseif (in_array($key, ['request_sha256', 'response_sha256'], true)) {
+            } elseif (in_array($key, ['request_sha256', 'response_sha256', 'response_dps_id_sha256'], true)) {
                 if (is_string($value) && preg_match('/\A[a-f0-9]{64}\z/D', $value)) { $out[$key] = $value; }
             } elseif ($key === 'correlation_id') {
                 if (is_string($value) && preg_match('/\A(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\z/Di', $value)) { $out[$key] = strtolower($value); }
@@ -305,6 +305,8 @@ final class OperationalLog
                 if (is_string($value) && in_array($value, ['fiscal', 'compatible', 'message', 'unknown'], true)) { $out[$key] = $value; }
             } elseif ($key === 'response_environment') {
                 if (is_int($value) && in_array($value, [0, 1, 2], true)) { $out[$key] = $value; }
+            } elseif ($key === 'response_dps_id_state') {
+                if (is_string($value) && in_array($value, ['missing', 'null', 'empty', 'invalid', 'matches', 'mismatch'], true)) { $out[$key] = $value; }
             } elseif ($key === 'response_environment_status') {
                 if (is_string($value) && in_array($value, ['unspecified', 'matches', 'mismatch', 'invalid', 'missing'], true)) { $out[$key] = $value; }
             } elseif (in_array($key, ['service', 'operation_status', 'response_type', 'exception_class', 'reason', 'stage'], true)) {

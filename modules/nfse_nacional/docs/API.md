@@ -1,6 +1,6 @@
 # Integração com a NFS-e Nacional
 
-Pesquisa técnica realizada em 10/11/2026. Os endpoints e leiautes devem ser acompanhados nas publicações oficiais quando houver nova versão.
+Pesquisa inicial em 10/11/2026; contratos de produção revisados em 10/12/2026. Os endpoints e leiautes devem ser acompanhados nas publicações oficiais quando houver nova versão.
 
 ## Fontes principais
 
@@ -26,7 +26,7 @@ Não existe no contrato utilizado uma autenticação de emissão por usuário/se
 
 | Serviço | Produção | Produção restrita |
 | --- | --- | --- |
-| SEFIN | `https://sefin.nfse.gov.br/SefinNacional` | `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional` |
+| SEFIN | 1.01: `https://sefin.nfse.gov.br/SefinNacional`; 1.02: `https://sefin.nfse.gov.br/v2` | `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional` |
 | Parâmetros | `https://adn.nfse.gov.br/parametrizacao` | `https://adn.producaorestrita.nfse.gov.br/parametrizacao` |
 | Distribuição ADN | `https://adn.nfse.gov.br/contribuintes` | `https://adn.producaorestrita.nfse.gov.br/contribuintes` |
 | Consulta pública | `https://www.nfse.gov.br/ConsultaPublica/` | `https://www.producaorestrita.nfse.gov.br/ConsultaPublica/` |
@@ -122,10 +122,14 @@ O município, o regime tributário, o serviço, a retenção, a competência e o
 
 As distribuições selecionadas são:
 
-- **Produção:** `20260209`, DPS v1.01.
-- **Produção restrita:** `20261020`, DPS v1.01.
+- **Produção 1.01:** `20260209`, API `/SefinNacional`.
+- **Produção 1.02:** `production-20261208`, API `/v2`.
+- **Homologação 1.01:** `20261020`, pacote histórico correspondente ao gerador dessa combinação.
+- **Homologação 1.02:** `20261208`, pacote atual publicado. Ambos usam o endereço oficial de produção restrita.
 
-No esquema de testes, `finNFSe` está em `infDPS`, a posição de `cNBS` mudou e `CST`/`cClassTrib` foram reposicionados. O builder respeita os arquivos de cada ambiente. A publicação da NT 009 não autoriza presumir que todas as suas alterações já estejam em produção.
+No leiaute 1.02, `finNFSe` e `indDest` estão em `infDPS`, a posição de `cNBS` mudou e `CST`/`cClassTrib` foram reposicionados. O builder respeita o contrato fixado no documento. Um único seletor permite escolher 1.01, 1.02 ou mais recente suportada (1.02) para os dois ambientes. Trocar produção/homologação não altera essa escolha. Novos documentos fixam a combinação; os existentes a conservam. Atualizar um XSD não altera a versão selecionada. A 1.2.8 remove a trava local de envio 1.01 em homologação, sem afirmar que o serviço atual aceita esse contrato histórico: a resposta da SEFIN é preservada. Consulte ATUALIZACAO_128.md.
+
+A manutenção dos esquemas é feita em Configurações → NFS-e → IBPT e esquemas XML, com verificação diária pelo cron e botão manual. Downloads usam exclusivamente HTTPS no Portal Nacional. O contrato completo de DPS e pedidos de evento é comparado com o suportado pelo gerador. Mudanças de estrutura, restrições ou versões ficam baixadas e pendentes de uma atualização do módulo. A validação fiscal usa somente arquivos locais.
 
 A implementação básica de IBS/CBS informa finalidade regular, indicador de operação, consumidor final, classificação tributária e destinatário igual ao tomador. Grupos especiais e cálculos avançados não são inferidos pelo módulo. A ausência de um grupo exigido pela operação resulta em rejeição ou impedimento; não é preenchida com valores inventados.
 

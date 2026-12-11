@@ -7,16 +7,18 @@ namespace NfseNacional;
 final class ApiClient
 {
     private string $environment;
+    private string $layoutVersion;
     private Certificate $certificate;
     private $transport;
     private $observer;
     private const MAX_RESPONSE = 4194304;
     private const MAX_XML = 16777216;
 
-    public function __construct(string $environment, Certificate $certificate, ?callable $transport = null, ?callable $observer = null)
+    public function __construct(string $environment, Certificate $certificate, ?callable $transport = null, ?callable $observer = null, ?string $layoutVersion = null)
     {
         if (!in_array($environment, ['1', '2'], true)) { throw new \InvalidArgumentException('Ambiente fiscal inválido.'); }
         $this->environment = $environment;
+        $this->layoutVersion = IntegrationProfile::version($environment, $layoutVersion);
         $this->certificate = $certificate;
         $this->transport = $transport;
         $this->observer = $observer;
@@ -24,6 +26,7 @@ final class ApiClient
 
     public function submit(string $signedXml): array
     {
+        IntegrationProfile::assertEmissionAllowed($this->environment, $this->layoutVersion);
         if (!XmlSigner::verify($signedXml)) { throw new \InvalidArgumentException('Assinatura XML inválida. A DPS não foi transmitida.'); }
         $doc = XmlSigner::loadSafe($signedXml);
         $xp = new \DOMXPath($doc);
@@ -32,13 +35,14 @@ final class ApiClient
         if ($xp->evaluate('string(/n:DPS/n:infDPS/n:tpAmb)') !== $this->environment) {
             throw new \InvalidArgumentException('O ambiente da DPS difere do ambiente da conexão.');
         }
+        IntegrationProfile::assertSubmission($this->environment, $this->layoutVersion, IntegrationProfile::xmlVersion($signedXml));
         $provider = $xp->evaluate('string(/n:DPS/n:infDPS/n:prest/n:CNPJ)')
             ?: $xp->evaluate('string(/n:DPS/n:infDPS/n:prest/n:CPF)');
         $this->certificate->assertUsable($provider);
         $zip = gzencode($signedXml, 9);
         if ($zip === false) { throw new \RuntimeException('Falha ao compactar a DPS.'); }
         return $this->request('POST', '/nfse', ['dpsXmlGZipB64' => base64_encode($zip)], false, function (array $result) use ($id, $signedXml): void {
-            if (array_key_exists('idDps', $result) && $result['idDps'] !== $id) {
+            if (!self::matchesDpsEnvelope($result, $id)) {
                 throw new ApiException('A resposta não confirma o identificador da DPS enviada. Consulte a situação antes de qualquer nova transmissão.', 200, true);
             }
             $this->assertNfseResult($result);
@@ -51,7 +55,14 @@ final class ApiClient
             }
             try { DpsCorrelation::assertMatches($signedXml, $authorizedXml); }
             catch (\Throwable $error) { throw new ApiException(DpsCorrelation::MISMATCH, 200, true, [], $error); }
-        });
+        }, $id);
+    }
+
+    /** Optional envelope ID never substitutes the mandatory XML/content correlation. */
+    public static function matchesDpsEnvelope(array $response, string $expected): bool
+    {
+        if (!array_key_exists('idDps', $response) || $response['idDps'] === null || $response['idDps'] === '') { return true; }
+        return is_string($response['idDps']) && hash_equals($expected, $response['idDps']);
     }
 
     public function findByDps(string $dpsId): ?array
@@ -61,11 +72,11 @@ final class ApiClient
         }
         try {
             return $this->request('GET', '/dps/' . rawurlencode($dpsId), null, false, function (array $result) use ($dpsId): void {
-                if ((array_key_exists('idDps', $result) && $result['idDps'] !== $dpsId) || !self::validAccessKey((string) ($result['chaveAcesso'] ?? ''))) {
+                if (!self::matchesDpsEnvelope($result, $dpsId) || !self::validAccessKey((string) ($result['chaveAcesso'] ?? ''))) {
                     throw new ApiException('A consulta da DPS retornou identificação inconsistente. Tente consultar novamente.', 200, true);
                 }
                 $this->assertEnvironment($result);
-            });
+            }, $dpsId);
         }
         catch (ApiException $e) { if ($e->httpStatus() === 404 && !$e->isUncertain()) { return null; } throw $e; }
     }
@@ -241,12 +252,12 @@ final class ApiClient
         }
     }
 
-    private function request(string $method, string $path, ?array $payload = null, bool $parameters = false, ?callable $validate = null): array
+    private function request(string $method, string $path, ?array $payload = null, bool $parameters = false, ?callable $validate = null, ?string $expectedDpsId = null): array
     {
         $this->certificate->assertUsable();
         $base = $parameters
             ? ($this->environment === '1' ? 'https://adn.nfse.gov.br/parametrizacao' : 'https://adn.producaorestrita.nfse.gov.br/parametrizacao')
-            : ($this->environment === '1' ? 'https://sefin.nfse.gov.br/SefinNacional' : 'https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional');
+            : (IntegrationProfile::sefin($this->environment, $this->layoutVersion));
         $body = $payload === null ? null : json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
         $source = $parameters ? 'o serviço de parâmetros municipais do ADN' : 'a SEFIN';
         $origin = $parameters ? 'do serviço de parâmetros municipais do ADN' : 'da SEFIN';
@@ -298,6 +309,13 @@ final class ApiClient
             $event['response_type'] = strpos($trimmed, '{') === 0 ? 'json_object' : (strpos($trimmed, '[') === 0 ? 'json_array' : 'json_scalar');
             if (!is_array($data) || $event['response_type'] !== 'json_object') {
                 throw new ApiException('Formato inesperado na resposta ' . $origin . ' (HTTP ' . $status . ').' . $hint, $status, true);
+            }
+            if ($expectedDpsId !== null) {
+                $reportedId = $data['idDps'] ?? null;
+                $event['response_dps_id_state'] = !array_key_exists('idDps', $data) ? 'missing'
+                    : ($reportedId === null ? 'null' : ($reportedId === '' ? 'empty'
+                        : (!is_string($reportedId) ? 'invalid' : (hash_equals($expectedDpsId, $reportedId) ? 'matches' : 'mismatch'))));
+                if (is_string($reportedId)) { $event['response_dps_id_sha256'] = hash('sha256', $reportedId); }
             }
             if (array_key_exists('tipoAmbiente', $data)) {
                 $reported = $data['tipoAmbiente'];

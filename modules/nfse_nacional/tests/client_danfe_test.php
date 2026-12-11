@@ -21,8 +21,13 @@ namespace {
     function nfse_nacional_status_label($status): string { return (string) $status; }
     function form_open($action, $attributes = []): string { return '<form method="post" action="' . htmlspecialchars($action, ENT_QUOTES) . '">'; }
     function form_close(): string { return '</form>'; }
+    function db_prefix(): string { return 'fixture_'; }
     function get_instance(): object {
-        return (object) ['security' => new class {
+        return (object) ['db' => new class {
+            public function where(...$args) { return $this; }
+            public function get($table) { return $this; }
+            public function result_array(): array { return []; }
+        }, 'load' => new class { public function model($name): void {} }, 'payment_modes_model' => new stdClass(), 'security' => new class {
             public function get_csrf_token_name(): string { return 'fixture_csrf'; }
             public function get_csrf_hash(): string { return 'fixture-token'; }
         }];

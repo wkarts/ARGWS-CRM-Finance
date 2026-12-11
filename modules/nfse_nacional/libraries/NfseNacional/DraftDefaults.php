@@ -33,6 +33,11 @@ final class DraftDefaults
                     && (string) $value === (string) $stored[$group][$key]) { unset($input[$group][$key]); }
             }
         }
+        if (is_array($input['provider_tax'] ?? null)) {
+            foreach ($input['provider_tax'] as $key => $value) {
+                if (is_string($value) && array_key_exists($key, $stored['provider'] ?? []) && $value === $stored['provider'][$key]) { unset($input['provider_tax'][$key]); }
+            }
+        }
         if (isset($input['send_provider_im']) && $input['send_provider_im'] === ($stored['provider']['send_municipal_registration'] ?? '1')) {
             unset($input['send_provider_im']);
         }

@@ -534,6 +534,52 @@
         if (state.timer) { window.clearTimeout(state.timer); state.timer = null; }
         refreshIbptManager(panel);
     }
+    function schemaFeedback(panel, state, message) {
+        if (!panel) { return; }
+        var labels = {bundled: ['Local disponível', 'default'], current: ['Atualizado', 'success'], historical: ['Histórico local', 'default'], pending: ['Compatibilização pendente', 'warning'], failed: ['Falha ao atualizar', 'warning'], loading: ['Verificando…', 'info']};
+        var label = labels[state] || ['Consultar detalhes', 'default'];
+        var badge = panel.querySelector('[data-nfse-schema-status]');
+        if (badge) { badge.className = 'label label-' + label[1]; badge.textContent = label[0]; }
+        var feedback = panel.querySelector('[data-nfse-schema-feedback]');
+        if (feedback) { feedback.textContent = message || label[0]; }
+    }
+    function applySchemaState(panel, state) {
+        if (!panel || !plainObject(state)) { return; }
+        ['version', 'origin', 'package', 'checked_at', 'message', 'pending_package'].forEach(function (key) {
+            if (!Object.prototype.hasOwnProperty.call(state, key)) { return; }
+            var node = panel.querySelector('[data-nfse-schema-field="' + key + '"]');
+            var value = typeof state[key] === 'string' && state[key] ? state[key] : '—';
+            if (key === 'checked_at') { value = ibptManagerDate(state[key]).replace(', ', ' ').replace(/:\d{2}$/, ''); }
+            if (node) { node.textContent = value; }
+        });
+    }
+    function toggleSchemaDetails(button) {
+        var panel = button.closest('[data-nfse-schema]');
+        var row = panel && panel.querySelector('[data-nfse-schema-detail-row]');
+        if (!row) { return; }
+        row.hidden = !row.hidden;
+        button.setAttribute('aria-expanded', row.hidden ? 'false' : 'true');
+    }
+    async function refreshSchemas(button) {
+        var root = rootOf(button), form = root && root.closest('form');
+        if (!root || activeRequests.has(root) || (form && activeRequests.has(form))) { return; }
+        activeRequests.add(root); if (form) { activeRequests.add(form); } busy(button, true);
+        var panel = button.closest('[data-nfse-schema]');
+        schemaFeedback(panel, 'loading');
+        try {
+            var payload = await request(button, button.dataset.nfseUrl);
+            var state = payload.data && payload.data.schema;
+            applySchemaState(panel, state);
+            schemaFeedback(panel, state && state.state, payload.message);
+        } catch (error) {
+            var message = error.name === 'AbortError' ? 'A consulta demorou além do esperado. Tente verificar os esquemas novamente.' : error.message;
+            applySchemaState(panel, error.payload && error.payload.data && error.payload.data.schema);
+            var detail = panel && panel.querySelector('[data-nfse-schema-field="message"]');
+            if (detail) { detail.textContent = [message].concat(errorTexts(error.errors)).join(' '); }
+            schemaFeedback(panel, 'failed', message);
+        }
+        finally { busy(button, false); activeRequests.delete(root); if (form) { activeRequests.delete(form); } }
+    }
     async function refreshIbptTable(button) {
         if (!await confirmInModule(button, 'Confirmar a atualização da tabela IBPT?')) { return; }
         var panel = button.closest('[data-nfse-ibpt-manager]');
@@ -1645,10 +1691,12 @@
             openInvoiceContext(gridAction);
         }, true);
         document.addEventListener('click', function (event) {
-            var button = event.target.closest('[data-nfse-document-action], .nfse-action, [data-nfse-new-recipient], [data-nfse-edit-recipient], [data-nfse-clone-recipient], [data-nfse-open-invoice], [data-nfse-lookup], [data-nfse-ibpt-refresh], [data-nfse-ibpt-import]');
+            var button = event.target.closest('[data-nfse-document-action], .nfse-action, [data-nfse-new-recipient], [data-nfse-edit-recipient], [data-nfse-clone-recipient], [data-nfse-open-invoice], [data-nfse-lookup], [data-nfse-ibpt-refresh], [data-nfse-ibpt-import], [data-nfse-schema-refresh], [data-nfse-schema-details]');
             if (!button || button.disabled) { return; }
             event.preventDefault();
-            if (button.hasAttribute('data-nfse-ibpt-refresh')) { refreshIbptTable(button); }
+            if (button.hasAttribute('data-nfse-schema-details')) { toggleSchemaDetails(button); }
+            else if (button.hasAttribute('data-nfse-schema-refresh')) { refreshSchemas(button); }
+            else if (button.hasAttribute('data-nfse-ibpt-refresh')) { refreshIbptTable(button); }
             else if (button.hasAttribute('data-nfse-ibpt-import')) { importIbptTable(button); }
             else if (button.hasAttribute('data-nfse-lookup')) { lookupRegistration(button); }
             else if (button.hasAttribute('data-nfse-open-invoice')) { openInvoiceContext(button); }
@@ -1662,6 +1710,10 @@
             if (event.target.matches('#invoice-form select#clientid[name="clientid"]')) { loadInvoiceRecipientOptions(event.target.closest('form'), false); }
             var root = rootOf(event.target);
             if (!root) { return; }
+            if (root.hasAttribute('data-nfse-settings') && event.target.name === 'settings[auth_method]' && event.target.value === 'username_password') {
+                var loginOptions = root.querySelector('[data-nfse-login-options]');
+                if (loginOptions) { loginOptions.open = true; }
+            }
             if (event.target.matches('[data-nfse-profile-inherit]')) {
                 var field = event.target.closest('[data-nfse-profile-field][data-nfse-profile-group]');
                 if (field) { renderProfileField(field); refreshServiceCatalogs(field); }
@@ -1687,7 +1739,12 @@
         });
         document.addEventListener('invalid', function (event) {
             var root = rootOf(event.target);
-            if (!root || !window.jQuery || !window.jQuery.fn.tab) { return; }
+            if (!root) { return; }
+            // Reveal collapsed options before the browser focuses the invalid field.
+            for (var detail = event.target.parentElement; detail && detail !== root; detail = detail.parentElement) {
+                if (detail.tagName === 'DETAILS') { detail.open = true; }
+            }
+            if (!window.jQuery || !window.jQuery.fn.tab) { return; }
             var panes = [];
             for (var parent = event.target.parentElement; parent && parent !== root; parent = parent.parentElement) {
                 if (parent.classList.contains('tab-pane')) { panes.unshift(parent); }

@@ -42,8 +42,8 @@ class Nfse_nacional extends AdminController
         $this->load->model('nfse_nacional/nfse_nacional_model');
         $this->fiscal = $this->nfse_nacional_model;
         $this->logFactory = static fn(): OperationalLog => OperationalLog::current();
-        $this->service = new Service($this->fiscal, fn($environment, $certificate): ApiClient =>
-            new ApiClient($environment, $certificate, null, fn(array $event) => $this->recordApi($event)));
+        $this->service = new Service($this->fiscal, fn($environment, $certificate, $version): ApiClient =>
+            new ApiClient($environment, $certificate, null, fn(array $event) => $this->recordApi($event), $version));
         $this->output->enable_profiler(false);
         $this->output->set_header('Cache-Control: no-store, private, max-age=0')->set_header('Pragma: no-cache')->set_header('X-Content-Type-Options: nosniff');
     }
@@ -472,6 +472,14 @@ class Nfse_nacional extends AdminController
                 'ibpt_valid_to' => $table['valid_to'] ?? ''];
             return ['message' => $table['refresh_message'] ?: $table['message'], 'data' => ['ibpt_table' => $table]];
         }, 'ibpt.refresh', []);
+    }
+
+    public function schema_refresh($environment, $version = null): void
+    {
+        $this->mutation('settings', function () use ($environment, $version) {
+            $state = \NfseNacional\SchemaManager::current()->refresh((string) $environment, true, $version === null ? null : (string) $version);
+            return ['message' => $state['message'], 'data' => ['schema' => $state]];
+        }, 'schema.refresh', []);
     }
 
     /** Imports a local CSV into the active issuer's protected table cache only. */
@@ -961,10 +969,12 @@ class Nfse_nacional extends AdminController
             $publicDocument = $this->service->publicDocument($doc);
             $officialTax = $publicDocument['tax_summary']['iss'] ?? null;
             $data = ['title' => 'NFS-e — Rascunho #' . $id, 'document' => $publicDocument, 'draft' => $draft, 'invoice_values_review_required' => $needsReview,
-                'has_submitted_dps' => !empty($doc['request_enc']) && (int) ($doc['attempts'] ?? 0) > 0,
+                'provider_tax_settings_differ' => (int) ($doc['attempts'] ?? 0) > 0 && in_array($doc['status'], ['draft', 'ready', 'rejected'], true)
+                    && \NfseNacional\ProviderTax::differs($draft['provider'], $this->fiscal->settings()['provider']),
+                'has_submitted_dps' => (!empty($doc['request_enc']) || !empty(\NfseNacional\FiscalStatus::metadata($doc)['last_submitted_dps_enc'])) && (int) ($doc['attempts'] ?? 0) > 0,
                 'official_tax_summary' => is_array($officialTax) && !empty($officialTax['official']) ? $officialTax : null,
                 'replacement_document_id' => $replacement ? (int) $replacement['id'] : null, 'original_document_id' => (int) ($doc['replacement_of_id'] ?? 0),
-                'can_recover_by_key' => in_array($doc['status'], ['uncertain', 'processing', 'rejected'], true) && (int) $doc['attempts'] > 0 && !empty($doc['dps_id']) && !empty($doc['request_enc']),
+                'can_recover_by_key' => in_array($doc['status'], ['uncertain', 'processing', 'rejected', 'draft', 'ready'], true) && (int) $doc['attempts'] > 0 && !empty($doc['dps_id']) && (!empty($doc['request_enc']) || !empty(\NfseNacional\FiscalStatus::metadata($doc)['last_submitted_dps_enc'])),
                 'events' => $this->fiscal->events($id), 'recipients' => $orphan ? [] : $this->fiscal->recipientsForInvoice((int) $doc['client_id'], $invoice),
                 'client' => $client, 'invoice' => $invoice, 'orphan_document' => $orphan,
                 'danfe_status' => Danfe::diagnostics(), 'fiscal_status' => $this->service->fiscalStatus($doc),
@@ -1109,8 +1119,8 @@ class Nfse_nacional extends AdminController
 
     private function lifecycleService(): LifecycleService
     {
-        return new LifecycleService($this->fiscal, fn($environment, $certificate): EventClient =>
-            new EventClient($environment, $certificate, null, fn(array $event) => $this->recordApi($event)));
+        return new LifecycleService($this->fiscal, fn($environment, $certificate, $version): EventClient =>
+            new EventClient($environment, $certificate, null, fn(array $event) => $this->recordApi($event), $version));
     }
 
     public function retry_same($id): void
@@ -1223,7 +1233,7 @@ class Nfse_nacional extends AdminController
             $document = $result['data']['document'] ?? [];
             $status = $document['status'] ?? 'success';
             $uncertain = in_array($status, ['uncertain', 'processing'], true);
-            $warning = ($operation === 'national.sync' && !empty($result['data']['run']['last_error'])) || $uncertain || $status === 'rejected' || !empty($document['delivery_warning']) || !empty($document['tax_summary']['ibpt_error'])
+            $warning = ($operation === 'schema.refresh' && ($result['data']['schema']['state'] ?? '') !== 'current') || ($operation === 'national.sync' && !empty($result['data']['run']['last_error'])) || $uncertain || $status === 'rejected' || !empty($document['delivery_warning']) || !empty($document['tax_summary']['ibpt_error'])
                 || (str_starts_with($operation, 'registration.') && empty($result['data']['fields']))
                 || ($operation === 'ibpt.refresh' && (($result['data']['ibpt_table']['status'] ?? '') !== 'current'
                     || in_array($result['data']['ibpt_table']['refresh_state'] ?? '', ['failed', 'throttled'], true)));
@@ -1261,6 +1271,16 @@ class Nfse_nacional extends AdminController
 
     private function respond(array $data, int $status = 200): void
     {
+        // Reservation/validation can persist a new hash even when the API rejects the request.
+        // Return the scoped public snapshot so the same open form can retry with the current hash.
+        if (empty($data['ok']) && nfse_nacional_can('view') && in_array($this->operationName, ['draft.prepare', 'invoice.emit', 'document.validate', 'document.transmit', 'document.retry', 'document.reconcile', 'document.numbering'], true)) {
+            $documentId = $this->operationContext['document_id'] ?? $this->preparedDocumentId;
+            if (is_scalar($documentId) && ctype_digit((string) $documentId) && (int) $documentId > 0) {
+                try {
+                    $data['data']['document'] = $this->service->publicDocument($this->fiscal->document((int) $documentId));
+                } catch (Throwable $ignored) { /* Never mask the original error or cross the model's company scope. */ }
+            }
+        }
         if ($this->operationRecorded && $this->correlationId !== null) {
             $data['data'] = $data['data'] ?? [];
             $data['data']['correlation_id'] = $this->correlationId;
@@ -1375,7 +1395,7 @@ class Nfse_nacional extends AdminController
             'municipality.consult' => 'Consulta do convênio municipal', 'api.municipality' => 'Resposta do convênio municipal',
             'registration.cnpj' => 'Consulta de CNPJ', 'registration.cep' => 'Consulta de CEP', 'registration.lookup' => 'Consulta cadastral',
             'ibpt.lookup' => 'Consulta dos tributos aproximados', 'ibpt.refresh' => 'Atualização da tabela IBPT',
-            'ibpt.import' => 'Importação do arquivo IBPT',
+            'ibpt.import' => 'Importação do arquivo IBPT', 'schema.refresh' => 'Atualização dos esquemas XML',
             'settings.save' => 'Configurações e certificado A1', 'certificate.remove' => 'Remoção do certificado local',
             'client.profile.save' => 'Perfil fiscal do cliente', 'recipient.save' => 'Cadastro de tomador', 'recipient.delete' => 'Remoção de tomador',
             'draft.prepare' => 'Preparação do rascunho', 'draft.save' => 'Gravação do rascunho', 'draft.delete' => 'Exclusão do rascunho',

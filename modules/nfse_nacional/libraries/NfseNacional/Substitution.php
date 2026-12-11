@@ -50,6 +50,7 @@ final class Substitution
             if ((int) $invoice->clientid !== (int) $original['client_id']) { throw new \RuntimeException('O vínculo da fatura com o cliente foi alterado.'); }
             $draft['substitution'] = self::parameters(['access_key' => $note->accessKey(), 'reason_code' => $code, 'reason' => $reason]);
             $draft['environment'] = $original['environment'];
+            $draft['layout_version'] = (new Service($model))->layoutVersion($original);
             $draft['invoice_values_acknowledged'] = '0';
             unset($draft['issued_at']);
             return $model->createSubstitution($original, $draft, $invoice);

@@ -121,3 +121,67 @@
 .nfse-emission-page .nfse-emission-preferences{margin-top:4px}
 @media(max-width:991px){.nfse-emission-page .nfse-fiscal-overview{grid-template-columns:minmax(0,1fr)}.nfse-emission-page .nfse-party-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nfse-emission-page .nfse-party-card:last-child{grid-column:1/-1}}
 @media(max-width:575px){.nfse-emission-page .nfse-party-grid{grid-template-columns:minmax(0,1fr)}.nfse-emission-page .nfse-fiscal-overview .nfse-actions{align-items:stretch}.nfse-emission-page .nfse-fiscal-overview .btn{white-space:normal;text-align:left;max-width:100%}}
+/* Compact settings resources; all rules stay inside the module. */
+.nfse-root .nfse-resource-panel{border:1px solid #e2e5e9;border-radius:5px;padding:12px 14px;margin:0 0 14px;background:#fff;font-size:13px}
+.nfse-root .nfse-resource-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.nfse-root .nfse-resource-heading h4{font-size:16px;margin:0}
+.nfse-root .nfse-resource-heading .checkbox{margin:0}
+.nfse-root .nfse-resource-summary{display:grid;grid-template-columns:minmax(0,.5fr) minmax(0,.8fr) minmax(0,1.5fr) minmax(0,1fr);gap:10px;padding:10px 12px;background:#f6f7f9;border-radius:4px}
+.nfse-root .nfse-resource-panel dl{margin:0;min-width:0}
+.nfse-root .nfse-resource-panel dt{font-size:12px;font-weight:600;color:#626b77;margin-bottom:4px}
+.nfse-root .nfse-resource-panel dd{overflow-wrap:anywhere}
+.nfse-root .nfse-resource-panel .label{display:inline-block;white-space:normal;text-align:left;font-size:12px;line-height:1.25;padding:3px 6px}
+.nfse-root .nfse-resource-note{color:#626b77;margin:8px 0;font-size:12px}
+.nfse-root .nfse-resource-details{border-top:1px solid #e9ecf0;padding:9px 0 0;margin-top:9px}
+.nfse-root .nfse-resource-details>summary{cursor:pointer;color:#364152;font-weight:500;width:fit-content}
+.nfse-root .nfse-resource-details>summary:focus-visible,.nfse-root .nfse-resource-table-wrap:focus-visible{outline:2px solid #337ab7;outline-offset:3px}
+.nfse-root .nfse-resource-details[open]>summary{margin-bottom:12px}
+.nfse-root .nfse-resource-panel .help-block{font-size:12px;line-height:1.5;margin:5px 0 9px}
+.nfse-root .nfse-resource-panel .alert{font-size:13px;padding:8px 10px;margin:8px 0}
+.nfse-root .nfse-resource-metadata{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin:10px 0}
+.nfse-root .nfse-resource-import{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.nfse-root .nfse-resource-import .form-group{min-width:0;margin-bottom:0}
+.nfse-root .nfse-resource-import input{max-width:100%}
+.nfse-root .nfse-resource-table-wrap{overflow-x:auto;max-width:100%}
+.nfse-root .nfse-resource-table{width:100%;min-width:650px;margin:0;table-layout:fixed;font-size:13px}
+.nfse-root .nfse-resource-table>thead>tr>th{background:#f6f7f9;color:#626b77;font-size:12px;font-weight:600;border-bottom:1px solid #e2e5e9}
+.nfse-root .nfse-resource-table>thead>tr>th:nth-child(1){width:18%}
+.nfse-root .nfse-resource-table>thead>tr>th:nth-child(2){width:10%}
+.nfse-root .nfse-resource-table>thead>tr>th:nth-child(3){width:24%}
+.nfse-root .nfse-resource-table>thead>tr>th:nth-child(4){width:23%}
+.nfse-root .nfse-resource-table>thead>tr>th:nth-child(5){width:25%}
+.nfse-root .nfse-resource-table>tbody+tbody{border-top:0}
+.nfse-root .nfse-resource-table>tbody>tr>td,.nfse-root .nfse-resource-table>tbody>tr>th{padding:9px 8px;vertical-align:middle;border-top:1px solid #e9ecf0;font-weight:400}
+.nfse-root .nfse-resource-table [data-nfse-schema-detail-row]>td{background:#f8f9fb;padding:6px 12px 12px}
+.nfse-root .nfse-resource-actions{display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.nfse-root .nfse-resource-actions .btn{padding:4px 7px;font-size:12px}
+.nfse-root .nfse-resource-history{display:block;color:#707986;font-size:11px;margin-top:2px}
+.nfse-root .nfse-resource-message{margin:6px 0 8px;overflow-wrap:anywhere}
+@media(max-width:767px){.nfse-root .nfse-resource-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.nfse-root .nfse-resource-metadata{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.nfse-root .nfse-resource-panel{padding:10px}.nfse-root .nfse-resource-import,.nfse-root .nfse-resource-metadata{grid-template-columns:minmax(0,1fr)}}
+/* Settings tabs share compact cards; native controls and names are preserved. */
+.nfse-root .nfse-settings-card .form-group{margin-bottom:10px;min-width:0}
+.nfse-root .nfse-settings-card .form-group>label,.nfse-root .nfse-settings-disclosure .form-group>label{font-size:13px;margin-bottom:4px}
+.nfse-root .nfse-settings-card .form-control:not(textarea):not([type=file]):not(.bootstrap-select),.nfse-root .nfse-settings-disclosure .form-control:not(textarea):not([type=file]):not(.bootstrap-select){height:32px;min-height:32px;padding:5px 8px;font-size:13px}
+.nfse-root .nfse-settings-card textarea.form-control{font-size:13px;min-height:60px;resize:vertical}
+.nfse-root .nfse-settings-card .nfse-service-field>.bootstrap-select{display:block;width:100%;max-width:100%;height:auto;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+.nfse-root .nfse-settings-card .bootstrap-select>.dropdown-toggle{height:32px;min-height:32px;padding:5px 28px 5px 8px;line-height:20px;font-size:13px}
+/* Keep a controlled 2px gap below the catalog button, without an inline baseline. */
+.nfse-root .nfse-settings-card .nfse-service-field>.bootstrap-select>.dropdown-toggle{display:flex;float:none}
+.nfse-root .nfse-settings-card .nfse-service-field>.bootstrap-select>.dropdown-menu{top:100%;bottom:auto;margin:2px 0 0}
+.nfse-root .nfse-settings-card .nfse-service-field>.bootstrap-select.dropup>.dropdown-menu{top:auto;bottom:100%;margin:0}
+.nfse-root .nfse-settings-card .row{margin-left:-6px;margin-right:-6px}
+.nfse-root .nfse-settings-card .row>[class*="col-"]{padding-left:6px;padding-right:6px}
+.nfse-root .nfse-settings-card .checkbox{margin-top:7px;margin-bottom:10px}
+.nfse-root .nfse-settings-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+.nfse-root .nfse-settings-subgroup{background:#f6f7f9;border:1px solid #e9ecf0;border-radius:4px;padding:10px 12px;min-width:0}
+.nfse-root .nfse-settings-subgroup h5{font-size:13px;font-weight:600;margin:0 0 12px}
+.nfse-root .nfse-settings-subgroup .form-group:last-child{margin-bottom:0}
+.nfse-root .nfse-settings-disclosure>summary{font-size:14px;color:#364152;font-weight:500;cursor:pointer}
+.nfse-root .nfse-settings-disclosure[open]>summary{margin-bottom:14px}
+.nfse-root .nfse-resource-details>summary,.nfse-root .nfse-settings-disclosure>summary{display:flex;align-items:baseline;gap:7px;list-style:none}
+.nfse-root .nfse-resource-details>summary::-webkit-details-marker,.nfse-root .nfse-settings-disclosure>summary::-webkit-details-marker{display:none}
+.nfse-root .nfse-resource-details>summary::before,.nfse-root .nfse-settings-disclosure>summary::before{content:'›';display:inline-block;font-size:18px;line-height:1;flex:0 0 10px;transform-origin:center}
+.nfse-root .nfse-resource-details[open]>summary::before,.nfse-root .nfse-settings-disclosure[open]>summary::before{transform:rotate(90deg)}
+.nfse-root .nfse-settings-disclosure>summary:focus-visible{outline:2px solid #337ab7;outline-offset:3px}
+.nfse-root .nfse-settings-card fieldset{min-width:0}

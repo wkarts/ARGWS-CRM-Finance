@@ -292,7 +292,7 @@ namespace {
     $rejected = new PreviewMemoryModel($draft); $rejected->installCertificate($pfx);
     $rejected->doc['status'] = 'rejected'; $rejected->doc['attempts'] = 1;
     $rejected->doc['dps_id'] = $dpsId; $rejected->doc['dps_series'] = '1'; $rejected->doc['dps_number'] = '1';
-    $rejected->doc['request_enc'] = $rejected->crypto()->encrypt('DPS ANTERIOR REJEITADA');
+    $rejected->doc['request_enc'] = $rejected->crypto()->encrypt(\NfseNacional\XmlSigner::sign($dps, \NfseNacional\Certificate::fromPkcs12($pfx, 'preview-offline', '11222333000181')));
     $retryService = new Service($rejected, $noNetwork);
     previewAssert($retryService->fiscalStatus($rejected->doc)['transmission_label'] === 'Envio rejeitado; sem autorização', 'rejeição é distinguida de rascunho nunca enviado');
     $saved = $retryService->saveDraft(1, ['service' => ['description' => 'Serviço corrigido após rejeição']], $rejected->doc['draft_hash'], true);

@@ -161,3 +161,20 @@ function nfse_nacional_monthly_cron($manually = false)
         if (function_exists('log_message')) { log_message('error', 'NFS-e: revise o fechamento mensal automático e o histórico de envio da empresa.'); }
     }
 }
+
+/** Public metadata maintenance. No fiscal POST and no dependency on the selected IBPT UF. */
+function nfse_nacional_schema_cron($manually = false)
+{
+    try {
+        nfse_nacional_scope();
+        $settings = nfse_nacional_model()->settings();
+        if (($settings['schema_auto_update'] ?? '1') !== '1') { return; }
+        $manager = \NfseNacional\SchemaManager::current();
+        if (\NfseNacional\IntegrationProfile::legacyEmissionAvailable()) { $manager->refresh('1', false, '1.01'); }
+        $manager->refresh('2', false, '1.02');
+        $manager->refresh('1', false, '1.02');
+        if (\NfseNacional\IntegrationProfile::legacyEmissionAvailable() && \NfseNacional\IntegrationProfile::selected($settings, '2') === '1.01') { $manager->refresh('2', false, '1.01'); }
+    } catch (Throwable $error) {
+        if (function_exists('log_message')) { log_message('error', 'NFS-e: atualização dos esquemas pendente. Confira Configurações, IBPT e esquemas XML.'); }
+    }
+}

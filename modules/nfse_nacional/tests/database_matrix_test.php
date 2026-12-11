@@ -21,10 +21,19 @@ require dirname(__DIR__) . '/models/Nfse_nacional_model.php';
 function &get_instance() { return $GLOBALS['ci']; }
 function db_prefix() { return $GLOBALS['prefix']; }
 function get_staff_user_id() { return 7; }
+function get_option($name) {
+    $row = get_instance()->db->where('name', $name)->get(db_prefix().'options')->row_array();
+    return $row['value'] ?? '';
+}
 $n = 0;
 function verify($ok, $message) { global $n; if (!$ok) { throw new RuntimeException($message); } ++$n; }
 $all = $db->query('SHOW TABLES')->result_array();
 foreach ($all as $row) { $db->query('DROP TABLE `' . array_values($row)[0] . '`'); }
+// A CRM with the module already installed has its native payment mode and option.
+$db->pdo->exec('CREATE TABLE '.$prefix.'payment_modes (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL)');
+$db->pdo->exec('CREATE TABLE '.$prefix.'options (name VARCHAR(100) PRIMARY KEY, value TEXT)');
+$db->insert($prefix.'payment_modes', ['id'=>7, 'name'=>NfseNacional\InvoiceBilling::NAME]);
+$db->insert($prefix.'options', ['name'=>NfseNacional\InvoiceBilling::OPTION, 'value'=>'7']);
 $_GET = ['prefix' => 'other_', 'database' => 'outside', 'company_id' => 'attacker'];
 $_POST = $_GET;
 require dirname(__DIR__) . '/install.php';

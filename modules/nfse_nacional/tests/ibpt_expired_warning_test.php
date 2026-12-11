@@ -16,7 +16,7 @@ try{Config::sanitize(['ibpt_show_expired_warning'=>'true']);throw new RuntimeExc
 $view=file_get_contents(dirname(__DIR__).'/views/manage.php');
 $settings=file_get_contents(dirname(__DIR__).'/views/ibpt_table.php');
 $controller=file_get_contents(dirname(__DIR__).'/controllers/Nfse_nacional.php');
-warningCheck(str_contains($settings, "settings[ibpt_show_expired_warning]") && str_contains($settings,'Exibir aviso discreto'),'configuração apresentada na guia IBPT');
+warningCheck(str_contains($settings, "settings[ibpt_show_expired_warning]") && str_contains($settings,'Avisar sobre IBPT vencida'),'configuração apresentada na guia IBPT');
 warningCheck(str_contains($view,'role="note"') && str_contains($view,'data-nfse-ibpt-expired-notice'),'aviso não modal na tela Documentos');
 warningCheck(!str_contains($view,'data-nfse-confirm="IBPT') && !str_contains($view,'data-nfse-dismiss-ibpt'),'aviso sem confirmação ou fechamento');
 warningCheck(str_contains($controller,"['ibpt_show_expired_warning'] ?? '1'") && str_contains($controller,"['status'] ?? '') === 'expired'"),'só consulta a cópia local quando o aviso está habilitado');
