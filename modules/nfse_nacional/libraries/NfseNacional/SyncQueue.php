@@ -5,9 +5,12 @@ namespace NfseNacional;
 /** One durable execution per issuer/environment; confirmed ADN cursor remains authoritative. */
 final class SyncQueue
 {
-    public function __construct(private $model, private $service = null)
+    private ?\Closure $failureObserver;
+
+    public function __construct(private $model, private $service = null, ?callable $failureObserver = null)
     {
         $this->service ??= new NationalService($model);
+        $this->failureObserver = $failureObserver ? \Closure::fromCallable($failureObserver) : null;
     }
     private function table(): string { return db_prefix() . 'nfse_nacional_sync_runs'; }
     public static function schema(): array
@@ -183,7 +186,13 @@ final class SyncQueue
                                 : ($error instanceof SyncFailure ? $error->getMessage() : 'A sincronização não foi concluída. Verifique o certificado disponível e os logs. O cursor confirmado foi preservado.');
                             $this->write($run, ['status' => $failures < 5 ? 'waiting' : 'failed', 'failures' => $failures,
                                 'next_run_at' => gmdate('Y-m-d H:i:s', time() + min(3600, 60 * (2 ** min($failures, 6)))), 'last_error' => $message]);
-                            try { OperationalLog::current()->record('error', 'national.sync', $message, ['environment' => $run['environment'], 'stage' => $error instanceof SyncFailure ? $error->stage : 'background', 'exception_class' => get_class($error), 'http_status' => $error instanceof ApiException ? $error->httpStatus() : 0, 'operation_status' => 'failed']); } catch (\Throwable $ignored) {}
+                            try {
+                                $diagnostic = ['environment' => $run['environment']] + ($error instanceof SyncFailure
+                                    ? $error->diagnostics() : ['stage' => 'background', 'exception_class' => get_class($error), 'operation_status' => 'failed']);
+                                if ($error instanceof ApiException) { $diagnostic['http_status'] = $error->httpStatus(); }
+                                if ($this->failureObserver !== null) { ($this->failureObserver)($message, $diagnostic); }
+                                else { OperationalLog::current()->record('error', 'national.sync', $message, $diagnostic); }
+                            } catch (\Throwable $ignored) { /* Diagnostic storage never changes cursor or retry state. */ }
                             break;
                         }
                     }

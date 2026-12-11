@@ -38,7 +38,7 @@ final class NationalService
                 return $this->result($environment, [], true, 'A próxima consulta estará disponível após o intervalo do ambiente nacional.');
             }
             $lastNsu = DistributionClient::normalizeNsu((string) $state['last_nsu']);
-            $stage = 'certificate';
+            $stage = 'certificate'; $diagnostic = [];
             try {
                 $certificate = (new CertificateResolver($this->model))->resolve($issuer, $environment);
                 $certificate->assertUsable($issuer);
@@ -63,10 +63,15 @@ final class NationalService
                     throw new \RuntimeException('A distribuição nacional retornou sequência inconsistente.');
                 }
                 $stage = 'document_validation';
+                $diagnostic['batch_items'] = count($batch['items']);
                 $prepared = []; $previous = $lastNsu;
                 foreach ($batch['items'] as $item) {
+                    $diagnostic = ['batch_items' => count($batch['items']), 'batch_item_index' => count($prepared) + 1];
                     if (!is_array($item) || !is_string($item['xml'] ?? null) || $item['xml'] === '') { throw new \RuntimeException('O lote contém documento fiscal ausente ou ilegível.'); }
+                    $diagnostic['document_type'] = $item['type'] ?? '';
+                    $diagnostic['document_xml_sha256'] = hash('sha256', $item['xml']);
                     $nsu = DistributionClient::normalizeNsu($item['nsu'] ?? '');
+                    $diagnostic['distribution_nsu'] = $nsu;
                     if (DistributionClient::compareNsu($nsu, $previous) <= 0 || DistributionClient::compareNsu($nsu, $next) > 0) {
                         throw new \RuntimeException('O lote contém sequência fiscal repetida ou fora de ordem.');
                     }
@@ -91,6 +96,7 @@ final class NationalService
                         $prepared[] = ['kind' => 'other', 'nsu' => $nsu];
                     } else { throw new \RuntimeException('O lote retornou tipo de documento não reconhecido.'); }
                 }
+                $diagnostic = ['batch_items' => count($batch['items'])];
                 if ($prepared !== [] && DistributionClient::compareNsu($previous, $next) !== 0) {
                     throw new \RuntimeException('O cursor retornado ultrapassa os documentos conferidos.');
                 }
@@ -106,7 +112,7 @@ final class NationalService
                 try { $this->repository->failure($environment, $issuer, 'A consulta não foi concluída. O cursor confirmado e o acervo anterior foram preservados.', null, gmdate('Y-m-d H:i:s', $now)); }
                 catch (\Throwable $ignored) { /* Preserve the original error if storage is also unavailable. */ }
                 if ($error instanceof ApiException) { throw $error; }
-                throw new SyncFailure($stage, $error);
+                throw new SyncFailure($stage, $error, $diagnostic);
             }
         });
     }

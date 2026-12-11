@@ -3,7 +3,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 /*
 Module Name: Multiempresa
 Description: Gestão multiempresa com assistente de implantação, ambientes isolados, módulos por empresa, controle de acessos e backups.
-Version: 1.5.2
+Version: 1.5.3
 Requires at least: 3.2.0
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro
@@ -24,6 +24,11 @@ hooks()->add_action('admin_init', 'multiempresa_admin_init');
 hooks()->add_action('before_render_aside_menu', 'multiempresa_selector');
 hooks()->add_action('before_staff_logout', 'multiempresa_logout');
 hooks()->add_action('after_cron_run', 'multiempresa_cron');
+hooks()->add_action('database_updated', static function ($version, $previous) {
+    if ((int)$version > (int)$previous && !defined('PME_CONTEXT_READY') && getenv('ARGWS_COMPANY_MAINTENANCE') === '1') {
+        \Multiempresa\Infrastructure\MaintenanceWakeup::request();
+    }
+}, 10, 2);
 hooks()->add_action('pre_uninstall_module', 'multiempresa_guard_uninstall');
 function multiempresa_activate() { require __DIR__.'/install.php'; }
 function multiempresa_deactivate() {

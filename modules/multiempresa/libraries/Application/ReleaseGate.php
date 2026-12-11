@@ -30,7 +30,12 @@ final class ReleaseGate
             $suffix = '';
         }
         $gate = $db->one('SELECT * FROM pme_gate WHERE id=1'.$suffix);
-        $row = $db->one('SELECT c.status,c.schema_version,o.active AS organization_active FROM pme_companies c JOIN pme_organizations o ON o.id=c.organization_id WHERE c.id=?'.$suffix, [$company]);
+        $row = $db->one('SELECT c.status,c.error_code,c.schema_version,o.active AS organization_active FROM pme_companies c JOIN pme_organizations o ON o.id=c.organization_id WHERE c.id=?'.$suffix, [$company]);
+        if ($gate && $row && (int)$row['organization_active'] && $row['status'] === 'maintenance'
+            && in_array($row['error_code'], ['core_updating', 'module_updating'], true)) {
+            $this->close();
+            throw new Failure($row['error_code'], 'A atualização da empresa está em andamento.', 503);
+        }
         if (!$gate || $gate['state'] !== 'active' || !$row || $row['status'] !== 'active' || !(int)$row['organization_active']) {
             $this->close();
             throw new Failure('maintenance', 'Empresa em manutenção. Tente novamente mais tarde.', 503);
