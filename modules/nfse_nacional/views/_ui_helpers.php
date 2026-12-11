@@ -200,9 +200,9 @@ $nfseServiceFields = static function (string $prefix, array $data, bool $default
         $nfseInput($prefix . '[municipal_code]', 'Código municipal', $nfseValue($data, 'municipal_code'), ['maxlength' => 3]);
         echo '</div><div class="col-sm-6 col-md-3">';
         $nfseInput($prefix . '[municipality_code]', 'IBGE da prestação', $nfseValue($data, 'municipality_code'), ['maxlength' => 7, 'inputmode' => 'numeric', 'pattern' => '[0-9]{7}']);
-        echo '</div></div><div class="row nfse-service-fields-row"><div class="col-sm-12 col-md-4">';
+        echo '</div></div><div class="row nfse-service-fields-row"><div class="' . ($defaults ? 'col-sm-12' : 'col-sm-12 col-md-4') . '">';
         $nfseNbsSelect($prefix . '[nbs]', 'NBS', $nfseValue($data, 'nbs'));
-        echo '</div><div class="col-sm-12 col-md-8">';
+        echo '</div><div class="' . ($defaults ? 'col-sm-12' : 'col-sm-12 col-md-8') . '">';
         $nfseTextArea($prefix . '[description]', 'Descrição da prestação do serviço na nota', $nfseValue($data, 'description'), ['maxlength' => 2000, 'rows' => 2]);
         echo '<p class="help-block">Descreva a prestação realizada. Este texto será utilizado na NFS-e e pode ser diferente da descrição oficial do catálogo.</p></div></div>';
         return;

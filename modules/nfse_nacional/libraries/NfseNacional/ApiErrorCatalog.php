@@ -20,7 +20,7 @@ final class ApiErrorCatalog
         'inconclusive_response' => ['Resposta da API não confirmada', 'O retorno não comprova autorização. Consulte a DPS original e confira o diagnóstico antes de reenviar.'],
         'numbering_conflict' => ['Numeração da DPS ocupada por outra operação', 'Use Verificar/corrigir numeração para conferir o XML oficial e reservar o próximo número disponível. Uma nota correspondente deve ser recuperada, sem nova emissão.'],
         'numbering_review' => ['Numeração exige conferência', 'A consulta não comprovou um conflito que permita avanço automático. Confira a DPS e o XML localizado; a numeração foi preservada.'],
-        'municipality_not_enabled' => ['Habilitação municipal para o emissor nacional', 'Confira o código IBGE do estabelecimento e a vigência da habilitação para a competência do documento. Se os dados estiverem corretos, solicite à prefeitura a conferência da parametrização no Sistema Nacional. Alterar a numeração não resolve esta rejeição.'],
+        'municipality_not_enabled' => ['Habilitação municipal para o emissor nacional', 'Confira o código IBGE, o enquadramento do emitente gravado nesta DPS e a competência do documento. O cadastro geral pode divergir de uma DPS já tentada; revise na guia Tributação, sem presumir que a alteração do parâmetro mudou o XML enviado. Se os dados estiverem corretos, confira com a prefeitura ou o suporte do Sistema Nacional a habilitação aplicável ao contribuinte na competência. Alterar a numeração não resolve esta rejeição.'],
     ];
 
     public static function entry(string $category): array
@@ -79,7 +79,8 @@ final class ApiErrorCatalog
     public static function suggestions(array $errors): array
     {
         $rules = [
-            'E0039' => 'Confira com a prefeitura o uso dos Emissores Públicos Nacionais no convênio, a conclusão da parametrização e as datas de início do município e do contribuinte. Confira também o enquadramento e a competência originais. Não mude município, regime, competência ou número apenas para contornar a rejeição.',
+            'E0008' => 'A SEFIN informou que dhEmi está à frente do horário aceito. Confira a sincronização NTP e o fuso do servidor do CRM. Compare o horário da DPS enviada com o horário de envio no diagnóstico. Não altere competência nem numeração para contornar o erro; após corrigir o relógio e consultar a DPS, repita explicitamente o envio.',
+            'E0039' => 'Confira primeiro o enquadramento gravado nesta DPS e a competência. Verifique com a prefeitura ou o suporte do Sistema Nacional a regra de uso do emissor aplicável ao contribuinte, incluindo a regra nacional para ME/EPP optantes, além da parametrização e suas datas de vigência. Não mude município, regime, competência ou número apenas para contornar a rejeição.',
             'E0120' => 'A inscrição municipal não está ausente: a SEFIN exige omitir a tag IM do prestador neste município. Desative Enviar inscrição municipal do emitente na DPS nos parâmetros da empresa e revise o documento antes de reenviar. A inscrição cadastrada e a numeração devem ser preservadas.',
             'E0010' => 'Confira a série da DPS: integrações por API utilizam a faixa de 1 a 49999. Consulte a DPS antes de corrigir uma tentativa existente.',
             'E1235' => 'Confira o campo e o detalhe da falha do esquema XML indicados pelo serviço. Corrija o rascunho após confirmar que a DPS não foi autorizada.',

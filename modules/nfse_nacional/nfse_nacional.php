@@ -7,12 +7,12 @@ Module Name: NFS-e Nacional
 Description: Emissão de NFS-e no Emissor Nacional, com A1, rascunhos e tomadores vinculados aos clientes.
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro
-Version: 1.2.4
+Version: 1.3.4
 Requires at least: 3.2.0
 */
 
 define('NFSE_NACIONAL_MODULE_NAME', 'nfse_nacional');
-define('NFSE_NACIONAL_VERSION', '1.2.4');
+define('NFSE_NACIONAL_VERSION', '1.3.4');
 
 require_once __DIR__ . '/helpers/nfse_nacional_helper.php';
 require_once __DIR__ . '/helpers/nfse_nacional_integration_helper.php';
@@ -38,6 +38,7 @@ hooks()->add_action('after_cron_run', 'nfse_nacional_automation_cron');
 hooks()->add_action('after_cron_run', 'nfse_nacional_sync_cron');
 hooks()->add_action('after_cron_run', 'nfse_nacional_recovery_cron');
 hooks()->add_action('after_cron_run', 'nfse_nacional_monthly_cron');
+hooks()->add_action('after_cron_run', 'nfse_nacional_schema_cron');
 hooks()->add_filter('before_invoice_added', 'nfse_nacional_automation_before_added', 0);
 hooks()->add_action('after_invoice_added', 'nfse_nacional_automation_created', 20);
 hooks()->add_action('after_recurring_invoice_created', 'nfse_nacional_automation_recurring_created', 20);

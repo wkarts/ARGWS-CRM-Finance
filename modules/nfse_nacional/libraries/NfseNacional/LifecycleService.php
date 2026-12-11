@@ -13,7 +13,15 @@ final class LifecycleService
     {
         $this->model = $model; $this->requests = new FiscalRequestRepository($model);
         $this->apiFactory = $apiFactory ? \Closure::fromCallable($apiFactory)
-            : static fn(string $environment, Certificate $certificate) => new EventClient($environment, $certificate);
+            : static fn(string $environment, Certificate $certificate, string $version) => new EventClient($environment, $certificate, null, null, $version);
+    }
+
+    private function requestVersion(NfseDocument $note, ?array $existing): string
+    {
+        if (!empty($existing['request_enc'])) {
+            return IntegrationProfile::xmlVersion($this->model->crypto()->decrypt($existing['request_enc']));
+        }
+        return $note->layoutVersion();
     }
 
     public static function definitions(): array
@@ -55,7 +63,8 @@ final class LifecycleService
             $existing = $this->requests->find($issuer, $note->environment(), $note->accessKey(), $type);
             if ($existing && $existing['status'] === 'registered') { return $this->registered($origin, $record, $note, $issuer, $type, $this->proof($existing, $note, $issuer, $type)); }
             $certificate = (new CertificateResolver($this->model))->resolve($issuer, $note->environment());
-            $api = ($this->apiFactory)($note->environment(), $certificate);
+            $version = $this->requestVersion($note, $existing);
+            $api = ($this->apiFactory)($note->environment(), $certificate, $version);
             // Before any POST, recover a registered event from the exact same fiscal identity.
             $found = $api->find($note->accessKey(), $type, 1);
             if ($found) { return $this->registered($origin, $record, $note, $issuer, $type, $found); }
@@ -75,7 +84,7 @@ final class LifecycleService
                 if (!hash_equals((string) $existing['request_hash'], hash('sha256', $signed))) { throw new \RuntimeException('O pedido armazenado falhou na conferência.'); }
             } else {
                 if ($retry) { throw new \RuntimeException('Não há um pedido pendente para reenviar.'); }
-                $signed = EventRequest::build($note, $issuer, $type, $reasonCode, $reason, $certificate);
+                $signed = EventRequest::build($note, $issuer, $type, $reasonCode, $reason, $certificate, null, $version);
             }
             // A valid stored signature/hash is not enough: it might be a request
             // accidentally attached to another note. Recheck its fiscal identity
@@ -85,6 +94,7 @@ final class LifecycleService
                 || $request['type'] !== $type || $request['author_tax_id'] !== $issuer) {
                 throw new \RuntimeException('O pedido armazenado não corresponde à nota, ao evento e à empresa selecionados. Nenhum reenvio foi realizado.');
             }
+            IntegrationProfile::assertSubmission($note->environment(), $version, IntegrationProfile::xmlVersion($signed));
             $this->requests->save($issuer, $note->environment(), $note->accessKey(), $type,
                 ['status' => 'processing', 'request_enc' => $this->model->crypto()->encrypt($signed), 'request_hash' => hash('sha256', $signed),
                     'attempts' => (int) ($existing['attempts'] ?? 0) + 1, 'last_error' => null]);
@@ -128,7 +138,8 @@ final class LifecycleService
         $this->authorizeAction($note, $issuer, $type, false);
         return $this->model->lock('fiscal:' . $note->environment() . ':' . $note->accessKey(), function () use ($origin, $id, $type): array {
             [$record, $note, $issuer] = $this->context($origin, $id);
-            $api = ($this->apiFactory)($note->environment(), (new CertificateResolver($this->model))->resolve($issuer, $note->environment()));
+            $existing = $this->requests->find($issuer, $note->environment(), $note->accessKey(), $type);
+            $api = ($this->apiFactory)($note->environment(), (new CertificateResolver($this->model))->resolve($issuer, $note->environment()), $this->requestVersion($note, $existing));
             $event = $api->find($note->accessKey(), $type, 1);
             if ($event) { return $this->registered($origin, $record, $note, $issuer, $type, $event); }
             return ['status' => 'not_found', 'message' => 'O evento ainda não foi localizado. A situação anterior e o pedido original foram preservados.'];

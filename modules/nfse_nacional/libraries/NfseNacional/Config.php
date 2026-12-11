@@ -7,12 +7,12 @@ final class Config
     public static function defaults(): array
     {
         return [
-            'show_production_environment' => '0', 'environment' => '2', 'production_enabled' => '0', 'series' => '1', 'next_number' => '1', 'use_local_certificate' => '0', 'auto_correct_numbering' => '0',
+            'show_production_environment' => '0', 'environment' => '2', 'integration_layout' => '1.02', 'production_enabled' => '0', 'series' => '1', 'next_number' => '1', 'use_local_certificate' => '0', 'auto_correct_numbering' => '0',
             'invoice_column_position' => 'last', 'draft_competence_default' => 'invoice_date', 'variable_simple_rate' => '0', 'variable_iss_rate' => '0', 'variable_iss_rate_source' => 'iss', 'auth_method' => 'certificate', 'auth_unified' => '0', 'auth_certificate_conflict' => '0',
             'automations' => ['paid' => ['mode' => 'disabled', 'delay_minutes' => '0', 'staff_id' => '0'],
                 'created' => ['mode' => 'disabled', 'delay_minutes' => '30', 'staff_id' => '0']],
             'automation' => ['mode' => 'disabled', 'trigger' => 'paid', 'delay_minutes' => '30', 'staff_id' => '0'],
-            'ibpt_show_expired_warning' => '1', 'ibpt_allow_older_table' => '0',
+            'ibpt_show_expired_warning' => '1', 'ibpt_allow_older_table' => '0', 'schema_auto_update' => '1',
             'auth' => ['1' => ['method' => 'certificate', 'certificate_source' => 'automatic'], '2' => ['method' => 'certificate', 'certificate_source' => 'automatic']],
             'provider' => ['tax_id' => '', 'name' => '', 'municipality_code' => '', 'municipal_registration' => '', 'send_municipal_registration' => '0',
                 'zip' => '', 'street' => '', 'number' => '', 'complement' => '', 'district' => '', 'city' => '', 'state' => '',
@@ -29,6 +29,13 @@ final class Config
     public static function merge(array $stored): array
     {
         $result = array_replace_recursive(self::defaults(), $stored);
+        // Adopt the contract of the previously selected environment once. After saving,
+        // changing tpAmb never changes the single integration version.
+        if (!array_key_exists('integration_layout', $stored)) {
+            $result['integration_layout'] = (string) ($stored['environment'] ?? '2') === '1'
+                ? (string) ($stored['production_layout'] ?? '1.01') : '1.02';
+        }
+        unset($result['production_layout']);
         // Upgrades preserve the old single rule in its corresponding type only.
         if (!isset($stored['automations']) && isset($stored['automation'])) {
             $event = $stored['automation']['trigger'] ?? 'paid';
@@ -43,6 +50,10 @@ final class Config
     public static function sanitize(array $input, array $previous = []): array
     {
         $result = self::merge($previous);
+        // Accept an already-open 1.2.7 form without retaining a second setting.
+        if (!array_key_exists('integration_layout', $input) && array_key_exists('production_layout', $input)) {
+            $input['integration_layout'] = $input['production_layout'];
+        }
         foreach (self::defaults() as $key => $default) {
             if ($key === 'accounting_recipients' || $key === 'auth' || $key === 'automations' || $key === 'national_sync_schedule' || $key === 'monthly_closing' || str_starts_with($key, 'auth_')) { continue; }
             if (is_array($default)) {
@@ -112,12 +123,15 @@ final class Config
         }
         $result['closing_report'] = ClosingReportGroups::type($result['closing_report']);
         if (array_key_exists('monthly_closing', $input)) { $result['monthly_closing'] = MonthlySchedule::sanitize($input['monthly_closing'], $result['monthly_closing'], $result['accounting_recipients']); }
-        foreach (['show_production_environment' => ['0', '1'], 'draft_competence_default' => ['invoice_date', 'emission_date'], 'environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'auto_correct_numbering' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {
+        foreach (['integration_layout' => ['1.01', '1.02', 'latest'], 'schema_auto_update' => ['0', '1'], 'show_production_environment' => ['0', '1'], 'draft_competence_default' => ['invoice_date', 'emission_date'], 'environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'auto_correct_numbering' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {
             if (!in_array($result[$key], $allowed, true)) {
                 throw new \InvalidArgumentException('Opção de configuração inválida: ' . $key . '.');
             }
         }
         if (!preg_match('/^(?:last|after:(?:0|[1-9][0-9]{0,2}))$/D', $result['invoice_column_position']) || ($result['invoice_column_position'] !== 'last' && (int) substr($result['invoice_column_position'], 6) > 499)) { throw new \InvalidArgumentException('Posição da coluna NFS-e inválida.'); }
+        if (array_key_exists('integration_layout', $input)) {
+            IntegrationProfile::assertEmissionAllowed($result['environment'], IntegrationProfile::selected($result, $result['environment']));
+        }
         if (($result['auth_certificate_conflict'] ?? '0') !== '1') { foreach (EnvironmentAuth::ENVIRONMENTS as $environment) { EnvironmentAuth::profile($result, $environment); } }
         if (!preg_match('/^\d{1,5}$/D', $result['series']) || (int) $result['series'] < 1 || (int) $result['series'] > 49999) {
             throw new \InvalidArgumentException('Informe uma série de aplicativo próprio entre 1 e 49999.');

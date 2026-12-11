@@ -1,0 +1,1 @@
+O NFS-e Nacional foi atualizado para 1.3.4. A configuração de emissão permite escolher o leiaute por ambiente e consultar os esquemas XML. O módulo mantém a versão de cada documento para consultas e eventos, melhora a revisão de DPS rejeitada e reorganiza os campos de serviço e NBS.

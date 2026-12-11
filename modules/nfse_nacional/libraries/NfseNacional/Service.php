@@ -12,8 +12,13 @@ final class Service
     public function __construct($model, ?callable $apiFactory = null, ?callable $ibptLookup = null)
     {
         $this->model = $model;
-        $this->apiFactory = $apiFactory ?? static fn(string $environment, Certificate $certificate) => new ApiClient($environment, $certificate);
+        $this->apiFactory = $apiFactory ?? static fn(string $environment, Certificate $certificate, string $version) => new ApiClient($environment, $certificate, null, null, $version);
         $this->ibptLookup = $ibptLookup;
+    }
+
+    public function layoutVersion(array $doc): string
+    {
+        return IntegrationProfile::document($doc, fn(string $value): string => $this->model->crypto()->decrypt($value));
     }
 
     public function certificate(?string $expectedTaxId = null, ?string $environment = null): Certificate
@@ -27,7 +32,7 @@ final class Service
         return $this->model->deleteDraft($id, function (array $doc): bool {
             if (!nfse_nacional_can('transmit')) { throw new \RuntimeException('Você não tem permissão para consultar a transmissão antes da exclusão.'); }
             $draft = \Nfse_nacional_model::decode($doc['draft_json']);
-            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']));
+            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']), $this->layoutVersion($doc));
             // ApiClient returns null only for the recognised fiscal absence response, never a generic 404.
             $found = $api->findByDps($doc['dps_id']);
             if ($found !== null) {
@@ -44,11 +49,17 @@ final class Service
         return $this->model->lock('document:' . $id, function () use ($id, $input, $expectedHash, $sendAfter, $recipientId, $recipientSelection) {
             $doc = $this->model->document($id);
             $this->editable($doc);
-            if ($expectedHash === '' || !hash_equals($doc['draft_hash'], $expectedHash)) { throw new \RuntimeException('O rascunho foi alterado em outra janela. Atualize a página antes de salvar.'); }
+            if ($expectedHash === '' || !hash_equals($doc['draft_hash'], $expectedHash)) { throw new \RuntimeException('O estado do documento foi atualizado no servidor. Atualize a página antes de salvar novamente.'); }
             if ($sendAfter !== (bool) $doc['send_after_authorized'] && !nfse_nacional_can('send')) { throw new \RuntimeException('Você não tem permissão para alterar o envio ao destinatário.'); }
             $storedDraft = \Nfse_nacional_model::decode($doc['draft_json']);
             $d = $this->currentDraft($doc);
             if ((int) ($doc['attempts'] ?? 0) === 0) { $input = DraftDefaults::changedInput($input, $storedDraft); }
+            $providerTaxChanged = false;
+            if (array_key_exists('provider_tax', $input)) {
+                $reviewedProvider = ProviderTax::revise($d['provider'], $input['provider_tax']);
+                $providerTaxChanged = $reviewedProvider !== $d['provider'];
+                $d['provider'] = $reviewedProvider;
+            }
             $invoice = $this->model->invoice((int) $doc['invoice_id']);
             $this->model->assertInvoice($invoice);
             if ((int) $invoice->clientid !== (int) $doc['client_id']) { throw new ValidationException(['O cliente da fatura foi alterado. Este rascunho não pode ser modificado.']); }
@@ -124,7 +135,19 @@ final class Service
             $d = $this->model->applyCompetenceRate($d);
             $d = DraftTax::refresh($d, $this->ibptLookup);
             $json = \Nfse_nacional_model::json($d);
-            $this->model->updateDocument($id, ['draft_json' => $json, 'draft_hash' => hash('sha256', $json),
+            // Clicking Transmit saves the visible form first. An unchanged save is not a fiscal revision.
+            if ($d == $storedDraft && $sendAfter === (bool) $doc['send_after_authorized']
+                && hash_equals($doc['invoice_fingerprint'], $fingerprint)
+                && (string) $doc['recipient_email'] === (string) $d['recipient']['email']) {
+                return $this->publicDocument($doc);
+            }
+            $preserved = [];
+            if ((int) ($doc['attempts'] ?? 0) > 0 && !empty($doc['request_enc'])) {
+                $meta = FiscalStatus::metadata($doc);
+                $meta['last_submitted_dps_enc'] = $doc['request_enc'];
+                $preserved['fiscal_meta_json'] = \Nfse_nacional_model::json($meta);
+            }
+            $this->model->updateDocument($id, $preserved + ['draft_json' => $json, 'draft_hash' => hash('sha256', $json),
                 'status' => 'draft', 'last_error' => null, 'request_enc' => null,
                 'service_amount' => Decimal::subtract($d['values']['service_amount'], $d['values']['unconditional_discount']),
                 'send_after_authorized' => $sendAfter ? 1 : 0, 'recipient_email' => $d['recipient']['email'],
@@ -134,6 +157,9 @@ final class Service
                 $this->model->event($id, 'provider_im_updated', $d['provider']['send_municipal_registration'] === '0'
                     ? 'Envio da inscrição municipal desabilitado nesta DPS. A inscrição cadastrada, o emitente e a numeração foram preservados.'
                     : 'Envio da inscrição municipal habilitado nesta DPS. O emitente e a numeração foram preservados.');
+            }
+            if ($providerTaxChanged) {
+                $this->model->event($id, 'provider_tax_revised', 'Enquadramento do emitente revisado explicitamente nesta DPS. Identidade, competência e numeração preservadas; a validação será refeita antes do envio.');
             }
             $this->model->event($id, 'draft_saved', 'Rascunho revisado e salvo. A validação será refeita antes da transmissão.');
             return $this->publicDocument($this->model->document($id));
@@ -157,6 +183,7 @@ final class Service
     private function validateDocument(array $doc): array
     {
         $d = $this->currentDraft($doc);
+        $d['layout_version'] = $this->layoutVersion($doc);
         $invoice = $this->model->invoice((int) $doc['invoice_id']);
         $this->model->assertInvoice($invoice);
         if (!hash_equals($doc['invoice_fingerprint'], \Nfse_nacional_model::fingerprint($invoice))) {
@@ -234,12 +261,14 @@ final class Service
             $settings = $this->model->settings();
             if ($doc['environment'] === '1' && $settings['production_enabled'] !== '1') { throw new \RuntimeException('Habilite a emissão em produção nas configurações da empresa.'); }
             [$draft, $certificate] = $this->validateDocument($doc);
-            $api = ($this->apiFactory)($doc['environment'], $certificate);
+            $api = ($this->apiFactory)($doc['environment'], $certificate, $this->layoutVersion($doc));
             // A definitive rejection can be corrected, but the original DPS is always checked first.
-            if (!empty($doc['dps_id']) && (int) $doc['attempts'] > 0 && ($settings['auto_correct_numbering'] ?? '0') !== '1') {
+            if (!empty($doc['dps_id']) && (int) $doc['attempts'] > 0 && (($settings['auto_correct_numbering'] ?? '0') !== '1'
+                    || (empty($doc['request_enc']) && !empty(FiscalStatus::metadata($doc)['last_submitted_dps_enc'])))) {
                 $found = $api->findByDps($doc['dps_id']);
                 if ($found) { return $this->authorize($doc, $this->resolveResponse($api, $found), 'dps'); }
             }
+            IntegrationProfile::assertEmissionAllowed((string) $doc['environment'], $this->layoutVersion($doc));
             if (!empty($doc['dps_id']) && (int) ($doc['attempts'] ?? 0) === 0) {
                 if (DpsBuilder::identifier($draft['provider'], $doc['dps_series'], $doc['dps_number']) !== $doc['dps_id']) {
                     throw new ValidationException(['O emitente ou município mudou após a reserva. Revise a identidade da DPS antes de emitir.']);
@@ -250,6 +279,7 @@ final class Service
             }
             $doc = $this->model->reserve($doc, $draft, $settings);
             $draft = \Nfse_nacional_model::decode($doc['draft_json']);
+            $draft['layout_version'] = $this->layoutVersion($doc);
             $builder = new DpsBuilder();
             $signed = XmlSigner::sign($builder->build($draft, $doc['dps_series'], $doc['dps_number']), $certificate);
             $errors = $builder->validateSchema($signed, $doc['environment']);
@@ -270,7 +300,7 @@ final class Service
             $doc = $this->model->document($id);
             if (in_array($doc['status'], ['authorized', 'cancelled'], true) || empty($doc['dps_id'])) { throw new \RuntimeException('Este documento não possui uma numeração pendente para corrigir.'); }
             [$draft, $certificate] = $this->validateDocument($doc);
-            $api = ($this->apiFactory)($doc['environment'], $certificate);
+            $api = ($this->apiFactory)($doc['environment'], $certificate, $this->layoutVersion($doc));
             $signed = !empty($doc['request_enc']) ? $this->model->crypto()->decrypt($doc['request_enc'])
                 : XmlSigner::sign((new DpsBuilder())->build($draft, $doc['dps_series'], $doc['dps_number']), $certificate);
             [$selected, , $recovered] = $this->availableNumbering($doc, $signed, $api, $certificate, true);
@@ -287,13 +317,25 @@ final class Service
                 if ($requireConflict && !$advanced) {
                     $diagnostic = FiscalStatus::metadata($doc)['transmission_diagnostic'] ?? [];
                     if ((ApiErrorCatalog::entryFor(is_array($diagnostic) ? $diagnostic : [])['category'] ?? '') === 'municipality_not_enabled') {
-                        throw new ValidationException(['A consulta não localizou NFS-e e não confirmou conflito de numeração. A rejeição E0039 exige conferir a habilitação municipal para esta competência; o número foi preservado. Consulte a prefeitura e os parâmetros do município antes de emitir novamente.']);
+                        throw new ValidationException(['A consulta não localizou NFS-e e não confirmou conflito de numeração. A rejeição E0039 exige conferir o enquadramento desta DPS e a habilitação municipal aplicável ao contribuinte nesta competência; o número foi preservado. Consulte a prefeitura ou o suporte do Sistema Nacional antes de emitir novamente.']);
                     }
                     throw new ValidationException(['A consulta não localizou NFS-e para esta DPS. Não foi confirmado conflito de numeração; o número foi preservado. Confira o motivo do HTTP 400 antes de reenviar.']);
                 }
                 return [$doc, $signed, null];
             }
             $response = $this->resolveResponse($api, $found);
+            // A saved correction may differ from the last submitted request. Recover that
+            // original authorization before treating its number as another operation.
+            $archived = empty($doc['request_enc']) ? (FiscalStatus::metadata($doc)['last_submitted_dps_enc'] ?? null) : null;
+            if ($archived) {
+                $original = $this->submittedDps((int) $doc['id']);
+                $originalMatches = false;
+                try {
+                    DpsCorrelation::assertMatches($original, ApiClient::decodeXml($response));
+                    $originalMatches = true;
+                } catch (\UnexpectedValueException $mismatch) { /* Continue with the existing conflict checks. */ }
+                if ($originalMatches) { return [$doc, $signed, $this->authorize($doc, $response, 'dps')]; }
+            }
             if (!NumberingConflict::confirmed($doc, $signed, $response)) {
                 if (empty($doc['request_enc'])) { $this->model->updateDocument((int) $doc['id'], ['request_enc' => $this->model->crypto()->encrypt($signed)]); }
                 return [$doc, $signed, $this->authorize($doc, $response, 'dps')];
@@ -319,7 +361,7 @@ final class Service
             }
             if ($doc['environment'] === '1' && $this->model->settings()['production_enabled'] !== '1') { throw new \RuntimeException('A emissão em produção está desabilitada.'); }
             $draft = \Nfse_nacional_model::decode($doc['draft_json']);
-            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']));
+            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']), $this->layoutVersion($doc));
             $this->beginRecoveryCheck($doc, 'dps');
             try {
                 $found = $api->findByDps($doc['dps_id']);
@@ -346,6 +388,8 @@ final class Service
 
     private function submitPersisted(array $doc, string $signed, $api): array
     {
+        IntegrationProfile::assertEmissionAllowed((string) $doc['environment'], $this->layoutVersion($doc));
+        IntegrationProfile::assertSubmission((string) $doc['environment'], $this->layoutVersion($doc), IntegrationProfile::xmlVersion($signed));
         $id = (int) $doc['id'];
         $invoice = $this->model->invoice((int) $doc['invoice_id']);
         $this->model->assertInvoice($invoice);
@@ -356,6 +400,9 @@ final class Service
         unset($meta['transmission_diagnostic'], $meta['query_diagnostic'], $meta['dps_not_found_at']);
         $meta['status_check_error'] = '';
         $meta['last_submitted_at'] = \Nfse_nacional_model::now();
+        $meta['server_time_at_submission'] = (new \DateTimeImmutable('now', new \DateTimeZone('America/Bahia')))->format(DATE_ATOM);
+        $signedDocument = XmlSigner::loadSafe($signed);
+        $meta['dps_issued_at'] = $signedDocument->getElementsByTagNameNS(DpsBuilder::NS, 'dhEmi')->item(0)->textContent ?? '';
         $this->model->updateDocument($id, ['request_enc' => $this->model->crypto()->encrypt($signed), 'status' => 'processing',
             'attempts' => (int) $doc['attempts'] + 1, 'last_error' => null,
             'fiscal_meta_json' => \Nfse_nacional_model::json($meta)]);
@@ -432,7 +479,7 @@ final class Service
         $this->beginRecoveryCheck($doc, 'dps');
         try {
             $draft = \Nfse_nacional_model::decode($doc['draft_json']);
-            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']));
+            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']), $this->layoutVersion($doc));
             $response = $api->findByDps($doc['dps_id']);
             if ($response) { return $this->authorize($doc, $this->resolveResponse($api, $response), 'dps'); }
         } catch (\Throwable $error) {
@@ -445,7 +492,9 @@ final class Service
         $meta['dps_not_found_at'] = $meta['status_checked_at'];
         $meta['status_check_error'] = '';
         unset($meta['query_diagnostic']);
-        $this->model->updateDocument((int) $doc['id'], ['status' => 'uncertain', 'last_error' => 'A consulta ainda não localizou uma NFS-e para esta DPS. Aguarde e consulte novamente; não foi realizada outra emissão.',
+        $definitive = in_array($doc['status'], ['rejected', 'draft', 'ready'], true);
+        $this->model->updateDocument((int) $doc['id'], ['status' => $definitive ? $doc['status'] : 'uncertain',
+            'last_error' => $definitive ? $doc['last_error'] : 'A consulta ainda não localizou uma NFS-e para esta DPS. Aguarde e consulte novamente; não foi realizada outra emissão.',
             'fiscal_meta_json' => \Nfse_nacional_model::json($meta)]);
         $this->model->event((int) $doc['id'], 'query_not_found', 'Consulta sem nota localizada para a DPS. Identificador preservado.');
         return $this->publicDocument($this->model->document((int) $doc['id']));
@@ -465,13 +514,14 @@ final class Service
                 $alreadyOfficial = true;
                 return $this->refreshFiscalStatus($doc);
             }
-            if (!in_array($doc['status'], ['uncertain', 'processing', 'rejected'], true)
-                || empty($doc['dps_id']) || (int) ($doc['attempts'] ?? 0) < 1 || empty($doc['request_enc'])) {
+            if (!in_array($doc['status'], ['uncertain', 'processing', 'rejected', 'draft', 'ready'], true)
+                || empty($doc['dps_id']) || (int) ($doc['attempts'] ?? 0) < 1
+                || (empty($doc['request_enc']) && empty(FiscalStatus::metadata($doc)['last_submitted_dps_enc']))) {
                 throw new \RuntimeException('A recuperação por chave exige a DPS original de uma tentativa de transmissão já realizada.');
             }
             $this->beginRecoveryCheck($doc, 'key');
             try {
-                $original = $this->model->crypto()->decrypt($doc['request_enc']);
+                $original = $this->submittedDps((int) $doc['id']);
                 $originalDocument = XmlSigner::loadSafe($original);
                 $originalPaths = new \DOMXPath($originalDocument);
                 $originalPaths->registerNamespace('n', XmlSigner::NFSE_NS);
@@ -481,7 +531,7 @@ final class Service
                     throw new \RuntimeException('A DPS original armazenada não passou na conferência.');
                 }
                 $draft = \Nfse_nacional_model::decode($doc['draft_json']);
-                $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']));
+                $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']), $this->layoutVersion($doc));
                 $response = $api->fetch($key);
                 // Repeat the requested-key check at the service boundary, including injected adapters.
                 if (!is_string($response['chaveAcesso'] ?? null) || !hash_equals($key, $response['chaveAcesso'])) {
@@ -530,7 +580,7 @@ final class Service
             $status = $this->fiscalStatus($doc);
             if (!$status['has_official_xml']) { throw new \RuntimeException('O XML autorizado não está disponível para conferir a situação.'); }
             $draft = \Nfse_nacional_model::decode($doc['draft_json']);
-            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']));
+            $api = ($this->apiFactory)($doc['environment'], $this->certificate($draft['provider']['tax_id'], (string) $doc['environment']), $this->layoutVersion($doc));
             $events = $api->getEvents((string) $doc['access_key']);
             $cancellation = null;
             foreach ($events as $event) {
@@ -579,7 +629,7 @@ final class Service
         $key = $parsed->accessKey();
         if (!hash_equals($doc['dps_id'], $parsed->dpsId()) || $parsed->environment() !== $doc['environment']
             || (!empty($response['chaveAcesso']) && !hash_equals((string) $response['chaveAcesso'], $key))
-            || (!empty($response['idDps']) && !hash_equals((string) $response['idDps'], $parsed->dpsId()))
+            || !ApiClient::matchesDpsEnvelope($response, $parsed->dpsId())
             || (isset($response['tipoAmbiente']) && (string) $response['tipoAmbiente'] !== $doc['environment'])) {
             throw new \RuntimeException('A resposta fiscal não corresponde à DPS, à chave ou ao ambiente desta emissão.');
         }
@@ -588,8 +638,9 @@ final class Service
             return $this->publicDocument($doc);
         }
         try {
-            $expected = !empty($doc['request_enc'])
-                ? $this->model->crypto()->decrypt($doc['request_enc'])
+            $persisted = $doc['request_enc'] ?? (FiscalStatus::metadata($doc)['last_submitted_dps_enc'] ?? null);
+            $expected = !empty($persisted)
+                ? $this->submittedDps((int) $doc['id'])
                 : (new DpsBuilder())->build(\Nfse_nacional_model::decode($doc['draft_json']), (string) $doc['dps_series'], (string) $doc['dps_number']);
             DpsCorrelation::assertMatches($expected, $xml);
         } catch (\Throwable $error) {
@@ -628,10 +679,11 @@ final class Service
     public function submittedDps(int $id): string
     {
         $doc = $this->model->document($id);
-        if (empty($doc['request_enc']) || empty($doc['dps_id']) || (int) ($doc['attempts'] ?? 0) < 1) {
+        $encrypted = $doc['request_enc'] ?? (FiscalStatus::metadata($doc)['last_submitted_dps_enc'] ?? null);
+        if (empty($encrypted) || empty($doc['dps_id']) || (int) ($doc['attempts'] ?? 0) < 1) {
             throw new \RuntimeException('Não há XML de DPS transmitida armazenado para este documento.');
         }
-        $bytes = $this->model->crypto()->decrypt($doc['request_enc']);
+        $bytes = $this->model->crypto()->decrypt($encrypted);
         $xml = XmlSigner::loadSafe($bytes);
         $xp = new \DOMXPath($xml); $xp->registerNamespace('n', XmlSigner::NFSE_NS);
         if ($xp->evaluate('string(/n:DPS/n:infDPS/@Id)') !== $doc['dps_id']
@@ -745,6 +797,10 @@ final class Service
 
     public function publicDocument(array $doc): array
     {
+        // Display metadata must not prevent saving a correction to an old damaged record.
+        // Fiscal operations resolve strictly again before any API call.
+        try { $doc['layout_version'] = $this->layoutVersion($doc); }
+        catch (\Throwable $invalidLayout) { $doc['layout_version'] = ''; }
         $doc['fiscal_status'] = $this->fiscalStatus($doc);
         // The optional visual summary must never turn an already confirmed
         // authorization into an uncertain transmission because of legacy display data.

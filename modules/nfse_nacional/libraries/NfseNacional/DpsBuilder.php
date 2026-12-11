@@ -6,7 +6,7 @@ namespace NfseNacional;
 use DOMDocument;
 use DOMElement;
 
-/** Domestic, regular service DPS. Version selection follows the environment's published XSD. */
+/** Domestic, regular service DPS. The document pins its layout independently of tpAmb. */
 final class DpsBuilder
 {
     public const NS = 'http://www.sped.fazenda.gov.br/nfse';
@@ -48,7 +48,9 @@ final class DpsBuilder
         $doc = new DOMDocument('1.0', 'UTF-8');
         $doc->formatOutput = false;
         $root = $doc->createElementNS(self::NS, 'DPS');
-        $root->setAttribute('versao', '1.01');
+        $version = IntegrationProfile::version($environment, $draft['layout_version'] ?? null);
+        $rules = IntegrationProfile::xmlRules($environment, $version);
+        $root->setAttribute('versao', $version);
         $doc->appendChild($root);
         $info = self::node($doc, $root, 'infDPS');
         $info->setAttribute('Id', self::identifier($provider, $series, $number));
@@ -59,7 +61,7 @@ final class DpsBuilder
         self::node($doc, $info, 'nDPS', $number);
         self::node($doc, $info, 'dCompet', self::required($draft, 'competence'));
         self::node($doc, $info, 'tpEmit', '1');
-        if ($environment === '2') { self::node($doc, $info, 'finNFSe', '0'); }
+        if ($rules['purpose_in_dps']) { self::node($doc, $info, 'finNFSe', '0'); }
         self::node($doc, $info, 'cLocEmi', self::required($provider, 'municipality_code'));
         if (!empty($draft['substitution'])) {
             $replacement = Substitution::parameters($draft['substitution']);
@@ -94,15 +96,16 @@ final class DpsBuilder
         self::node($doc, $end, 'xBairro', self::required($recipient, 'district'));
         self::optional($doc, $toma, 'fone', preg_replace('/[^0-9]/', '', (string) ($recipient['phone'] ?? '')) ?? '');
         self::optional($doc, $toma, 'email', $recipient['email'] ?? '');
+        if ($rules['destination_in_dps']) { self::node($doc, $info, 'indDest', '0'); }
         $serv = self::node($doc, $info, 'serv');
         $location = self::node($doc, $serv, 'locPrest');
         self::node($doc, $location, 'cLocPrestacao', self::required($service, 'municipality_code'));
         $classification = self::node($doc, $serv, 'cServ');
         self::node($doc, $classification, 'cTribNac', self::required($service, 'national_code'));
         self::optional($doc, $classification, 'cTribMun', $service['municipal_code'] ?? '');
-        if ($environment === '2') { self::optional($doc, $classification, 'cNBS', $service['nbs'] ?? ''); }
+        if ($rules['nbs_before_description']) { self::optional($doc, $classification, 'cNBS', $service['nbs'] ?? ''); }
         self::node($doc, $classification, 'xDescServ', self::required($service, 'description'));
-        if ($environment === '1') { self::optional($doc, $classification, 'cNBS', $service['nbs'] ?? ''); }
+        if (!$rules['nbs_before_description']) { self::optional($doc, $classification, 'cNBS', $service['nbs'] ?? ''); }
         if ($ibpt !== null) {
             $information = (string) $ibpt['text'];
             if ($information === '' || mb_strlen($information, 'UTF-8') > 2000) {
@@ -139,22 +142,30 @@ final class DpsBuilder
         } elseif ($mode === 'none') {
             self::node($doc, $total, 'indTotTrib', '0');
         } else { throw new \InvalidArgumentException('Modo de totalização dos tributos inválido.'); }
-        if ((string) ($ibs['enabled'] ?? '0') === '1') { self::ibscbs($doc, $info, $ibs, $environment); }
+        if ((string) ($ibs['enabled'] ?? '0') === '1') { self::ibscbs($doc, $info, $ibs, $rules); }
         return (string) $doc->saveXML();
     }
 
-    public function schemaPath(string $environment): string
+    public function schemaPath(string $environment, ?string $version = null): string
     {
         if (!in_array($environment, ['1', '2'], true)) { throw new \InvalidArgumentException('Ambiente fiscal inválido.'); }
-        return dirname(__DIR__, 2) . '/schemas/' . ($environment === '1' ? '20260209' : '20261020') . '/DPS_v1.01.xsd';
+        // Local cache only: transmitting and opening settings never download schemas.
+        try { if (function_exists('get_instance')) { return SchemaManager::current()->path($environment, $version); } }
+        catch (\Throwable $ignored) { /* Fall back to the bundled official contract. */ }
+        return SchemaManager::bundled($environment, $version);
     }
 
     /** Errors are returned as user-readable strings; an unavailable schema never passes validation. */
     public function validateSchema(string $xml, string $environment): array
     {
         $path = $this->schemaPath($environment);
+        try {
+            $doc = XmlSigner::loadSafe($xml);
+            $version = $doc->documentElement->getAttribute('versao');
+            // An exact retry of an earlier signed DPS retains its original validation contract.
+            $path = $this->schemaPath($environment, $version);
+        } catch (\Throwable $e) { return [$e->getMessage()]; }
         if (!is_file($path)) { return ['O esquema XSD do ambiente não está instalado.']; }
-        try { $doc = XmlSigner::loadSafe($xml); } catch (\Throwable $e) { return [$e->getMessage()]; }
         $previous = libxml_use_internal_errors(true);
         $loader = function_exists('libxml_get_external_entity_loader') ? libxml_get_external_entity_loader() : null;
         $schemaDirectory = realpath(dirname($path));
@@ -186,21 +197,21 @@ final class DpsBuilder
         }
     }
 
-    private static function ibscbs(DOMDocument $doc, DOMElement $info, array $ibs, string $environment): void
+    private static function ibscbs(DOMDocument $doc, DOMElement $info, array $ibs, array $rules): void
     {
         if ((string) ($ibs['destination_indicator'] ?? '0') !== '0') {
             throw new \InvalidArgumentException('Nesta versão o destinatário IBS/CBS deve ser o próprio tomador selecionado. Destinatário distinto requer grupo específico.');
         }
         $group = self::node($doc, $info, 'IBSCBS');
-        if ($environment === '1') { self::node($doc, $group, 'finNFSe', '0'); }
+        if (!$rules['purpose_in_dps']) { self::node($doc, $group, 'finNFSe', '0'); }
         self::optional($doc, $group, 'indFinal', $ibs['final_consumer'] ?? '');
         self::node($doc, $group, 'cIndOp', self::required($ibs, 'operation_indicator'));
-        self::node($doc, $group, 'indDest', '0');
+        if (!$rules['destination_in_dps']) { self::node($doc, $group, 'indDest', '0'); }
         $values = self::node($doc, $group, 'valores');
         $tax = self::node($doc, $values, 'trib');
         $cst = self::required($ibs, 'cst');
         $classification = self::required($ibs, 'class_code');
-        if ($environment === '1') {
+        if ($rules['classification_in_group']) {
             $detail = self::node($doc, $tax, 'gIBSCBS');
             self::node($doc, $detail, 'CST', $cst);
             self::node($doc, $detail, 'cClassTrib', $classification);

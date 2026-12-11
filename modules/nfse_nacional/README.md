@@ -10,6 +10,24 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.3.4:** desloca a lista aberta de Serviço e NBS em 2 px para baixo, conforme o ajuste visual solicitado. Consulte [ATUALIZACAO_134.md](docs/ATUALIZACAO_134.md).
+
+**Versão 1.3.3:** remove o intervalo entre os campos Serviço/NBS e suas listas abertas, mantendo a abertura para cima e a pesquisa. Consulte [ATUALIZACAO_133.md](docs/ATUALIZACAO_133.md).
+
+**Versão 1.3.2:** corrige a linha e o espaçamento extras dos comboboxes de Serviço e NBS, preservando os campos e a organização da 1.3.1.
+
+**Versão 1.3.1:** NBS e descrição do serviço ficam um abaixo do outro, em largura total, somente no cartão Serviço padrão. Os demais cartões permanecem iguais à 1.3.0.
+
+**Versão 1.3.0:** organiza as guias Emissão, Serviço e tributos e Autenticação API no padrão compacto, com os campos e fluxos anteriores preservados. Identifica o XSD 1.01 de homologação sem publicação atual como histórico local, distinguindo essa situação de falhas reais. Consulte [ATUALIZACAO_130.md](docs/ATUALIZACAO_130.md).
+
+**Versão 1.2.9:** guia IBPT e schemas compacta, metadados e importação recolhidos, avisos junto do item correspondente. Corte interno de novas emissões/reenvios 1.01 em 01/01/2027 (Brasília), nos dois ambientes, com XMLs históricos preservados. Consulte [ATUALIZACAO_129.md](docs/ATUALIZACAO_129.md).
+
+**Versão 1.2.8:** um único seletor de leiaute 1.01, 1.02 ou mais recente suportada vale para produção e homologação. Trocar o ambiente mantém a versão; documentos já preparados conservam seu contrato. Consulte [ATUALIZACAO_128.md](docs/ATUALIZACAO_128.md).
+
+**Versão 1.2.7:** seleção da integração de produção 1.01, 1.02 ou mais recente suportada; XML, API e XSD vinculados ao documento. Configuração existente preservada. Consulte [ATUALIZACAO_127.md](docs/ATUALIZACAO_127.md).
+
+**Versão 1.2.6:** correção da repetição de transmissão após rejeição, preservação da DPS e atualização automática dos XSDs oficiais na guia IBPT e esquemas XML. Produção restrita com leiaute 1.02. Consulte [ATUALIZACAO_126.md](docs/ATUALIZACAO_126.md).
+
 **Inclui busca de NBS por código ou descrição utilizando exclusivamente a tabela IBPT local da UF do emitente, preservando a sincronização ADN e os logs detalhados da 0.7.9.**
 
 **Desenvolvedor:** WWSoft -> Wallace Kleiton. O crédito é exibido automaticamente pelo Perfex, mediante os campos `Author` e `Author URI` no arquivo principal `nfse_nacional.php`. A referência ao SDK Asaas permanece exclusiva do módulo Asaas.

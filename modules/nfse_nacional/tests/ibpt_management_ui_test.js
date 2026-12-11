@@ -75,9 +75,12 @@ async function deferred(dom){let finish;const requests=[];dom.window.fetch=(url,
 (async()=>{
     let dom=await page(), d=dom.window.document;
     let calls=0;dom.window.fetch=async()=>{calls++;return response();};
-    check(d.querySelector('[role="tab"][aria-controls="nfse-settings-ibpt"]').textContent==='Tabela IBPT','Configurações possuem guia nativa Tabela IBPT');
+    check(d.querySelector('[role="tab"][aria-controls="nfse-settings-ibpt"]').textContent==='IBPT e esquemas XML','Configurações possuem guia nativa Tabela IBPT');
     check(d.querySelector('#nfse-settings-ibpt').getAttribute('aria-labelledby')==='nfse-settings-ibpt-tab','Guia e painel têm associação acessível');
     check(text(dom,'uf')==='BA'&&text(dom,'version')==='26.2.TEST'&&text(dom,'key')==='TEST072','UF, versão e chave da tabela salva são exibidas');
+    check(manager(dom).querySelectorAll('details').length===2&&!manager(dom).querySelector('details[open]'),'Detalhes e importação começam recolhidos');
+    const collapsedForm=new dom.window.FormData(d.querySelector('#settings-form'));
+    check(collapsedForm.getAll('settings[ibpt_show_expired_warning]').includes('1')&&collapsedForm.has('settings[ibpt_allow_older_table]'),'Opções recolhidas continuam pertencendo ao formulário nativo');
     check(text(dom,'valid_from')==='01/11/2026'&&text(dom,'valid_to')==='30/11/2026','Início e fim da vigência usam datas brasileiras sem deslocar o dia');
     check(text(dom,'fetched_at')==='11/11/2026 09:00:00'&&text(dom,'last_attempt_at')==='11/11/2026 09:00:00','Datas UTC são apresentadas no horário de Brasília');
     check(text(dom,'next_auto_check_at')==='01/12/2026 00:00:00'&&text(dom,'service_count')==='860','Renovação e quantidade de serviços são visíveis');
@@ -225,7 +228,7 @@ async function deferred(dom){let finish;const requests=[];dom.window.fetch=(url,
 
     dom=await page();d=dom.window.document;
     check(keyInput(dom).value===''&&!keyInput(dom).name&&!keyInput(dom).required&&keyInput(dom).maxLength===32,'Chave complementar começa vazia, é opcional e não pertence às configurações gerais');
-    check(d.querySelector('label[for="'+keyInput(dom).id+'"]').textContent==='Cadastrar chave IBPT junto com a tabela (se ausente no CSV)'&&manager(dom).textContent.includes('Se o arquivo não contiver chave'),'Campo acessível explica quando informar a chave original');
+    check(d.querySelector('label[for="'+keyInput(dom).id+'"]').textContent==='Chave IBPT (se ausente no CSV)'&&manager(dom).textContent.includes('Se o arquivo não contiver chave'),'Campo acessível explica quando informar a chave original');
     setKey(dom,'TEST074');selectFiles(dom,['ibpt-consulta (1).csv']);
     check(keyInput(dom).value==='TEST074'&&!importButton(dom).disabled,'Nome genérico é enviado sem renomeação e preserva chave digitada antes da primeira seleção');
     check(!new dom.window.FormData(d.querySelector('#settings-form')).has('ibpt_key')&&!new dom.window.FormData(d.querySelector('#settings-form')).has('nfse-ibpt-import-key'),'Chave complementar não integra o salvamento geral do formulário');

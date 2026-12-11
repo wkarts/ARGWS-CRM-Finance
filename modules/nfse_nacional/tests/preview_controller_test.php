@@ -369,4 +369,18 @@ previewBoundaryCheck($controller->output->status === 422 && $payload['ok'] === f
     'chave manual inválida é rejeitada antes do acesso ao documento, certificado ou API');
 previewBoundaryCheck($previewState['api_calls'] === 0 && $previewApp->db->writes === [] && $previewApp->db->rows === $databaseSnapshot, 'toda a suíte terminou sem rede, certificado, numeração, gravação fiscal ou mudança do rascunho');
 
+// A rejection after reservation must refresh the form hash, without exposing stored payloads.
+$previewState['permissions'] = ['view', 'transmit'];
+$rejectionController = previewBoundaryController(null, 'POST');
+$previewApp->db->rows['company_a_nfse_nacional_documents'][0]['status'] = 'rejected';
+$previewApp->db->rows['company_a_nfse_nacional_documents'][0]['draft_hash'] = str_repeat('b',64);
+(new ReflectionMethod(Nfse_nacional::class,'mutation'))->invoke($rejectionController,'transmit',static function(){
+    throw new \NfseNacional\ApiException('Rejeição sintética',400,false,[['code'=>'E0008','message'=>'Data futura']]);
+},'document.transmit',['document_id'=>8]);
+$payload=json_decode($rejectionController->output->body,true);
+previewBoundaryCheck($rejectionController->output->status===422 && ($payload['data']['document']['draft_hash']??'')===str_repeat('b',64)
+    && $payload['data']['document']['status']==='rejected','rejeição devolve hash persistido e situação atual ao mesmo formulário');
+previewBoundaryCheck(!isset($payload['data']['document']['draft_json'],$payload['data']['document']['request_enc']), 'resposta de rejeição não expõe rascunho nem XML cifrado');
+$previewApp->db->rows=$databaseSnapshot;
+
 echo 'OK: ' . $previewChecks . " verificações do controller de prévia, isolamento de empresa e acesso fiscal.\n";

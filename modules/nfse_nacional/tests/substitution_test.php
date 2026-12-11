@@ -179,7 +179,7 @@ final class SubstitutionModel extends Nfse_nacional_model {
     public function settings(): array { return $this->configuration; }
     public function settingsRow(): array { return $this->configurationRow; }
     public function invoice(int $id): object { if (!isset($this->invoices[$id])) { throw new RuntimeException('Unknown invoice'); } return $this->invoices[$id]; }
-    public function client(int $id): object { if ($id !== 7) { throw new RuntimeException('Unknown client'); } return (object) ['userid' => 7, 'company' => 'Offline']; }
+    public function client(int $id): object { if ($id !== 7) { throw new RuntimeException('Unknown client'); } return (object) ['userid' => 7, 'company' => 'Offline', 'active' => 1]; }
     public function lock(string $name, callable $operation) {
         if (isset($this->activeLocks[$name])) { throw new RuntimeException('Busy'); }
         $this->activeLocks[$name] = true; $this->locks[] = $name;
