@@ -10,6 +10,8 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.3.6:** corrige a rejeição de chaves com código aleatório alfanumérico permitido pelo XSD 1.02. Preserva notas, XMLs e NSU confirmado em falhas; a retomada confirma o novo cursor somente após gravar o lote integral. A atualização não altera o banco nem reinicia a sincronização. Consulte [ATUALIZACAO_136.md](docs/ATUALIZACAO_136.md).
+
 **Versão 1.3.5:** corrige a perda do motivo das falhas de sincronização e a indicação incorreta de HTTP 0 após a resposta do ADN. Registra código, campo, posição do item, NSU e hash do XML, sem exportar o conteúdo fiscal. A operação iniciada pela tela reúne a consulta e a falha no mesmo diagnóstico. Consulte [ATUALIZACAO_135.md](docs/ATUALIZACAO_135.md).
 
 **Versão 1.3.4:** desloca a lista aberta de Serviço e NBS em 2 px para baixo, conforme o ajuste visual solicitado. Consulte [ATUALIZACAO_134.md](docs/ATUALIZACAO_134.md).

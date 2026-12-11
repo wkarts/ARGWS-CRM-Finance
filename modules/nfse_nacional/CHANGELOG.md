@@ -1,3 +1,11 @@
+## 1.3.6 — 11/12/2026
+
+- Corrige o leitor da chave de acesso conforme o tipo oficial TSIdNFSe 1.02: as quatro posições do código aleatório admitem números e letras maiúsculas, mantendo o último dígito e os demais trechos numéricos restritos.
+- Preserva a leitura de chaves históricas e de acervos mistos, independentemente da versão selecionada para novas emissões.
+- Mantém a conferência entre chave do envelope e do XML, transação integral do lote, retomada a partir do NSU confirmado e XML original sem reescrita.
+- Adiciona regressão do lote com 24 itens, falha no NSU 74, rollback e retomada nos dois ambientes, além de validação do formato com os XSDs oficiais incluídos.
+- Migração sem operações SQL, limpeza de notas, redefinição de NSU ou alterações de configurações.
+
 ## 1.3.5 — 10/12/2026
 
 - Preserva o motivo conhecido da validação que interrompe a sincronização, com código e campo de referência.
