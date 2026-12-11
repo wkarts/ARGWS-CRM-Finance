@@ -1,0 +1,1 @@
+Ao abrir uma empresa durante a atualização do núcleo, o painel informa a etapa e volta a verificar a disponibilidade. No Docker, a conclusão da atualização do banco principal sinaliza a manutenção das empresas. O NFS-e Nacional 1.3.5 identifica o motivo e o item do lote quando uma validação interrompe a sincronização.

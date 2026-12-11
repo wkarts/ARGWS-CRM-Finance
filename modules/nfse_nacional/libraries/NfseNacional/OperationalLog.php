@@ -173,7 +173,7 @@ final class OperationalLog
         $rows = array_reverse($rows);
         $levels = []; $http = []; $operations = []; $stages = []; $environments = []; $categories = [];
         $first = null; $last = null; $slowestMs = 0.0; $durationSum = 0.0;
-        $durationCount = 0; $generationFallbacks = 0; $curlCodes = [];
+        $durationCount = 0; $generationFallbacks = 0; $curlCodes = []; $localValidation = false; $transportWithoutResponse = false;
         foreach ($rows as $row) {
             $levels[$row['level']] = ($levels[$row['level']] ?? 0) + 1;
             $operations[$row['operation']] = ($operations[$row['operation']] ?? 0) + 1;
@@ -184,6 +184,9 @@ final class OperationalLog
             if ($created !== '') { $first = $first === null || strcmp($created, $first) < 0 ? $created : $first;
                 $last = $last === null || strcmp($created, $last) > 0 ? $created : $last; }
             $ctx = $row['context'] ?? [];
+            $localStage = in_array($ctx['stage'] ?? '', ['batch_validation', 'document_validation', 'persistence'], true);
+            if ($localStage) { $localValidation = true; }
+            elseif (($ctx['http_status'] ?? null) === 0) { $transportWithoutResponse = true; }
             if (isset($ctx['error_category'])) { $key = $ctx['error_category']; $categories[$key] = ($categories[$key] ?? 0) + 1; }
             if (isset($ctx['http_status'])) { $key = (string) $ctx['http_status']; $http[$key] = ($http[$key] ?? 0) + 1; }
             if (isset($ctx['stage'])) { $key = $ctx['stage']; $stages[$key] = ($stages[$key] ?? 0) + 1; }
@@ -197,7 +200,8 @@ final class OperationalLog
             }
         }
         $insights = [];
-        if (isset($http['0'])) { $insights[] = 'HTTP 0: nao houve resposta HTTP conclusiva; examine a etapa, o codigo cURL e as duracoes DNS/TLS.'; }
+        if ($transportWithoutResponse) { $insights[] = 'HTTP 0 registrado: examine a etapa e os dados de transporte; esse valor isolado nao identifica a causa da falha.'; }
+        if ($localValidation) { $insights[] = 'Falha na conferencia ou gravacao local do lote: consulte errors, field_names e a posicao do item. HTTP 0 em registros antigos dessa etapa nao representa falha de conexao com o ADN.'; }
         if (array_filter(array_keys($http), static fn($key): bool => (int) $key >= 200 && (int) $key < 300)) {
             $insights[] = 'HTTP 2xx recebido: uma falha posterior pode ocorrer ao validar o envelope, documento XML ou armazenamento.';
         }
@@ -287,7 +291,15 @@ final class OperationalLog
                 }
             } elseif ($key === 'event_type') {
                 if (is_string($value) && preg_match('/^[0-9]{6}$/D', $value)) { $out[$key] = $value; }
-            } elseif (in_array($key, ['request_sha256', 'response_sha256', 'response_dps_id_sha256'], true)) {
+            } elseif ($key === 'distribution_nsu') {
+                if (is_string($value)) {
+                    try { $out[$key] = DistributionClient::normalizeNsu($value); } catch (\InvalidArgumentException $ignored) {}
+                }
+            } elseif ($key === 'batch_item_index') {
+                if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
+            } elseif ($key === 'document_type') {
+                if (is_string($value) && in_array($value, ['nfse', 'event', 'other'], true)) { $out[$key] = $value; }
+            } elseif (in_array($key, ['request_sha256', 'response_sha256', 'response_dps_id_sha256', 'document_xml_sha256'], true)) {
                 if (is_string($value) && preg_match('/\A[a-f0-9]{64}\z/D', $value)) { $out[$key] = $value; }
             } elseif ($key === 'correlation_id') {
                 if (is_string($value) && preg_match('/\A(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\z/Di', $value)) { $out[$key] = strtolower($value); }

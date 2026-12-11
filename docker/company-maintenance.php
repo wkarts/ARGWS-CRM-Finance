@@ -51,6 +51,8 @@ function runCompanyMaintenanceCycle(): void
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     while (true) {
         runCompanyMaintenanceCycle();
-        sleep(60);
+        for ($seconds = 0; $seconds < 60 && !\Multiempresa\Infrastructure\MaintenanceWakeup::consume(); $seconds++) {
+            sleep(1);
+        }
     }
 }

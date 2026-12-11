@@ -1,3 +1,12 @@
+## 1.3.5 — 10/12/2026
+
+- Preserva o motivo conhecido da validação que interrompe a sincronização, com código e campo de referência.
+- Identifica posição do item no lote, NSU, tipo e hash do XML, sem registrar seu conteúdo ou credenciais.
+- Reúne o erro da fila com a resposta da API na mesma operação nas consultas iniciadas pela tela.
+- Não preenche HTTP 0 para exceções locais e corrige a interpretação de registros antigos dessa etapa.
+- Mantém validações fiscais, transação integral do lote, cursor, retomada, isolamento por empresa e dados existentes.
+- Esta versão corrige o diagnóstico; a regra específica que bloqueou os documentos enviados ainda depende do novo registro detalhado.
+
 ## 1.3.4 — 10/12/2026
 
 - Ajuste fino nas configurações: listas de Serviço e NBS abertas para baixo recebem margem superior de 2 px.

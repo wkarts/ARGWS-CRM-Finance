@@ -143,7 +143,8 @@ class Nfse_nacional extends AdminController
             $mode = Config::text($this->input->post('sync_mode', false) ?? 'full', 12);
             $from = Config::text($this->input->post('sync_date_from', false) ?? '', 10);
             $to = Config::text($this->input->post('sync_date_to', false) ?? '', 10);
-            $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService());
+            $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService(),
+                fn(string $message, array $context) => $this->recordOperation('error', $message, $context));
             $queue->start($environment, $mode, $from, $to);
             $queue->run(1, true);
             $run = $queue->state($environment);
@@ -162,7 +163,8 @@ class Nfse_nacional extends AdminController
             if (!nfse_nacional_can('national_view')) { throw new RuntimeException('Sem permissão para sincronizar.', 403); }
             $environment = NationalRepository::environment($this->requestFields(['environment'], true)['environment']);
             if ($environment !== $this->fiscal->settings()['environment']) { throw new RuntimeException('Selecione este ambiente nas configurações antes de sincronizar.'); }
-            $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService());
+            $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService(),
+                fn(string $message, array $context) => $this->recordOperation('error', $message, $context));
             $queue->run(1, true);
             $run = $queue->state($environment);
             unset($run['issuer_tax_id'], $run['scope'], $run['staff_id']);
