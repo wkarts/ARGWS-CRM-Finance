@@ -38,7 +38,9 @@ final class NfseDocument
             throw new \InvalidArgumentException('A estrutura da NFS-e ou da DPS está inválida.');
         }
         $id = $infos->item(0)->getAttribute('Id');
-        if (!preg_match('/^NFS[0-9]{9}[0-9A-Z]{14}[0-9]{27}$/D', $id)) {
+        // Official TSIdNFSe 1.02 allows four alphanumeric random-code positions
+        // before the numeric check digit. This also accepts historical numeric keys.
+        if (!preg_match('/^NFS[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]$/D', $id)) {
             throw new \InvalidArgumentException('A NFS-e não possui uma chave de acesso válida com 50 posições.');
         }
         $this->accessKey = substr($id, 3);
