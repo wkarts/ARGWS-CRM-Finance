@@ -2874,21 +2874,12 @@
         "currencies": [
             {
                 "id": "1",
-                "symbol": "$",
-                "name": "USD",
-                "decimal_separator": ".",
-                "thousand_separator": ",",
-                "placement": "before",
-                "isdefault": "1"
-            },
-            {
-                "id": "2",
-                "symbol": "€",
-                "name": "EUR",
+                "symbol": "R$",
+                "name": "BRL",
                 "decimal_separator": ",",
                 "thousand_separator": ".",
                 "placement": "before",
-                "isdefault": "0"
+                "isdefault": "1"
             }
         ],
         "emailtemplates": [

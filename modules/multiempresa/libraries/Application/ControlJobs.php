@@ -52,10 +52,10 @@ final class ControlJobs
             }
         }
         // A prior process may have died in a DDL operation. Do not repeat it automatically.
-        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change','company_import')");
+        $this->app->db->exec("UPDATE pme_jobs SET status='interrupted',error_code='worker_interrupted' WHERE status='running' AND type NOT IN ('restore','module_change','company_import','company_bulk')");
         $j = $this->app->db->one("SELECT * FROM pme_jobs
             WHERE (status='pending' OR (type='backup' AND status='scheduled' AND scheduled_at<=?))
-            AND type NOT IN ('restore','module_change','company_import')
+            AND type NOT IN ('restore','module_change','company_import','company_bulk')
             ORDER BY COALESCE(scheduled_at,created_at),id LIMIT 1",[time()]);
         if (!$j) {
             return false;

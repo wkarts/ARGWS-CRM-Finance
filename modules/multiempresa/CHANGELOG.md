@@ -1,3 +1,7 @@
+# 1.5.4 — Operações em massa e moeda das empresas
+
+Em Configurações globais, o administrador pode conferir uma prévia, conceder ou revogar administração, copiar funções e associar colaboradores. Cada empresa tem resultado próprio na execução em segundo plano. As novas empresas começam com BRL (R$). Para empresas existentes, a padronização é opcional e verifica os vínculos com o histórico financeiro.
+
 # 1.5.2 — Diagnóstico de acesso
 
 As falhas de entrada informam a etapa e o código ao monitor da instalação principal.

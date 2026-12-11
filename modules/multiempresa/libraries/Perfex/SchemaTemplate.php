@@ -26,7 +26,21 @@ final class SchemaTemplate
             $plan=self::capture($app->db->pdo,$app->config['native_prefix'],(int)$release['version']);
             if($snapshot){\Multiempresa\Infrastructure\Files::write($snapshot,$app->vault->seal(['company_id'=>$company,'prefix'=>$prefix,'plan'=>$plan]));}
         }
+        if (isset($plan['tables']['currencies'])) {
+            // Bootstrap snapshots from earlier versions can still contain the old initial currencies.
+            $plan['tables']['currencies']['rows'] = [\Multiempresa\Application\BrlCurrency::seed()];
+        }
         self::apply($target,$prefix,$plan,$company!==null);
+        if ($snapshot && isset($plan['tables']['currencies'])) {
+            $target->beginTransaction();
+            try {
+                \Multiempresa\Application\BrlCurrency::normalize($target, $prefix, true);
+                $target->commit();
+            } catch (\Throwable $error) {
+                $target->rollBack();
+                throw $error;
+            }
+        }
         if($company && $plan['deferred_constraints']){(new \Multiempresa\Application\Resources($app))->reserve($app->catalog->company($company)['organization_id'],$company,'schema_dependencies','schema-dependencies:'.$company,['constraints'=>$plan['deferred_constraints']]);$app->audit->log('schema.dependencies_deferred',null,$company,['constraints'=>array_map(static fn($c)=>['table'=>$c['table'],'target'=>$c['target'],'constraint'=>$c['constraint']],$plan['deferred_constraints'])]);}
     }
     public static function capture(\PDO $source,string $prefix,int $version): array

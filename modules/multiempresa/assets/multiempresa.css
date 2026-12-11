@@ -216,3 +216,15 @@
 }
 
 .multiempresa-panel .pme-module-actions{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+
+#pme-company-bulk .pme-bulk-options {
+  max-height: 190px;
+  overflow-y: auto;
+  margin: 8px 0;
+}
+#pme-company-bulk .pme-bulk-options label { margin: 0; }
+#pme-company-bulk .pme-bulk-selected { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+#pme-company-bulk .pme-bulk-selected .btn { max-width: 100%; white-space: normal; text-align: left; }
+#pme-company-bulk .pme-bulk-results { max-height: 310px; overflow: auto; }
+#pme-company-bulk #pme-bulk-role select { margin-top: 6px; }
+#pme-company-bulk #pme-bulk-accept[hidden] { display: none; }
