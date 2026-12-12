@@ -110,6 +110,9 @@ jobs:
           php modules/nfse_nacional/tests/package_reuse_149_test.php
           php modules/nfse_nacional/tests/package_admin_http_150_test.php
           php modules/nfse_nacional/tests/package_company_150_test.php
+          php modules/nfse_nacional/tests/accounting_sql_151_test.php
+          php modules/nfse_nacional/tests/distribution_transport_152_test.php
+          php modules/nfse_nacional/tests/distribution_tls_152_test.php
           php tests/nfse_package_multiempresa.php
           php modules/nfse_nacional/tests/monthly_automation_test.php
           php modules/nfse_nacional/tests/accounting_views_test.php
@@ -127,13 +130,14 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_auto_prepare_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/sync_progress_ui_test.js
-      - name: Validar upgrades NFS-e 141 a 150, links, eventos e recuperação com dados existentes
+      - name: Validar upgrades NFS-e 141 a 152, links, eventos e recuperação com dados existentes
         env:
           NFSE_TEST_MYSQL_PORT: '3306'
         run: |
           for mode in native_prefix native_empty multi_database multi_prefix; do
             php tests/nfse_package_upgrade_database.php "$mode"
           done
+          php modules/nfse_nacional/tests/automation_concurrency_database_test.php
           php tests/nfse_zero_sequence_database.php
           php tests/nfse_sync_recovery_database.php
           php tests/nfse_event_recovery_database.php

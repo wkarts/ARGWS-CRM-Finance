@@ -264,7 +264,14 @@ class Nfse_nacional extends AdminController
                 $history = array_values(array_filter((new MonthlyDelivery($this->fiscal))->history(), static fn($row) =>
                     $row['environment'] === $filters['environment'] && (!$confer || $row['month'] === $filters['month'])));
             } else { $pageError = 'Configure o CPF/CNPJ da empresa para conferir os documentos e preparar o pacote mensal.'; }
-        } catch (Throwable $error) { $pageError = $error->getMessage(); }
+        } catch (Throwable $error) {
+            // A driver exception can bypass CI's reset after get(). Do not let
+            // the failed SELECT contaminate the CRM header's next query.
+            if (method_exists($this->fiscal->db, 'reset_query')) { $this->fiscal->db->reset_query(); }
+            $pageError = $error instanceof \PDOException || $error instanceof \mysqli_sql_exception
+                ? 'Não foi possível consultar os dados do pacote mensal. Tente novamente em instantes.'
+                : $error->getMessage();
+        }
         $this->load->view('nfse_nacional/accounting', ['title' => 'Pacote mensal de NFS-e', 'filters' => $filters ?? [],
             'report' => $report, 'history' => $history, 'recipients' => $settings['accounting_recipients'] ?? [],
             'can_send' => nfse_nacional_can('accounting_send'), 'page_error' => $pageError, 'prepare_available' => $confer && $pageError === '', 'package_jobs' => $jobs, 'use_resumable' => true, 'package_delivery' => $settings['package_delivery'], 'package_link_days' => $settings['package_link_days']]);

@@ -1,0 +1,8 @@
+{
+  "DB_driver.php": "e224a6db53b7146efa5bb6ee3b4b35456c9d0eea56d8d65cd0b0cc0768c133b6",
+  "DB_query_builder.php": "95864271322a82fa52dbf2c78fa0e951d18355b58e9a349503678248fbba3ea8",
+  "DB_result.php": "bc310ff649babb0a69909bc44c111fd6bbe9e9e44dbcf1b35ed5348201be5765",
+  "drivers/pdo/pdo_driver.php": "47cb3a1a4e475b9e976b03078e98ecf02b7c3974b8c4921cbe3c4549628613e3",
+  "drivers/pdo/subdrivers/pdo_sqlite_driver.php": "5a5e17c8cd4075f5345ce7ee7a434491f18f7af25b532df0aeb631212d431ee0",
+  "drivers/pdo/pdo_result.php": "ab43b4614947853faf0a3717789a7f75ef86a363252eba083ee52ed125ed4006"
+}

@@ -42,7 +42,8 @@ final class DistributionClient
     }
 
     /**
-     * Return one validated batch, without saving or retrying it.
+     * Return one validated batch, without saving it. Only an interrupted GET
+     * transport may reconnect once; fiscal responses are never retried here.
      *
      * next_nsu is only a proposed cursor: the caller must first persist the whole
      * batch. has_more means another query is eligible after a nonempty batch; it
@@ -86,7 +87,9 @@ final class DistributionClient
                 // Transport messages may contain a query string, proxy credentials or PEM paths.
                 $category = $error instanceof ApiException ? $error->diagnosticCategory()
                     : 'adn_transport_' . ($this->transportDiagnostics['transport_category'] ?? 'transport');
-                throw new ApiException('Não foi possível concluir a consulta de documentos no ambiente nacional. Tente novamente mais tarde.', 0, true, [], null, $category);
+                throw new ApiException('Não foi possível concluir a consulta de documentos no ambiente nacional. Tente novamente mais tarde.',
+                    $error instanceof ApiException ? $error->httpStatus() : 0, true, [], null, $category, [],
+                    $error instanceof ApiException ? $error->retryAfter() : 0);
             }
             if (!is_array($response)) { throw new ApiException('A consulta nacional retornou uma resposta de transporte inválida.', 0, true); }
             $status = isset($response['status']) && is_int($response['status']) ? $response['status'] : 0;
@@ -475,11 +478,42 @@ final class DistributionClient
             6 => 'dns', 7 => 'connect', 28 => 'timeout', 35 => 'tls_handshake',
             51, 60 => 'tls_verification', 58, 77, 86 => 'certificate',
             52 => 'empty_reply', 55 => 'send_failure', 56 => 'receive_failure',
+            18 => 'partial_response', 16, 92 => 'http2',
             23 => 'response_limit', default => 'transport',
         };
     }
 
     private function curl(string $url): array
+    {
+        // This client only reads DFe. Never apply this policy to emission/event POSTs.
+        // Two independent connections share the original 40-second budget. An
+        // incomplete body is discarded and the exact same taxpayer/NSU is read again.
+        $started = hrtime(true); $firstError = 0;
+        for ($attempt = 1; $attempt <= 2; ++$attempt) {
+            $remaining = max(1, (int) floor(40 - (hrtime(true) - $started) / 1000000000));
+            $this->transportDiagnostics = [];
+            try {
+                $response = $this->curlAttempt($url, $attempt === 1 ? 40 : min(15, $remaining), $attempt > 1);
+                $this->transportDiagnostics['transport_attempts'] = $attempt;
+                if ($firstError > 0) { $this->transportDiagnostics['transport_first_errno'] = $firstError; }
+                return $response;
+            } catch (\Throwable $error) {
+                $number = (int) ($this->transportDiagnostics['curl_errno'] ?? 0);
+                $this->transportDiagnostics['transport_attempts'] = $attempt;
+                if ($firstError > 0) { $this->transportDiagnostics['transport_first_errno'] = $firstError; }
+                $status = $error instanceof ApiException ? $error->httpStatus() : 0;
+                $retryAfter = $error instanceof ApiException ? $error->retryAfter() : 0;
+                if ($attempt !== 1 || !in_array($number, [6, 7, 16, 18, 28, 52, 55, 56, 92], true)
+                    || ($status !== 0 && ($status < 200 || $status >= 300)) || $retryAfter > 0
+                    || (hrtime(true) - $started) / 1000000000 > 34) { throw $error; }
+                $firstError = $number;
+                usleep(250000);
+            }
+        }
+        throw new \LogicException('A consulta nacional não foi concluída.');
+    }
+
+    private function curlAttempt(string $url, int $timeout, bool $reconnect): array
     {
         if (!extension_loaded('curl')) { throw new ApiException('A extensão cURL do PHP é necessária.', 0, false, [], null, 'adn_configuration'); }
         $handle = curl_init();
@@ -489,7 +523,7 @@ final class DistributionClient
             $options = [
                 CURLOPT_URL => $url, CURLOPT_CUSTOMREQUEST => 'GET', CURLOPT_RETURNTRANSFER => false,
                 CURLOPT_FOLLOWLOCATION => false, CURLOPT_MAXREDIRS => 0,
-                CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 40,
+                CURLOPT_CONNECTTIMEOUT => min(10, $timeout), CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
                 CURLOPT_HTTPHEADER => ['Accept: application/json'],
@@ -507,6 +541,13 @@ final class DistributionClient
                     return strlen($line);
                 },
             ];
+            // A broken stream gets a fresh HTTP/1.1 connection. mTLS, peer/host
+            // verification and the selected environment remain identical.
+            if ($reconnect) {
+                $options[CURLOPT_FRESH_CONNECT] = true;
+                $options[CURLOPT_FORBID_REUSE] = true;
+                $options[CURLOPT_HTTP_VERSION] = CURL_HTTP_VERSION_1_1;
+            }
             if (defined('CURLOPT_SSLCERT_BLOB') && defined('CURLOPT_SSLKEY_BLOB')) {
                 $options[CURLOPT_SSLCERT_BLOB] = $this->certificate->certificatePem();
                 $options[CURLOPT_SSLKEY_BLOB] = $this->certificate->privateKeyPem();
@@ -529,7 +570,8 @@ final class DistributionClient
                 $this->transportDiagnostics = $this->curlDiagnostics($handle);
                 $this->transportDiagnostics['curl_errno'] = $code;
                 $this->transportDiagnostics['transport_category'] = self::curlFailureCategory($code);
-                throw new \RuntimeException('A conexão HTTPS não pôde ser concluída.');
+                throw new ApiException('A conexão HTTPS não pôde ser concluída.', (int) curl_getinfo($handle, CURLINFO_HTTP_CODE),
+                    true, [], null, 'adn_transport_' . self::curlFailureCategory($code), [], self::retryAfter($headers, 0, false));
             }
             $this->transportDiagnostics = $this->curlDiagnostics($handle);
             return ['status' => (int) curl_getinfo($handle, CURLINFO_HTTP_CODE), 'body' => $body, 'headers' => $headers];

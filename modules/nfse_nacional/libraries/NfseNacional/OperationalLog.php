@@ -295,7 +295,7 @@ final class OperationalLog
                 if (is_string($value)) {
                     try { $out[$key] = DistributionClient::normalizeNsu($value); } catch (\InvalidArgumentException $ignored) {}
                 }
-            } elseif (in_array($key, ['batch_item_index', 'legacy_zero_sequence_events', 'recovered_request_identity_events', 'retry_attempt', 'retry_delay_seconds'], true)) {
+            } elseif (in_array($key, ['batch_item_index', 'legacy_zero_sequence_events', 'recovered_request_identity_events', 'retry_attempt', 'retry_delay_seconds', 'transport_attempts', 'transport_first_errno'], true)) {
                 if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
             } elseif ($key === 'recovery_kind') {
                 if (is_string($value) && in_array($value, ['temporary','document','response','credentials','configuration','storage','internal'], true)) { $out[$key] = $value; }
@@ -328,7 +328,7 @@ final class OperationalLog
             } elseif ($key === 'certificate_role') {
                 if (is_string($value) && in_array($value, ['issuer', 'representative'], true)) { $out[$key] = $value; }
             } elseif ($key === 'transport_category') {
-                if (is_string($value) && in_array($value, ['dns', 'connect', 'timeout', 'tls_handshake', 'tls_verification', 'certificate', 'empty_reply', 'send_failure', 'receive_failure', 'response_limit', 'transport'], true)) { $out[$key] = $value; }
+                if (is_string($value) && in_array($value, ['dns', 'connect', 'timeout', 'tls_handshake', 'tls_verification', 'certificate', 'empty_reply', 'send_failure', 'receive_failure', 'partial_response', 'http2', 'response_limit', 'transport'], true)) { $out[$key] = $value; }
             } elseif ($key === 'error_category') {
                 if (is_string($value) && ApiErrorCatalog::entry($value)) { $out[$key] = $value; }
             } elseif ($key === 'response_error_format') {

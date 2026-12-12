@@ -1,3 +1,20 @@
+## 1.5.2 — 12/12/2026
+
+- Finance 4.3.3 inclui as migrações de continuidade 151 e 152 e mantém os downloads consolidados, a validade e o reenvio dos links.
+- Reconecta uma vez a consulta GET ao ADN após interrupções transitórias, mantendo certificado, empresa, ambiente e o mesmo NSU.
+- Segunda conexão HTTP/1.1 com tempo limitado; respeita status e Retry-After recebidos, inclusive se o corpo for interrompido.
+- Mantém a fila de recuperação para falhas persistentes e não trata HTTP 200 incompleto como conclusão ou bloqueio fiscal.
+- Diagnósticos numéricos de tentativas e primeiro código cURL; nenhuma exposição de XML ou credenciais.
+- Preserva a correção do Pacote mensal da 1.5.1 e todas as rotinas de emissão, pacotes e e-mails. Migração sem SQL.
+- Validação do pacote de origem com 146 suítes aprovadas, incluindo reconexão testada com HTTPS/mTLS real em loopback. Detalhes em docs/ATUALIZACAO_152.md.
+
+## 1.5.1 — 12/12/2026
+
+- Resolve as configurações antes de iniciar a consulta de pacotes salvos, evitando que filtros do pacote sejam aplicados à tabela de configurações.
+- Limpa a consulta interrompida quando ocorre uma exceção na abertura da tela, para não contaminar as consultas seguintes do cabeçalho do CRM.
+- Mantém pacotes preparados, links, downloads, identificação da empresa nos e-mails, notas e NSU. Migração de continuidade sem SQL.
+- Regressão com CodeIgniter 3.1.13 original, model/controller reais e SQL SQLite: versão anterior reproduz a falha; correção validada com dois modos de erro do driver.
+
 ## 1.5.0 — 12/12/2026
 
 - O Finance 4.3.2 mantém um único ZIP e um único relatório de fechamento consolidado na tela Documentos, independentemente do tamanho do lote.
