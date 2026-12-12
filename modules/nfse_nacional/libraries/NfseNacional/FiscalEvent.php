@@ -50,11 +50,20 @@ final class FiscalEvent
         }
         $type = $parts[2];
         $sequence = $value('nSeqEvento');
-        if (!preg_match('/^[0-9]{1,3}$/D', $sequence) || (int) $sequence < 1
-            || str_pad($sequence, 3, '0', STR_PAD_LEFT) !== $parts[3]) {
-            throw new FiscalEventException('O sequencial do evento difere do seu identificador.');
-        }
         $prefix = 'pedRegEvento/infPedReg/';
+        // The archived 1.00 layout identifies EVT/PRE with nPedRegEvento.
+        // It is a request number, distinct from the registered event sequence.
+        // Current requests omit this field and identify EVT with nSeqEvento.
+        $requestNumbers = $xpath->query('/n:evento/n:infEvento/n:pedRegEvento/n:infPedReg/n:nPedRegEvento');
+        $requestNumber = $requestNumbers->length ? $value($prefix . 'nPedRegEvento') : $sequence;
+        if (!preg_match('/^[0-9]{1,3}$/D', $sequence) || (int) $sequence < 1
+            || !preg_match('/^[0-9]{1,3}$/D', $requestNumber) || (int) $requestNumber < 1
+            || str_pad($requestNumber, 3, '0', STR_PAD_LEFT) !== $parts[3]) {
+            throw new FiscalEventException('O número do evento ou do pedido não corresponde ao identificador registrado.', [
+                'event_sequence' => self::safeNumber($sequence), 'event_id_suffix' => $parts[3],
+                'event_request_number' => $requestNumbers->length ? self::safeNumber($requestNumber) : 'missing',
+                'event_type' => $type]);
+        }
         if (!hash_equals($accessKey, $value($prefix . 'chNFSe')) || $value($prefix . 'tpAmb') !== $environment) {
             throw new FiscalEventException('O evento não corresponde à chave ou ao ambiente consultado.');
         }
@@ -91,7 +100,7 @@ final class FiscalEvent
             throw new FiscalEventException('O sequencial do cancelamento está inválido.');
         }
         return [
-            'id' => $id, 'type' => $type, 'sequence' => (int) $sequence,
+            'id' => $id, 'type' => $type, 'sequence' => (int) $sequence, 'request_number' => (int) $requestNumber,
             'access_key' => $accessKey, 'environment' => $environment,
             'processed_at' => $processed, 'record_number' => $recordNumber,
             'cancellation' => in_array($type, self::CANCELLATION_TYPES, true),
@@ -99,6 +108,9 @@ final class FiscalEvent
             'protocol' => '', 'xml' => $xml,
         ];
     }
+
+    private static function safeNumber(string $value): string
+    { return preg_match('/^[0-9]{1,3}$/D', $value) ? $value : 'invalid'; }
 
     private static function validTimestamp(string $value): bool
     {

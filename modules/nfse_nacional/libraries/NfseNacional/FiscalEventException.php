@@ -2,5 +2,9 @@
 declare(strict_types=1);
 namespace NfseNacional;
 
-/** Only fixed, application-owned event diagnostics; never XML, identifiers or upstream content. */
-final class FiscalEventException extends \InvalidArgumentException {}
+/** Fixed application diagnostics and bounded non-identifying numeric fields only. */
+final class FiscalEventException extends \InvalidArgumentException
+{
+    public function __construct(string $message, private array $details = []) { parent::__construct($message); }
+    public function diagnostics(): array { return $this->details; }
+}

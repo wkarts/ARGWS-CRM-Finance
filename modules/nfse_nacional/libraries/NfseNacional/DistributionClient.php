@@ -166,7 +166,8 @@ final class DistributionClient
 
             $event['stage'] = 'document_validation';
             $validated = []; $cursor = $lastNsu; $totalXml = 0;
-            foreach ($items as $item) {
+            foreach ($items as $itemIndex => $item) {
+                $event['batch_item_index'] = $itemIndex + 1;
                 if (!$item instanceof \stdClass) { throw new ApiException('O lote nacional contém um documento ilegível.', $status, true); }
                 $item = (array) $item;
                 $value = $item['NSU'] ?? null;
@@ -177,7 +178,13 @@ final class DistributionClient
                     throw new ApiException('A sequência dos documentos nacionais está repetida ou fora de ordem. O lote não foi confirmado.', $status, true);
                 }
                 $generationDateFallback = false;
-                $document = $this->decodeItem($item, $generationDateFallback);
+                $event['distribution_nsu'] = $nsu;
+                try { $document = $this->decodeItem($item, $generationDateFallback); }
+                catch (FiscalEventException $error) {
+                    $event += $error->diagnostics();
+                    throw new ApiException('O evento recebido pelo ADN não pôde ser conferido. ' . $error->getMessage(), 200, true,
+                        [['code' => 'SYNC_EVENT_IDENTITY', 'message' => $error->getMessage()]]);
+                }
                 if ($generationDateFallback) { ++$event['generation_date_fallbacks']; }
                 $totalXml += strlen($document['xml']);
                 if ($totalXml > self::MAX_TOTAL_XML) { throw new ApiException('Os documentos nacionais ultrapassam o limite seguro de leitura.', $status, true); }
@@ -309,7 +316,8 @@ final class DistributionClient
             }
         } elseif ($kind === 'EVENTO') {
             try { $event = FiscalEvent::fromXml($xml, $key, $this->environment); }
-            catch (\Throwable $error) { throw new ApiException('O XML recebido não confirma um evento registrado para a NFS-e e o ambiente consultados.' . ($error instanceof FiscalEventException ? ' ' . $error->getMessage() : ''), 200, true); }
+            catch (FiscalEventException $error) { throw $error; }
+            catch (\Throwable $error) { throw new ApiException('O XML recebido não confirma um evento registrado para a NFS-e e o ambiente consultados.', 200, true); }
             $eventType = $event['type'];
         } elseif (in_array($kind, ['DPS', 'PEDIDO_REGISTRO_EVENTO'], true)) {
             $path = $kind === 'DPS' ? '/n:DPS/n:infDPS' : '/n:pedRegEvento/n:infPedReg';

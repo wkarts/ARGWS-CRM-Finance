@@ -297,6 +297,8 @@ final class OperationalLog
                 }
             } elseif ($key === 'batch_item_index') {
                 if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
+            } elseif (in_array($key, ['event_sequence', 'event_id_suffix', 'event_request_number'], true)) {
+                if (is_string($value) && (preg_match('/^[0-9]{1,3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }
             } elseif ($key === 'document_status_code') {
                 if (is_string($value) && (preg_match('/^[0-9]{3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }
             } elseif ($key === 'document_type') {

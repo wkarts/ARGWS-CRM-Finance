@@ -10,6 +10,8 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.4.2:** envio direto com preparação automática do pacote local; Preparar pacote e Refazer pacote opcionais. Remove o corte de 1.000 documentos por ZIP no processamento de pacotes, reutiliza DANFSe já gerados e recupera o progresso após perda da resposta HTTP. Corrige a identificação de eventos históricos na sincronização, preservando a confirmação integral do lote e o NSU. Consulte [a atualização e a validação](docs/ATUALIZACAO_142.md).
+
 **Versão 1.4.1:** corrige a leitura histórica do cStat 101, reduz esperas locais na sincronização e trata a pausa do ADN sem falso erro de autenticação. Acrescenta pacotes retomáveis em partes de até 5 MB, download individual e envio contábil por partes com histórico SMTP. Preserva os recursos de representação da 1.4.0. Consulte [a atualização e a validação](docs/ATUALIZACAO_141.md).
 
 **Versão 1.4.0:** acrescenta atuação por representante/procurador com A1 e-CPF/e-CNPJ, compartilhada entre produção e homologação, e verificação do acesso ao ADN sem importar documentos ou alterar o NSU. A empresa representada permanece no XML e nas consultas; o serviço nacional valida os poderes. Mantém a correção de sincronização da 1.3.6. Consulte [a análise e a atualização](docs/ATUALIZACAO_140.md).

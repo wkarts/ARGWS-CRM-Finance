@@ -46,7 +46,7 @@ final class ClosingReportWriter
         $p->SetDrawColor(47,57,70);$p->Line(10,$bottom,287,$bottom);$p->SetXY(10,$bottom+1);
         $selection=['issued'=>'Emitidas','received'=>'Recebidas','both'=>'Emitidas e recebidas'][$this->report['filters']['direction']];
         $env=EnvironmentDisplay::label($this->report['filters']['environment'],$this->settings);
-        $p->SetFont(PdfRuntime::FONT,'',7);$p->MultiCell(277,4,$selection.($env!==''?' | '.$env:'').' | Fechamento '.$this->month.' | '.$this->report['total'].' documentos únicos | '.ClosingReportGroups::TYPES[$this->report['filters']['report_type']??'synthetic'],0,'L');
+        $p->SetFont(PdfRuntime::FONT,'',7);$p->MultiCell(277,4,$selection.($env!==''?' | '.$env:'').' | Fechamento '.$this->month.' | '.$this->report['total'].' documentos únicos'.(!empty($this->report['scope_label'])?' | '.$this->report['scope_label']:'').' | '.ClosingReportGroups::TYPES[$this->report['filters']['report_type']??'synthetic'],0,'L');
         $p->SetFont(PdfRuntime::FONT,'B',7.4);$p->MultiCell(277,4,$this->title.($this->group!==''?' - '.$this->group:''),0,'L');
         if($this->mode==='table'){$this->row(array_column($this->columns,0),'header');}
     }

@@ -75,7 +75,7 @@ final class MonthlyAutomation
                     $filters=['environment'=>$c['environment'],'month'=>$run['month'],'direction'=>$part['direction'],'format'=>$c['format'],'report_type'=>$settings['closing_report']??'synthetic'];
                     try{
                         if (!empty($part['package_job_id']) || $package->needsParts($filters)) {
-                            $queue = new PackageQueue($this->model);
+                            $queue = new PackageQueue($this->model, null, $delivery);
                             if (empty($part['package_job_id'])) {
                                 $prepared = $queue->start($filters); $part['package_job_id'] = $prepared['id'];
                                 $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR)], $stamp);
@@ -111,7 +111,7 @@ final class MonthlyAutomation
                         $this->write($run,['plan_json'=>json_encode($parts,JSON_THROW_ON_ERROR),'status'=>'pending','failures'=>0],$stamp);
                     }catch(\Throwable $error){
                         if ($error instanceof PackageRequiresParts) {
-                            $prepared = (new PackageQueue($this->model))->start($filters); $part['package_job_id'] = $prepared['id']; $part['status'] = 'pending';
+                            $prepared = (new PackageQueue($this->model, null, $delivery))->start($filters); $part['package_job_id'] = $prepared['id']; $part['status'] = 'pending';
                             $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR), 'status' => 'pending', 'last_error' => null], $stamp); return;
                         }
                         $prior=null;try{if($part['fingerprint']!==''){$prior=$delivery->resultFor($filters,$part['fingerprint'],$c['recipient_ids']);}}catch(\Throwable $ignored){if($part['status']==='attempting'){$this->write($run,['status'=>'uncertain','last_error'=>'Não foi possível confirmar a tentativa. Confira o histórico antes de reenviar.'],$stamp);return;}}
