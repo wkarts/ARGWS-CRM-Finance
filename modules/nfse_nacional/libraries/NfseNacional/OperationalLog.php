@@ -295,7 +295,7 @@ final class OperationalLog
                 if (is_string($value)) {
                     try { $out[$key] = DistributionClient::normalizeNsu($value); } catch (\InvalidArgumentException $ignored) {}
                 }
-            } elseif ($key === 'batch_item_index') {
+            } elseif (in_array($key, ['batch_item_index', 'legacy_zero_sequence_events'], true)) {
                 if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
             } elseif (in_array($key, ['event_sequence', 'event_id_suffix', 'event_request_number'], true)) {
                 if (is_string($value) && (preg_match('/^[0-9]{1,3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }

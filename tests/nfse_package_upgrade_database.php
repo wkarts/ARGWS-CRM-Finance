@@ -96,13 +96,24 @@ $completeSnapshot = static function () use ($db, $modules): array {
 };
 $before143 = $completeSnapshot();
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(143);
 verify($marker() === '1.4.2' && $completeSnapshot() === $before143, 'failed 143 marker write leaves all data and schema unchanged');
-verify((string) $runner->to_latest() === '143' && $marker() === '1.4.3', 'native runner persists version 143 after retry');
+verify((string) $runner->version(143) === '143' && $marker() === '1.4.3', 'native runner persists version 143 after retry');
 verify($completeSnapshot() === $before143, '143 changes no business data or schema, including pending jobs and encrypted renders');
-verify($runner->to_latest() === true && $marker() === '1.4.3', '143 upgrade is idempotent');
+verify($runner->version(143) === true && $marker() === '1.4.3', '143 upgrade is idempotent');
 (new Migration_Version_143())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $before143, '143 replay and reactivation preserve all data and schema');
 verify(!$other->table_exists($renders), '143 does not touch another company database');
-echo "OK: $case — upgrades 141→142→143, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+// The 144 parser compatibility update is also a version-only migration.
+$before144 = $completeSnapshot();
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($marker() === '1.4.3' && $completeSnapshot() === $before144, 'failed 144 marker write preserves data and schema');
+verify((string) $runner->to_latest() === '144' && $marker() === '1.4.4', 'native runner persists version 144 after retry');
+verify($runner->to_latest() === true, '144 upgrade is idempotent');
+(new Migration_Version_144())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $before144, '144 upgrade, replay and reactivation preserve every business table');
+verify(!$other->table_exists($renders), '144 leaves another company database untouched');
+echo "OK: $case — upgrades 141→142→143→144, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";

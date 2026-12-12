@@ -56,7 +56,14 @@ final class FiscalEvent
         // Current requests omit this field and identify EVT with nSeqEvento.
         $requestNumbers = $xpath->query('/n:evento/n:infEvento/n:pedRegEvento/n:infPedReg/n:nPedRegEvento');
         $requestNumber = $requestNumbers->length ? $value($prefix . 'nPedRegEvento') : $sequence;
-        if (!preg_match('/^[0-9]{1,3}$/D', $sequence) || (int) $sequence < 1
+        // Historical ADN cancellations can carry nSeqEvento=0 while the
+        // explicit request number and EVT identity both identify request 001.
+        // Keep the source sequence/XML unchanged. This compatibility is limited
+        // to a single cancellation with an independently correlated request.
+        $legacyZeroSequence = preg_match('/^0{1,3}$/D', $sequence) === 1
+            && $requestNumbers->length === 1 && preg_match('/^0{0,2}1$/D', $requestNumber) === 1
+            && $parts[3] === '001' && in_array($type, self::CANCELLATION_TYPES, true);
+        if (!preg_match('/^[0-9]{1,3}$/D', $sequence) || ((int) $sequence < 1 && !$legacyZeroSequence)
             || !preg_match('/^[0-9]{1,3}$/D', $requestNumber) || (int) $requestNumber < 1
             || str_pad($requestNumber, 3, '0', STR_PAD_LEFT) !== $parts[3]) {
             throw new FiscalEventException('O número do evento ou do pedido não corresponde ao identificador registrado.', [
@@ -96,17 +103,28 @@ final class FiscalEvent
         if ($type === '105104' && $value($prefix . 'e105104/cMotivo') !== '1') {
             throw new FiscalEventException('O evento não confirma o deferimento do cancelamento.');
         }
-        if (in_array($type, self::CANCELLATION_TYPES, true) && (int) $sequence !== 1) {
+        if (in_array($type, self::CANCELLATION_TYPES, true) && (int) $sequence !== 1 && !$legacyZeroSequence) {
             throw new FiscalEventException('O sequencial do cancelamento está inválido.');
         }
         return [
             'id' => $id, 'type' => $type, 'sequence' => (int) $sequence, 'request_number' => (int) $requestNumber,
+            'legacy_zero_sequence' => $legacyZeroSequence,
             'access_key' => $accessKey, 'environment' => $environment,
             'processed_at' => $processed, 'record_number' => $recordNumber,
             'cancellation' => in_array($type, self::CANCELLATION_TYPES, true),
             // nDFSe and EVT are record identifiers, never an invented NF-e protocol.
             'protocol' => '', 'xml' => $xml,
         ];
+    }
+
+    /** Match a queried occurrence without rewriting a historical source sequence. */
+    public static function matchesSequence(array $event, int $expected): bool
+    {
+        if ($expected < 1 || $expected > 999) { return false; }
+        return ($event['sequence'] ?? null) === $expected
+            || ($expected === 1 && ($event['legacy_zero_sequence'] ?? false) === true
+                && ($event['sequence'] ?? null) === 0 && ($event['request_number'] ?? null) === 1
+                && ($event['cancellation'] ?? false) === true);
     }
 
     private static function safeNumber(string $value): string

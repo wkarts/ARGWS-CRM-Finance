@@ -15,6 +15,7 @@ on:
       - tests/ideal_management_forms.php
       - tests/ideal_module_migrations.php
       - tests/nfse_package_upgrade_database.php
+      - tests/nfse_zero_sequence_database.php
       - tests/brand_assets_smoke.php
       - .github/workflows/crm-ui-policy.yml
   push:
@@ -30,6 +31,7 @@ on:
       - tests/ideal_management_forms.php
       - tests/ideal_module_migrations.php
       - tests/nfse_package_upgrade_database.php
+      - tests/nfse_zero_sequence_database.php
       - .github/workflows/crm-ui-policy.yml
 permissions:
   contents: read
@@ -95,14 +97,16 @@ jobs:
           php modules/nfse_nacional/tests/package_request_guard_test.php
           php modules/nfse_nacional/tests/package_send_142_test.php
           php modules/nfse_nacional/tests/sync_event_identity_142_test.php
+          php modules/nfse_nacional/tests/sync_zero_sequence_144_test.php
           npm install --prefix "$RUNNER_TEMP/nfse-tests" --no-save --ignore-scripts --no-audit --no-fund jsdom@24.1.3
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/accounting_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_auto_prepare_test.js
-      - name: Validar upgrades NFS-e 141 para 142 e 143 com dados existentes
+      - name: Validar upgrades NFS-e 141 a 144 e cancelamento histórico com dados existentes
         env:
           NFSE_TEST_MYSQL_PORT: '3306'
         run: |
           for mode in native_prefix native_empty multi_database multi_prefix; do
             php tests/nfse_package_upgrade_database.php "$mode"
           done
+          php tests/nfse_zero_sequence_database.php

@@ -137,7 +137,7 @@ final class EventClient
         if (!is_string($xml) || strlen($xml) > self::MAX_XML) { throw new ApiException('Não foi possível descompactar o evento com segurança.', 200, true); }
         try { $event = FiscalEvent::fromXml($xml, $key, $this->environment); }
         catch (\Throwable $error) { throw new ApiException('O documento retornado não confirma um evento registrado para esta NFS-e e este ambiente.', 200, true); }
-        if ($event['type'] !== $type || $event['sequence'] !== $sequence) { throw new ApiException('O evento retornado não corresponde ao tipo e à sequência solicitados.', 200, true); }
+        if ($event['type'] !== $type || !FiscalEvent::matchesSequence($event, $sequence)) { throw new ApiException('O evento retornado não corresponde ao tipo e à sequência solicitados.', 200, true); }
         return $event;
     }
 

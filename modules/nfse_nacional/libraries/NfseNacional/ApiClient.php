@@ -157,10 +157,10 @@ final class ApiClient
                         if ($totalBytes > self::MAX_XML) { throw new ApiException('Os eventos ultrapassam o limite seguro de leitura.', 200, true); }
                         try { $event = FiscalEvent::fromXml($xml, $accessKey, $this->environment); }
                         catch (\Throwable $error) { throw new ApiException('O evento recebido não confirma uma situação fiscal válida para esta NFS-e. A consulta permanece inconclusiva.', 200, true, [], $error); }
-                        if ($expectedType !== null && ($event['type'] !== $expectedType || $event['sequence'] !== 1 || !$event['cancellation'])) {
+                        if ($expectedType !== null && ($event['type'] !== $expectedType || !FiscalEvent::matchesSequence($event, 1) || !$event['cancellation'])) {
                             throw new ApiException('O evento retornado não corresponde ao tipo e sequencial consultados.', 200, true);
                         }
-                        foreach (['chaveAcesso' => 'access_key', 'tipoEvento' => 'type', 'numeroPedidoRegistroEvento' => 'sequence'] as $source => $target) {
+                        foreach (['chaveAcesso' => 'access_key', 'tipoEvento' => 'type', 'numeroPedidoRegistroEvento' => 'request_number'] as $source => $target) {
                             if (isset($item[$source]) && (!is_scalar($item[$source]) || (string) $item[$source] !== (string) $event[$target])) {
                                 throw new ApiException('A identificação do evento diverge do XML recebido.', 200, true);
                             }

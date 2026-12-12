@@ -10,6 +10,8 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.4.4:** corrige a sincronização de cancelamentos históricos com nSeqEvento zero, pedido explícito 1 e identificador 001. Preserva o XML original, a validação integral do lote e o NSU confirmado em falhas; mantém a preparação automática dos pacotes da 1.4.3. Consulte [o diagnóstico, a correção e os testes](docs/ATUALIZACAO_144.md).
+
 **Versão 1.4.3:** Conferir documentos prepara automaticamente o pacote completo, mesmo sem destinatários de e-mail. O download aparece diretamente quando pronto; Preparar pacote e Refazer pacote continuam opcionais. O clique em Enviar pacote durante a preparação aguarda a chamada em andamento. Consulte [a atualização e a validação](docs/ATUALIZACAO_143.md).
 
 **Versão 1.4.2:** envio direto com preparação automática do pacote local; Preparar pacote e Refazer pacote opcionais. Remove o corte de 1.000 documentos por ZIP no processamento de pacotes, reutiliza DANFSe já gerados e recupera o progresso após perda da resposta HTTP. Corrige a identificação de eventos históricos na sincronização, preservando a confirmação integral do lote e o NSU. Consulte [a atualização e a validação](docs/ATUALIZACAO_142.md).
