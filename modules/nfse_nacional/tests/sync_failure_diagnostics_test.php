@@ -53,7 +53,7 @@ $worker = new SyncQueue($isolatedModel, $failureService, function (string $messa
     $failureId = $store->record('error', 'national.sync', $message, ['correlation_id' => $correlation] + $context);
 });
 $worker->start('2', 'full'); $worker->run(1, true);
-nationalCheck($failureId !== null && $worker->state('2')['status'] === 'waiting', 'fila registra diagnóstico detalhado e preserva retomada');
+nationalCheck($failureId !== null && $worker->state('2')['status'] === 'failed' && $worker->state('2')['recovery_kind'] === 'document', 'fila registra causa fiscal e pausa para revisão sem perder retomada');
 $report = json_decode($store->detailedExport([], $failureId)['content'], true);
 nationalCheck($report['summary']['records'] === 3 && ($report['summary']['http_statuses']['200'] ?? 0) === 1
     && !isset($report['summary']['http_statuses']['0']), 'exportar o erro reúne início, HTTP 200 e causa local na mesma operação');
@@ -67,7 +67,7 @@ nationalCheck(!str_contains(json_encode($legacyReport['insights']), 'nao houve r
 // Logging failures remain optional: keep the same retry and cursor protections.
 $worker = new SyncQueue($isolatedModel, $failureService, static function (): void { throw new RuntimeException('LOG_UNAVAILABLE'); });
 $worker->start('2', 'full'); $worker->run(1, true);
-nationalCheck($worker->state('2')['status'] === 'waiting' && $isolatedRepo->state('2')['last_nsu'] === '0', 'falha do observador não muda o resultado fiscal');
+nationalCheck($worker->state('2')['status'] === 'failed' && $isolatedRepo->state('2')['last_nsu'] === '0', 'falha do observador não muda o resultado fiscal');
 
 // A repaired response resumes from the exact uncommitted cursor and archives both XMLs.
 $queue = [nationalBatch([nationalNote(1, $nationalTaxId, '11144477735'), nationalNote(2, $nationalTaxId, '11144477735')])];

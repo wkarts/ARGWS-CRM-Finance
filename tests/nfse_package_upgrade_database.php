@@ -119,12 +119,48 @@ verify(!$other->table_exists($renders), '144 leaves another company database unt
 // Restore complete downloads without changing stored jobs or fiscal records.
 $before145 = $completeSnapshot();
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(145);
 verify($marker() === '1.4.4' && $completeSnapshot() === $before145, 'failed 145 tracking preserves all data');
-verify((string) $runner->to_latest() === '145' && $marker() === '1.4.5', 'native runner persists 145 after retry');
-verify($runner->to_latest() === true, '145 is idempotent');
+verify((string) $runner->version(145) === '145' && $marker() === '1.4.5', 'native runner persists 145 after retry');
+verify($runner->version(145) === true, '145 is idempotent');
 (new Migration_Version_145())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $before145, '145 replay preserves fiscal records and existing packages');
 verify(!$other->table_exists($renders), '145 preserves the other company');
-echo "OK: $case — upgrades 141→142→143→144→145, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+
+// Reproduce the 145 structure on the disposable database with a paused job.
+$runs = $prefix . 'nfse_nacional_sync_runs';
+$defaults = ['recovery_kind' => '', 'recovery_code' => '', 'recovery_version' => ''];
+foreach ($defaults as $name => $value) {
+    verify($db->field_exists($name, $runs), 'fresh installation includes ' . $name);
+    $db->pdo->exec("ALTER TABLE `$runs` DROP COLUMN `$name`");
+}
+verify($db->insert($runs, [
+    'scope' => nfse_nacional_scope(), 'issuer_tax_id' => '11222333000181', 'environment' => '2',
+    'mode' => 'period', 'date_from' => '2026-11-01', 'date_to' => '2026-11-30', 'staff_id' => 7,
+    'status' => 'failed', 'failures' => 5, 'last_error' => 'Offline failure', 'processed' => 50,
+    'started_at' => $now, 'updated_at' => $now, 'next_run_at' => $now,
+]), 'paused run before upgrade');
+$before146 = $completeSnapshot();
+$oldRuns = $before146[$runs]['rows'];
+unset($before146[$runs]);
+$db->failOn = 'ADD COLUMN `recovery_code`';
+$failed = false;
+try { $runner->to_latest(); } catch (RuntimeException $error) { $failed = true; }
+verify($failed && $db->failOn === null && $marker() === '1.4.5', 'interrupted 146 leaves previous marker');
+verify($db->field_exists('recovery_kind', $runs) && !$db->field_exists('recovery_code', $runs)
+    && !$db->field_exists('recovery_version', $runs), 'only the first column was added');
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($db->failOn === null && $marker() === '1.4.5', 'tracking failure after successful DDL can be retried');
+$after146 = $completeSnapshot();
+verify($after146[$runs]['rows'] === array_map(static fn($row) => $row + $defaults, $oldRuns),
+    '146 preserves every run including period, failure count and progress with empty recovery fields');
+verify(array_diff_key($after146, [$runs => true]) === $before146, '146 preserves all other schemas and rows including NSU and encrypted work');
+verify((string) $runner->to_latest() === '146' && $marker() === '1.4.6', 'native runner records 146 after retry');
+verify($runner->to_latest() === true, '146 is idempotent');
+(new Migration_Version_146())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $after146, '146 replay and reactivation preserve data and schema');
+verify(!$other->table_exists($runs), '146 leaves the other company untouched');
+echo "OK: $case — upgrades 141→142→143→144→145→146, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";

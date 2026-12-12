@@ -1,0 +1,50 @@
+[
+    {
+        "environment": "1",
+        "version": "1.01",
+        "source": "https:\/\/www.gov.br\/nfse\/pt-br\/biblioteca\/documentacao-tecnica\/documentacao-atual",
+        "origin": "Portal Nacional",
+        "package": "esquemas-xsd-v1.01-20260209.zip",
+        "sha256": "e7935cbd9470527c6cc32984c1b2263e614183bf0139ce2733eaaed2de9a8072",
+        "checked_at": "2026-12-12T11:04:18Z",
+        "state": "current",
+        "pending_package": "",
+        "message": "Pacote oficial obtido e conferido. Esquemas compatíveis ativos."
+    },
+    {
+        "environment": "1",
+        "version": "1.02",
+        "source": "https:\/\/www.gov.br\/nfse\/pt-br\/biblioteca\/documentacao-tecnica\/documentacao-atual",
+        "origin": "Portal Nacional",
+        "package": "esquemas-xsd-v1.02-20261208.zip",
+        "sha256": "1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3",
+        "checked_at": "2026-12-12T11:04:30Z",
+        "state": "current",
+        "pending_package": "",
+        "message": "Pacote oficial obtido e conferido. Esquemas compatíveis ativos."
+    },
+    {
+        "environment": "2",
+        "version": "1.02",
+        "source": "https:\/\/www.gov.br\/nfse\/pt-br\/biblioteca\/documentacao-tecnica\/producao-restrita",
+        "origin": "Portal Nacional",
+        "package": "esquemas-xsd-producao-restrita-20261208.zip",
+        "sha256": "1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3",
+        "checked_at": "2026-12-12T11:04:40Z",
+        "state": "current",
+        "pending_package": "",
+        "message": "Pacote oficial obtido e conferido. Esquemas compatíveis ativos."
+    },
+    {
+        "environment": "2",
+        "version": "1.01",
+        "source": "https:\/\/www.gov.br\/nfse\/pt-br\/biblioteca\/documentacao-tecnica\/producao-restrita",
+        "origin": "Incluído no módulo",
+        "package": "20261020",
+        "sha256": "",
+        "checked_at": "2026-12-12T11:04:49Z",
+        "state": "historical",
+        "pending_package": "",
+        "message": "A página atual de homologação publica o leiaute 1.02 e não oferece atualização para 1.01. O pacote histórico 1.01 foi mantido para validação local. Nenhum esquema de outra versão foi instalado."
+    }
+]
