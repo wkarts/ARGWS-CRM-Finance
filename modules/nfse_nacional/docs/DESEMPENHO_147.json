@@ -1,0 +1,14 @@
+{
+  "documents": 1398,
+  "status": "sent",
+  "prepared": 1398,
+  "rendered": 1398,
+  "seconds": 148.034,
+  "iterations": 14,
+  "longest_request_seconds": 13.186,
+  "parts": 9,
+  "zip_bytes": 270105614,
+  "email_count": 1,
+  "memory_peak_bytes": 110231552,
+  "error": null
+}

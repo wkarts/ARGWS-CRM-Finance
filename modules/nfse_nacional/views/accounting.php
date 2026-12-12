@@ -86,7 +86,7 @@ init_head();
                 </div></div>
                 <?php endforeach; ?>
             </div></fieldset>
-            <p class="help-block small">Usa as notas já armazenadas no CRM. A preparação e o envio são automáticos; pacotes grandes são divididos em e-mails numerados.</p>
+            <p class="help-block small">Usa as notas já armazenadas no CRM. <?php if (($package_delivery ?? 'link') === 'link'): ?>O e-mail contém um link para baixar todos os arquivos, válido por <?php echo (int) ($package_link_days ?? 30); ?> dias após a disponibilização.<?php else: ?>O pacote é enviado como anexo; seleções grandes são divididas em e-mails numerados.<?php endif; ?></p>
             <button class="btn btn-primary" type="submit"><i class="fa fa-envelope" aria-hidden="true"></i> Enviar pacote</button>
         <?php echo form_close(); ?>
         <?php else: ?><p class="text-muted">Cadastre os destinatários nas configurações da NFS-e para habilitar o envio.</p><?php endif; ?>
@@ -179,7 +179,7 @@ init_head();
                     <td><?php echo $e($monthLabel($historyItem['month'] ?? '')); ?></td>
                     <td><?php echo $e($directionLabels[$historyItem['direction'] ?? ''] ?? '—'); ?><div class="small text-muted mtop5"><?php echo $e($formatLabels[$historyItem['format'] ?? ''] ?? '—'); ?><?php if(isset($reportLabels[$historyItem['report_type']??''])): ?> · <?php echo $e($reportLabels[$historyItem['report_type']]); ?><?php endif; ?></div></td>
                     <td style="max-width:320px;overflow-wrap:anywhere"><?php echo $e($historyItem['recipient_label'] ?? ''); ?></td>
-                    <td><span class="label <?php echo $e($historyClasses[$historyStatus] ?? 'label-default'); ?>"><?php echo $e($historyLabels[$historyStatus] ?? 'Situação a conferir'); ?></span></td>
+                    <td><span class="label <?php echo $e($historyClasses[$historyStatus] ?? 'label-default'); ?>"><?php echo $e($historyLabels[$historyStatus] ?? 'Situação a conferir'); ?></span><?php if (($historyItem['delivery_mode'] ?? '') === 'link'): ?><div class="small text-muted mtop5">Link válido até <?php echo $e($historyDate($historyItem['link_expires_at'] ?? '')); ?></div><?php endif; ?></td>
                     <td class="text-nowrap"><?php echo $e($historyDate($historyItem['sent_at'] ?? $historyItem['created_at'] ?? '')); ?></td>
                 </tr>
             <?php endforeach; ?>

@@ -233,6 +233,15 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                 <p class="help-block">Usado na geração manual e no envio mensal automático. Na tela Pacote mensal, você pode escolher outro modelo antes de conferir os documentos. As notas são agrupadas por situação, código de serviço e retenção, com subtotais; canceladas ficam fora da apuração. A série exibida é a da DPS no XML.</p>
             </section><hr>
 
+            <section aria-labelledby="nfse-package-delivery-title">
+                <h4 id="nfse-package-delivery-title" class="no-margin">Entrega do pacote mensal</h4>
+                <div class="row mtop10">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[package_delivery]', 'Enviar por', $settings['package_delivery'] ?? 'link', ['link'=>'Link para download (recomendado)', 'attachment'=>'Anexos no e-mail']); ?></div>
+                    <div class="col-sm-6"><?php $nfseInput('settings[package_link_days]', 'Validade do link em dias', $settings['package_link_days'] ?? '30', ['type'=>'number','min'=>1,'max'=>365,'step'=>1]); ?></div>
+                </div>
+                <p class="help-block small">Vale para envio manual e automático. O prazo começa quando o link é disponibilizado. Os arquivos temporários são removidos pelo cron após o vencimento; as notas originais permanecem no acervo. Alterações valem para novos pacotes.</p>
+            </section>
+            <hr>
             <section aria-labelledby="nfse-monthly-closing-title">
                 <h4 id="nfse-monthly-closing-title" class="no-margin">Fechamento mensal automático</h4>
                 <p class="help-block">Envia à contabilidade os documentos do mês anterior, com o relatório de fechamento e apuração. Canceladas permanecem separadas dos totais das autorizadas.</p>

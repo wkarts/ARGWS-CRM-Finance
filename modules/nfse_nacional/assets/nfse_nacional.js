@@ -1948,7 +1948,7 @@
                 jobId = job.id; panel.dataset.jobId = jobId;
                 var text = (labels[job.status] || job.status) + ' · ' + job.documents + ' notas';
                 if (job.status === 'building') { text += (job.filters && job.filters.format !== 'xml' ? ' · ' + Number(job.rendered || 0) + ' DANFSe prontos' : '') + ' · ' + job.prepared + ' empacotadas'; }
-                if (job.status === 'sending' || job.status === 'sent') { text += ' · ' + job.sent + '/' + job.parts.length + ' e-mails aceitos'; }
+                if (job.status === 'sending' || job.status === 'sent') { text += job.delivery_mode === 'link' ? ' · ' + job.sent + '/1 e-mail com link aceito' : ' · ' + job.sent + '/' + job.parts.length + ' e-mails aceitos'; }
                 if (job.status === 'ready' && job.documents === 0) { text = 'Nenhuma nota local encontrada para esta seleção. Nenhum e-mail enviado.'; }
                 panel.querySelector('[data-package-progress]').textContent = text;
                 var error = panel.querySelector('[data-package-error]'); error.textContent = job.error || ''; error.hidden = !job.error;

@@ -9,7 +9,7 @@ import sys
 import zipfile
 
 module = Path(__file__).resolve().parent.parent
-output = Path(sys.argv[1] if len(sys.argv) > 1 else module.parent / 'nfse-nacional-module-1.4.6.zip').resolve()
+output = Path(sys.argv[1] if len(sys.argv) > 1 else module.parent / 'nfse-nacional-module-1.4.7.zip').resolve()
 if output.is_relative_to(module):
     raise SystemExit('Escolha um destino fora da pasta do módulo.')
 # A release must carry the verified original fonts. Never publish a ZIP that

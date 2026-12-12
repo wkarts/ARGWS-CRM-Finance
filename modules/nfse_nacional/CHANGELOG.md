@@ -1,3 +1,13 @@
+## 1.4.7 — 12/12/2026
+
+- Envio mensal por um e-mail de link, com validade configurável de 1 a 365 dias (padrão 30), download público protegido por token e limpeza pelo cron.
+- Armazenamento local cifrado de PDFs e ZIPs, leitura em blocos, retomada HTTP Range e integridade antes do download.
+- Preparação local contínua pelo cron, cache de DANFSe e compressão rápida; remove remontagens para caber no limite de anexos no fluxo por link.
+- Mantém automação mensal completa, preparação manual opcional, anexos como alternativa e leitura de pacotes anteriores. Nenhuma alteração em notas, NSU ou recuperação da sincronização.
+- A migração 147 preserva o histórico e amplia o campo de tamanho. As medições do pacote de origem estão em docs/ATUALIZACAO_147.md.
+- Finance 4.2.9 mantém um ZIP único no CRM e no link da contabilidade. O manifesto e o relatório consolidado cobrem toda a seleção. A área de Documentos também oferece o PDF separado.
+- O armazenamento reconhece a pasta persistente de uploads da empresa ativa no Multiempresa. O histórico registra tamanho e SHA-256 do arquivo entregue.
+
 ## 1.4.6 — 12/12/2026
 
 - Recuperação automática por empresa e ambiente para falhas temporárias, com intervalos progressivos e respeito ao Retry-After.

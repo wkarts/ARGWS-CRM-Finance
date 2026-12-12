@@ -54,6 +54,11 @@ class PdoCrm
     public function delete(string $table)
     { $sql = 'DELETE FROM `' . $table . '`' . $this->condition(); $params = $this->params; $this->reset(); return $this->query($sql, $params) !== false; }
     public function count_all_results(string $table): int { $this->columns = 'COUNT(*) AS total'; return (int) $this->get($table)->row_array()['total']; }
+    public function field_data(string $table): array
+    {
+        $rows = $this->query('SELECT COLUMN_NAME AS name, DATA_TYPE AS type FROM information_schema.columns WHERE table_schema=? AND table_name=? ORDER BY ORDINAL_POSITION', [$this->database, $table])->result_array();
+        return array_map(static fn($row) => (object) $row, $rows);
+    }
     public function field_exists(string $column, string $table): bool { return (bool) $this->query('SELECT column_name FROM information_schema.columns WHERE table_schema=? AND table_name=? AND column_name=?', [$this->database, $table, $column])->row_array(); }
     public function table_exists(string $table): bool { return (bool) $this->query('SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema=? AND table_name=?', [$this->database, $table])->row_array(); }
     public function insert_id(): int { return (int) $this->pdo->lastInsertId(); }
