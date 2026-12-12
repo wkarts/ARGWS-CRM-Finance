@@ -89,10 +89,16 @@ final class PackageLinks
     {
         $token = $this->model->crypto()->decrypt($row['token_enc']);
         if (!preg_match('/^[a-f0-9]{64}$/D', $token) || !hash_equals($row['token_hash'], hash('sha256', $token))) { throw $this->unavailable(); }
+        return ['url'=>self::url($token), 'expires_at'=>$row['expires_at']];
+    }
+    /** Preserve the company route, including installations whose route is a query parameter. */
+    public static function url(string $token, int|string|null $part = null): string
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $token) || ($part !== null && $part !== 'all' && (!is_int($part) || $part < 1))) { throw new \InvalidArgumentException('Link inválido.'); }
         $url = site_url('nfse_nacional/package_download/index/' . $token);
         $parts = parse_url($url);
         if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']) || strpbrk($url, "\r\n") !== false) { throw new \RuntimeException('Configure o endereço público HTTPS da aplicação para enviar links de download.'); }
-        return ['url'=>$url, 'expires_at'=>$row['expires_at']];
+        return $part === null ? $url : $url . (str_contains($url, '?') ? '&' : '?') . 'part=' . $part;
     }
     private function issuer(): string { return Config::taxId($this->model->settings()['provider']['tax_id'] ?? ''); }
     private function context(): void { if ($this->prefix !== db_prefix() || !hash_equals($this->scope, nfse_nacional_scope())) { throw $this->unavailable(); } }

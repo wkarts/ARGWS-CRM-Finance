@@ -16,6 +16,14 @@
         "nfse_nacional_competence_iss_rates",
         "nfse_nacional_automation_targets",
         "nfse_nacional_automation_jobs",
-        "nfse_nacional_sync_runs"
+        "nfse_nacional_sync_runs",
+        "nfse_nacional_package_jobs",
+        "nfse_nacional_package_items",
+        "nfse_nacional_package_parts",
+        "nfse_nacional_package_renders",
+        "nfse_nacional_package_chunks",
+        "nfse_nacional_package_links",
+        "nfse_nacional_package_mail_requests",
+        "nfse_nacional_monthly_closings"
     ]
 }

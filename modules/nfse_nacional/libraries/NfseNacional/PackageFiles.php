@@ -7,6 +7,7 @@ final class PackageFiles
 {
     private string $directory;
     private string $scope;
+    private string $root;
     private Crypto $crypto;
     private const CHUNK = 1048576;
 
@@ -16,7 +17,7 @@ final class PackageFiles
         $this->scope = nfse_nacional_scope(); $this->crypto = $model->crypto();
         if ($root === null) {
             if (!defined('FCPATH')) { throw new \RuntimeException('O diretório da aplicação não está disponível.'); }
-            $uploads = rtrim(FCPATH, '/\\') . '/uploads';
+            $uploads = rtrim(realpath(FCPATH) ?: FCPATH, '/\\') . '/uploads';
             // Multiempresa maps release/public/uploads to this company's persistent directory.
             // Resolve only that managed mount. The normal guard still checks every real ancestor.
             if (defined('PME_CONTEXT_READY') && PME_CONTEXT_READY === true && is_link($uploads)) {
@@ -30,10 +31,14 @@ final class PackageFiles
                     throw new \RuntimeException('Diretório de arquivos incompatível com a empresa.');
                 }
                 $uploads = $expected;
+            } else {
+                // Standalone installations may mount uploads outside the public directory.
+                $uploads = realpath($uploads) ?: $uploads;
             }
             $root = $uploads . '/nfse_nacional/packages';
         }
-        $this->directory = rtrim($root, '/\\') . '/' . $this->scope . '/' . $jobId;
+        $this->root = rtrim($root, '/\\');
+        $this->directory = $this->root . '/' . $this->scope . '/' . $jobId;
     }
 
     /** Commit the manifest last: interrupted writes are never considered complete. */
@@ -114,6 +119,31 @@ final class PackageFiles
         try { yield from $this->chunks($name); }
         finally { if (is_resource($lease)) { flock($lease, LOCK_UN); fclose($lease); } }
     }
+    /** The encrypted tail contains the full closing, followed by the central directory. */
+    public function consolidatedReport(array $parts, string $name): string
+    {
+        $lease = $this->lease();
+        try {
+            $layout = json_decode($this->get('layout'), true, 16, JSON_THROW_ON_ERROR);
+            if (count($parts) < 2 || count($layout['segments'] ?? []) !== count($parts)) {
+                throw new \RuntimeException('Índice do pacote incompleto.');
+            }
+            foreach ($parts as $i => $part) {
+                if ((int) $part['part_number'] !== $i + 1 || $part['storage'] !== 'file'
+                    || !hash_equals($part['sha256'], $layout['segments'][$i]['sha256'])) {
+                    throw new \RuntimeException('Índice incompatível com os documentos preparados.');
+                }
+            }
+            $tail = $this->get('closing');
+            if (strlen($tail) !== $layout['size'] || !hash_equals($layout['sha256'], hash('sha256', $tail))) {
+                throw new \RuntimeException('A integridade do fechamento não foi confirmada.');
+            }
+            $bytes = ZipBuilder::storedEntry($tail, $name);
+            if (!str_starts_with($bytes, '%PDF-')) { throw new \RuntimeException('Relatório inválido.'); }
+            return $bytes;
+        } finally { fclose($lease); }
+    }
+
     /** Stream one ZIP from encrypted blocks, leaving out the per-part reports and directories. */
     public function completeDownload(array $parts): array
     {

@@ -1,3 +1,5 @@
+**Versão 1.4.9 no Finance 4.3.1** — reabertura e reenvio do pacote pronto com o mesmo link e a validade original. A área de Documentos mantém um ZIP e um relatório consolidado por seleção. [Atualização e validação](docs/ATUALIZACAO_149.md).
+
 **Versão 1.4.8 no Finance 4.3.0** — o leitor reconhece variações do identificador do pedido de registro de evento. A sincronização retoma do último NSU confirmado. A área de Documentos mantém o ZIP único, o PDF consolidado e o envio por link. [Atualização e validação](docs/ATUALIZACAO_148.md).
 
 **Versão 1.4.7:** pacote mensal por link temporário, validade configurável e preparação local mais rápida. A automação prepara XMLs, DANFSe e relatório antes do e-mail. No Finance 4.2.9, o CRM e o destinatário baixam um único ZIP com o fechamento consolidado. [Atualização e validação](docs/ATUALIZACAO_147.md).

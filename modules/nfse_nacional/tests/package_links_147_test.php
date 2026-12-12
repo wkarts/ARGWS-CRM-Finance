@@ -68,6 +68,7 @@ try {
     nationalCheck($exit === 0 && str_contains(implode("\n", $lines), '36 documentos únicos'), 'relatório consolidado dentro do ZIP');
     $report = $q->downloadComplete($id, true);
     nationalCheck(str_starts_with($report['bytes'], '%PDF') && $rendered === 36, 'PDF separado sem regenerar DANFSe');
+    nationalCheck(file_get_contents($reportPath) === $report['bytes'], 'PDF separado idêntico ao fechamento consolidado do ZIP');
     $permissions=$nationalPermissions;$nationalPermissions=[];
     $resolved=$links->resolve($token);nationalCheck($resolved['job_id']===$id,'destinatário baixa sem login administrativo');
     $public = $links->downloadComplete($token);
@@ -105,6 +106,7 @@ try {
     $tailBytes = file_get_contents($tailPath);
     file_put_contents($tailPath, 'CORROMPIDO');
     nationalReject(fn() => $links->downloadComplete($token), 'fechamento corrompido bloqueia download');
+    nationalReject(fn() => $q->downloadComplete($id, true), 'fechamento corrompido bloqueia também o PDF separado');
     file_put_contents($tailPath, $tailBytes);
     $linkTable=db_prefix().'nfse_nacional_package_links';$expiry=$m->db->inner->tables[$linkTable][0]['expires_at'];
     $m->db->inner->tables[$linkTable][0]['expires_at']='2000-01-01 00:00:00';nationalReject(fn()=>$links->resolve($token),'expiração vale imediatamente sem depender do cron');
