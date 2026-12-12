@@ -1,3 +1,5 @@
+**Versão 1.5.2 no Finance 4.3.3** — recupera consultas interrompidas ao [ADN](docs/ATUALIZACAO_152.md) e isola as consultas da tela [Pacote mensal](docs/ATUALIZACAO_151.md). Documentos mantém um ZIP único e um PDF consolidado por seleção.
+
 **Versão 1.5.0 no Finance 4.3.2** — corrige os endereços de download do ZIP e do PDF consolidado no CRM. Os e-mails e a página pública identificam a empresa do pacote. [Atualização e validação](docs/ATUALIZACAO_150.md).
 
 **Versão 1.4.9 no Finance 4.3.1** — reabertura e reenvio do pacote pronto com o mesmo link e a validade original. A área de Documentos mantém um ZIP e um relatório consolidado por seleção. [Atualização e validação](docs/ATUALIZACAO_149.md).

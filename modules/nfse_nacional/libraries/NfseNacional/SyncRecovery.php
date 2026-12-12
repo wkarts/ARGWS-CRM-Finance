@@ -29,6 +29,9 @@ final class SyncRecovery
                 || array_intersect($codes, ['E2244','E2246','E2247'])) { $kind = 'configuration'; }
             elseif (in_array($category, ['adn_document_validation','adn_batch_validation'], true)
                 || array_filter($codes, static fn($c) => str_starts_with($c, 'SYNC_'))) { $kind = 'document'; }
+            elseif ($status >= 200 && $status < 300 && in_array($category, ['adn_transport_dns', 'adn_transport_connect',
+                'adn_transport_timeout', 'adn_transport_empty_reply', 'adn_transport_send_failure', 'adn_transport_receive_failure',
+                'adn_transport_partial_response', 'adn_transport_http2'], true)) { $kind = 'temporary'; $code = 'SYNC_TRANSPORT'; $retry = true; }
             elseif ($status === 0 || in_array($status, [408,425,429,500,502,503,504], true)
                 || ($codes && !array_diff($codes, ['E999','E2214']))) { $kind = 'temporary'; $retry = true; }
             elseif ($status >= 200 && $status < 300 && in_array($category, ['adn_http_response','adn_json_decode'], true)) {
