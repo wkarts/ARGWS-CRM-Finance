@@ -78,7 +78,9 @@ final class PackageQueue
         if ($rendered === false) { throw new \RuntimeException('Não foi possível consultar os arquivos preparados.'); }
         return ['id' => $id, 'status' => $job['status'], 'rendered' => (int) $rendered, 'filters' => json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR),
             'documents' => (int) $job['document_count'], 'prepared' => (int) $job['prepared_count'], 'sent' => (int) $job['sent_count'],
-            'email_requested' => !empty($job['recipients_enc']), 'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts];
+            'email_requested' => !empty($job['recipients_enc']), 'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts,
+            'summary' => (in_array($job['status'], ['building', 'ready', 'sending', 'sent', 'blocked'], true)
+                || ($job['status'] === 'failed' && $parts)) ? $this->summary($id) : null];
     }
     public function recent(array $filters): array
     {
@@ -149,10 +151,56 @@ final class PackageQueue
         $this->assertAccess();
         if (!nfse_nacional_can('report_export')) { throw new \RuntimeException('Sem permissão para baixar arquivos.', 403); }
         $job = $this->job($id);
-        if (!in_array($job['status'], ['ready', 'sending', 'sent', 'blocked'], true)) { throw new \RuntimeException('Aguarde a conferência completa do pacote.'); }
+        if (!in_array($job['status'], ['building', 'ready', 'sending', 'sent', 'blocked', 'failed'], true)) { throw new \RuntimeException('Aguarde a conferência completa do pacote.'); }
         $part = $this->part($id, $number);
         $this->package->verifySnapshot($this->partDocuments($id, $number));
         return $this->partPayload($job, $part);
+    }
+    /** Download the exact report already included in a validated, completed ZIP part. */
+    public function closing(string $id, int $number): array
+    {
+        $payload = $this->download($id, $number);
+        $job = $this->job($id);
+        $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
+        $name = 'Fechamento_NFSe_' . $filters['month'] . '.pdf';
+        $path = tempnam(sys_get_temp_dir(), 'nfse_report_');
+        if ($path === false) { throw new \RuntimeException('Não foi possível abrir o relatório preparado.'); }
+        $zip = new \ZipArchive(); $opened = false;
+        try {
+            if (!chmod($path, 0600) || file_put_contents($path, $payload['bytes']) !== strlen($payload['bytes'])) {
+                throw new \RuntimeException('Não foi possível ler o relatório preparado.');
+            }
+            $opened = $zip->open($path) === true;
+            $stat = $opened ? $zip->statName($name) : false;
+            if (!$stat || $stat['size'] > 16777216) { throw new \RuntimeException('Relatório do pacote indisponível.'); }
+            $bytes = $zip->getFromName($name);
+            if (!is_string($bytes) || !str_starts_with($bytes, '%PDF-')) { throw new \RuntimeException('Relatório do pacote inválido.'); }
+            return ['bytes' => $bytes, 'filename' => substr($payload['filename'], 0, -4) . '_Fechamento.pdf'];
+        } finally {
+            if ($opened) { $zip->close(); }
+            unlink($path);
+        }
+    }
+
+    /** Count the immutable, deduplicated selection without reloading XML or rendering PDFs. */
+    private function summary(string $id): array
+    {
+        $summary = ['total' => 0, 'issued' => 0, 'received' => 0, 'cancelled' => 0, 'local' => 0, 'national' => 0];
+        $after = '';
+        do {
+            $query = $this->model->db->where('job_id', $id);
+            if ($after !== '') { $query->where('key_hash >', $after); }
+            $rows = $this->rows($query->order_by('key_hash', 'asc')->limit(100)->get($this->table('items')));
+            foreach ($rows as $row) {
+                $after = $row['key_hash']; $document = $this->decode($row['payload_enc']);
+                ++$summary['total'];
+                if (in_array($document['direction'], ['issued', 'both'], true)) { ++$summary['issued']; }
+                if (in_array($document['direction'], ['received', 'both'], true)) { ++$summary['received']; }
+                if ($document['status'] === 'cancelled') { ++$summary['cancelled']; }
+                ++$summary[$document['source']];
+            }
+        } while (count($rows) === 100);
+        return $summary;
     }
     /** Native cron may resume only jobs initiated by a still-authorized staff member. */
     public function cron(): void
@@ -369,7 +417,8 @@ final class PackageQueue
         }
         if (!hash_equals($part['sha256'], hash('sha256', $bytes))) { throw new \RuntimeException('A integridade do pacote não foi confirmada.'); }
         return ['bytes' => $bytes, 'sha256' => $part['sha256'], 'count' => (int) $part['document_count'],
-            'filename' => substr($part['file_name'], 0, -4) . '_Parte' . str_pad((string) $part['part_number'], 4, '0', STR_PAD_LEFT) . '_de' . str_pad((string) $job['part_count'], 4, '0', STR_PAD_LEFT) . '.zip'];
+            'filename' => substr($part['file_name'], 0, -4) . '_Parte' . str_pad((string) $part['part_number'], 4, '0', STR_PAD_LEFT)
+                . (in_array($job['status'], ['ready', 'sending', 'sent', 'blocked'], true) ? '_de' . str_pad((string) $job['part_count'], 4, '0', STR_PAD_LEFT) : '') . '.zip'];
     }
     private function job(string $id): array
     {

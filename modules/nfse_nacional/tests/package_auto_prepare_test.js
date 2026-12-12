@@ -9,13 +9,14 @@ const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);retu
 const jobId='b'.repeat(32);
 function job(status,options={}) {
  return {id:jobId,status,documents:23,prepared:status==='ready'?23:0,rendered:23,sent:0,email_requested:false,error:null,
+  summary:['national','local'].includes(status)?null:{total:23,issued:22,received:1,cancelled:0,local:0,national:23},
   filters:{format:'both'},parts:status==='ready'?[{part_number:1,byte_size:4500000,document_count:23,status:'ready'}]:[],...options};
 }
 function reply(data,hash='next-token',status=200) {return {ok:status===200,status,json:async()=>({ok:status===200,data,csrf:{name:'fixture_csrf',hash},message:status===200?'':'Falha de teste'})};}
 async function page(options={}) {
  const extra='$prepare_available = '+(options.initial?'false':'true')+'; $use_resumable = true; $package_jobs = '+(options.existing?'[["id"=>"'+jobId+'"]]':'[]')+';'
   +(options.noRecipients?'$recipients=[];':'')+(options.noSend?'$can_send=false;':'')+(options.large?'$report=null;':'');
- const html=cp.execFileSync(process.env.PHP_BIN||'php',['-r',fixture.replace('$can_send = true; $history = [];','$can_send = true; $history = []; '+extra),root],{encoding:'utf8'});
+ const html=cp.execFileSync(process.env.PHP_BIN||'php',['-r',fixture.replace('$can_send = true; $history = [];','$can_send = true; $history = []; '+extra).replace("'report_export'], true)",options.noExport?"'disabled_export'], true)":"'report_export'], true)"),root],{encoding:'utf8'});
  assert(!/Warning:|Fatal error:/.test(html));
  const dom=new JSDOM(html,{url:baseUrl+'accounting',runScripts:'outside-only'}),w=dom.window,d=w.document;
  w.HTMLElement.prototype.scrollIntoView=function(){};w.confirm=()=>true;
@@ -41,6 +42,8 @@ const pages=[];
  assert(env.d.querySelector('[data-package-progress]').textContent.includes('23 DANFSe prontos'));
  env.handler=()=>reply(job('ready'));await env.tick();
  let link=env.d.querySelector('[data-package-parts] a');assert(link);assert.equal(link.textContent,'Baixar pacote');assert(!link.closest('details'),'download visível sem abrir preparação manual');
+ assert.equal(env.d.querySelector('[data-package-reports] a').textContent,'Baixar relatório de fechamento');
+ assert(env.d.querySelector('[data-package-original-report]').hidden,'evita duplicar relatório quando o pacote está pronto');
  assert(![...env.timers.values()].some(t=>t.fn.name==='process'),'para ao concluir o ZIP');
  assert(!env.calls.some(c=>c.url.endsWith('/package_email')),'conferir não autoriza e-mail');localOnly(env);
  const form=env.d.querySelector('.nfse-package-start'),fresh=form.querySelector('[name="new_package"]');
@@ -49,6 +52,36 @@ const pages=[];
  // Large selection has no eager report, but automatically starts the same package worker.
  env=await page({noSend:true,large:true});pages.push(env);assert.equal(env.calls.length,1);assert(env.calls[0].url.endsWith('/package_start'));
  assert(!env.d.querySelector('.nfse-package-email'));await env.tick();assert(env.d.querySelector('[data-package-parts] a'));localOnly(env);
+
+ // The original four cards remain visible for large selections; completed parts are usable during preparation.
+ env=await page({large:true,noRecipients:true});pages.push(env);
+ assert.deepEqual([...env.d.querySelectorAll('.panel-body > h5')].map(el=>el.textContent.trim()),['Selecionar documentos','Pacote mensal — 11/2026','Conferência do pacote — 11/2026','Histórico de envio']);
+ assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'—');
+ assert(!env.d.querySelector('[data-package-summary]').textContent.includes('Nenhum documento'));
+ const part={part_number:1,byte_size:4500000,document_count:125,status:'ready'};
+ const summary={total:164,issued:160,received:4,cancelled:2,local:10,national:154};
+ env.handler=()=>reply(job('building',{documents:164,prepared:125,rendered:164,parts:[part],summary}));await env.tick();
+ for(const [key,value] of Object.entries(summary))assert.equal(env.d.querySelector('[data-package-count="'+key+'"]').textContent,String(value));
+ link=env.d.querySelector('[data-package-parts] a');assert.equal(link.textContent,'Baixar parte 1');assert(link.href.includes('part=1'));
+ let reportLink=env.d.querySelector('[data-package-reports] a');assert.equal(reportLink.textContent,'Baixar relatório de fechamento — parte 1');assert(reportLink.href.endsWith('&kind=pdf'));
+ assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('pacote completo ainda não está pronto'));
+ const parts=[part,{...part,part_number:2,document_count:39}];
+ env.handler=()=>reply(job('ready',{documents:164,prepared:164,parts,summary}));await env.tick();
+ assert.deepEqual([...env.d.querySelectorAll('[data-package-parts] a')].map(el=>el.textContent),['Baixar parte 1/2','Baixar parte 2/2']);
+ assert.equal(env.d.querySelectorAll('[data-package-reports] a').length,2);
+ assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('respectiva parte'));
+ localOnly(env);
+ // Refreshing progress does not retain totals from an older selection.
+ env.handler=()=>reply(job('national'));
+ env.submit(env.d.querySelector('.nfse-package-start'),env.d.querySelector('[name="new_package"]'));await settle();
+ assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'—');
+ assert(!env.d.querySelector('[data-package-reports] a'));
+ // Failed preparation retains completed parts; export permission is also respected by the interface.
+ env=await page({large:true,handler:()=>reply(job('failed',{error:'Preparação interrompida',parts:[part],summary}))});pages.push(env);
+ assert(env.d.querySelector('[data-package-parts] a'));assert(env.d.querySelector('[data-package-reports] a'));
+ env=await page({large:true,noExport:true,handler:()=>reply(job('ready',{parts,summary}))});pages.push(env);
+ assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('[data-package-reports] a'));
+ assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'164');
 
  // Opening the initial filters does not produce a package before choosing a competence.
  env=await page({initial:true,large:true});pages.push(env);assert.equal(env.calls.length,0);assert(!env.d.querySelector('[data-nfse-package]'));

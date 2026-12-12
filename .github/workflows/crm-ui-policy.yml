@@ -92,6 +92,7 @@ jobs:
           if ! command -v pdftotext >/dev/null; then sudo apt-get update && sudo apt-get install -y poppler-utils; fi
           php modules/nfse_nacional/tests/migration_sequence_test.php
           php modules/nfse_nacional/tests/closing_grouping_test.php
+          php modules/nfse_nacional/tests/package_queue_test.php
           php modules/nfse_nacional/tests/monthly_automation_test.php
           php modules/nfse_nacional/tests/accounting_views_test.php
           php modules/nfse_nacional/tests/package_request_guard_test.php

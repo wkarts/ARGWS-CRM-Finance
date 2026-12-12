@@ -1,5 +1,7 @@
 ## 1.4.4 — 12/12/2026
 
+- Preserva o padrão visual de Documentos e mostra a conferência também em seleções grandes. Partes concluídas e seus relatórios de fechamento ficam disponíveis durante a preparação ou após falha, com identificação explícita de pacote incompleto e verificação de integridade/permissões.
+
 - Corrige o bloqueio de cancelamentos históricos com sequência zero, pedido explícito 1 e identificador EVT terminado em 001, reproduzido a partir do diagnóstico do NSU 24440.
 - Preserva sequência e XML originais; mantém conferência de chave, ambiente, tipo, pedido, estrutura e datas. Consultas de eventos utilizam a mesma compatibilidade delimitada.
 - Acrescenta contador seguro da compatibilidade no diagnóstico da distribuição.

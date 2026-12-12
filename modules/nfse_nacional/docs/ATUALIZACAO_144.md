@@ -74,3 +74,11 @@ O evento dos testes foi construído com os campos registrados nos diagnósticos;
 A preparação automática de XMLs, DANFSe e relatório após **Conferir documentos**, o envio de e-mail e o agendamento mensal da 1.4.3 permanecem incluídos.
 
 Os XSDs oficiais foram novamente conferidos; os resultados estão em `docs/SCHEMAS_144.json`. A atualização de IBPT por UF continua com as configurações e tabelas locais existentes.
+
+## Integração no Finance 4.2.6 — Documentos
+
+O Finance mantém o CSS, as abas e os painéis nativos do módulo. A conferência da seleção passa a existir também quando o volume exige preparação por partes: mostra totais da seleção completa, emitidas, recebidas, canceladas e origem CRM/nacional. Durante a coleta, os contadores aguardam a seleção concluída, sem apresentar zeros como resultado final.
+
+Partes já concluídas ficam disponíveis para download durante a preparação das demais ou após falha posterior. Os nomes e rótulos de partes em andamento não anunciam uma quantidade final. Cada PDF de fechamento é extraído do ZIP já preparado, byte a byte, com a mesma verificação de contexto, proprietário, permissão, expiração, snapshot fiscal e integridade. Relatórios por parte identificam explicitamente a parcela coberta; não são apresentados como fechamento consolidado de toda a seleção.
+
+Regressões do Finance exercitam a view PHP e o JavaScript reais em DOM: quatro painéis, seleção de 164 notas com 125 empacotadas, contadores globais, download parcial, conclusão em duas partes, refazer, ausência de destinatário e falta de permissão de exportação. A fila é exercitada com 1.101 XMLs, ZIPs/PDFs reais, acesso antes do término, falha posterior, blocos ausentes, troca de empresa, proprietário e rota GET do controller. Não houve envio de e-mail ou chamada fiscal externa nestes testes.
