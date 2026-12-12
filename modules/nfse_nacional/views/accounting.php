@@ -23,10 +23,14 @@ $fingerprint = is_string($report['fingerprint'] ?? null) && preg_match('/^[a-f0-
 $total = max(0, (int) ($report['total'] ?? 0));
 $savedPackage = !empty($report['saved_package']);
 $packageReady = $hasReport && $total > 0 && $month !== '' && ($fingerprint !== '' || $savedPackage);
-$savedDownload = '';
+// Qualify the admin controller so MX cannot select the public Package_download controller.
+$zipEndpoint = admin_url('nfse_nacional/nfse_nacional/package_download');
+$pdfEndpoint = admin_url('nfse_nacional/nfse_nacional/package_report');
+$savedDownload = $savedReport = '';
 if ($savedPackage && $packageReady && !empty($package_jobs[0]['id']) && nfse_nacional_can('report_export')) {
-    $endpoint = admin_url('nfse_nacional/package_download');
-    $savedDownload = $endpoint . (str_contains($endpoint, '?') ? '&' : '?') . 'job_id=' . rawurlencode($package_jobs[0]['id']);
+    $query = 'job_id=' . rawurlencode($package_jobs[0]['id']);
+    $savedDownload = $zipEndpoint . (str_contains($zipEndpoint, '?') ? '&' : '?') . $query;
+    $savedReport = $pdfEndpoint . (str_contains($pdfEndpoint, '?') ? '&' : '?') . $query;
 }
 $selectedFilters = ['environment' => $environment, 'month' => $month, 'direction' => $direction, 'format' => $format, 'report_type' => $reportType, 'fingerprint' => $fingerprint];
 $hiddenPackageFields = static function () use ($selectedFilters, $e): void {
@@ -76,7 +80,8 @@ init_head();
         data-can-download="<?php echo nfse_nacional_can('report_export') ? '1' : '0'; ?>"
         data-process-url="<?php echo $e(admin_url('nfse_nacional/package_process')); ?>"
         data-progress-url="<?php echo $e(admin_url('nfse_nacional/package_progress')); ?>"
-        data-download-url="<?php echo $e(admin_url('nfse_nacional/package_download')); ?>"
+        data-download-url="<?php echo $e($zipEndpoint); ?>"
+        data-report-url="<?php echo $e($pdfEndpoint); ?>"
         data-job-id="<?php echo $e($package_jobs[0]['id'] ?? ''); ?>">
         <h5 class="no-mtop">Pacote mensal — <?php echo $e($monthLabel($month)); ?></h5>
         <p class="help-block small">O pacote é preparado uma vez e reaproveitado ao reabrir esta seleção ou reenviar por e-mail, durante sua validade. Use Refazer pacote para atualizar os arquivos e incluir alterações posteriores.</p>
@@ -101,7 +106,7 @@ init_head();
         <p class="text-warning mtop10" data-package-error hidden></p>
         <div data-package-parts class="mtop10">
             <?php if ($savedDownload !== ''): ?>
-            <a class="btn btn-default btn-sm" download href="<?php echo $e($savedDownload); ?>">Baixar pacote</a>
+            <a class="btn btn-default btn-sm" download data-package-file="zip" href="<?php echo $e($savedDownload); ?>">Baixar pacote</a>
             <span class="text-muted small"><?php echo $total; ?> notas</span>
             <?php endif; ?>
         </div>
@@ -130,7 +135,7 @@ init_head();
         <p class="text-muted small" data-package-summary-status><?php if (!$savedPackage): ?>Conferindo os documentos da seleção.<?php endif; ?></p>
         <div data-package-reports>
             <?php if ($savedDownload !== ''): ?>
-            <a class="btn btn-default" download href="<?php echo $e($savedDownload . '&kind=pdf'); ?>">Baixar relatório de fechamento</a>
+            <a class="btn btn-default" download data-package-file="pdf" href="<?php echo $e($savedReport); ?>">Baixar relatório de fechamento</a>
             <?php endif; ?>
         </div>
         <?php endif; ?>

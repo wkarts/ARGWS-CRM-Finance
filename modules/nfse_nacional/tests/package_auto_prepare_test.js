@@ -43,7 +43,9 @@ const pages=[];
  assert(env.d.querySelector('[data-package-progress]').textContent.includes('23 DANFSe prontos'));
  env.handler=()=>reply(job('ready'));await env.tick();
  let link=env.d.querySelector('[data-package-parts] a');assert(link);assert.equal(link.textContent,'Baixar pacote');assert(!link.closest('details'),'download visível sem abrir preparação manual');
+ assert.equal(link.href,baseUrl+'nfse_nacional/package_download?job_id='+jobId);
  assert.equal(env.d.querySelector('[data-package-reports] a').textContent,'Baixar relatório de fechamento');
+ assert.equal(env.d.querySelector('[data-package-file="pdf"]').href,baseUrl+'nfse_nacional/package_report?job_id='+jobId);
  assert(env.d.querySelector('[data-package-original-report]').hidden,'evita duplicar relatório quando o pacote está pronto');
  assert(![...env.timers.values()].some(t=>t.fn.name==='process'),'para ao concluir o ZIP');
  assert(!env.calls.some(c=>c.url.endsWith('/package_email')),'conferir não autoriza e-mail');localOnly(env);
@@ -64,7 +66,7 @@ const pages=[];
  env.handler=()=>reply(job('building',{documents:164,prepared:125,rendered:164,parts:[part],summary}));await env.tick();
  for(const [key,value] of Object.entries(summary))assert.equal(env.d.querySelector('[data-package-count="'+key+'"]').textContent,String(value));
  assert(!env.d.querySelector('[data-package-parts] a'),'não oferece ZIP parcial como pacote completo');
- let reportLink=env.d.querySelector('[data-package-reports] a');assert.equal(reportLink.textContent,'Baixar relatório de fechamento');assert(reportLink.href.endsWith('&kind=pdf'));assert(!reportLink.href.includes('part='),'relatório cobre toda a seleção');
+ let reportLink=env.d.querySelector('[data-package-reports] a');assert.equal(reportLink.textContent,'Baixar relatório de fechamento');assert.equal(reportLink.href,baseUrl+'nfse_nacional/package_report?job_id='+jobId);assert(!reportLink.href.includes('part='),'relatório cobre toda a seleção');
  assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('pacote completo em andamento'));
  const parts=[part,{...part,part_number:2,document_count:39}];
  env.handler=()=>reply(job('ready',{documents:164,prepared:164,parts,summary}));await env.tick();
@@ -121,8 +123,8 @@ const pages=[];
  // A public gateway route retains its company query parameter when querying/downloading.
  env=await page({existing:true,queryRoute:true,handler:()=>reply(job('ready'))});pages.push(env);
  assert(env.calls[0].url.includes('?__pme_route=/empresa-a/admin/nfse_nacional/package_progress&job_id='));
- assert(env.d.querySelector('[data-package-parts] a').href.includes('/package_download&job_id='));
- assert(env.d.querySelector('[data-package-reports] a').href.includes('/package_download&job_id='+jobId+'&kind=pdf'));
+ assert(env.d.querySelector('[data-package-parts] a').href.includes('/nfse_nacional/nfse_nacional/package_download&job_id='));
+ assert(env.d.querySelector('[data-package-reports] a').href.includes('/nfse_nacional/nfse_nacional/package_report&job_id='+jobId));
  assert(env.calls.every(c=>c.method==='GET'),'reabrir pacote pronto não gera POST');
 
  // A saved package is downloadable even when the progress call fails.
@@ -131,8 +133,8 @@ const pages=[];
   const anchors=[...env.d.querySelectorAll('[data-package-parts] a, [data-package-reports] a')];
   assert.equal(anchors.length,noExport?0:2);
   if(!noExport){
-   assert.equal(anchors[0].href,baseUrl+'package_download?job_id='+jobId);
-   assert.equal(anchors[1].href,anchors[0].href+'&kind=pdf');
+   assert.equal(anchors[0].href,baseUrl+'nfse_nacional/package_download?job_id='+jobId);
+   assert.equal(anchors[1].href,baseUrl+'nfse_nacional/package_report?job_id='+jobId);
   }
   assert(!env.d.querySelector('[data-package-original-report]'));
  }

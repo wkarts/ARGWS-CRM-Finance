@@ -1,3 +1,5 @@
+**Versão 1.5.0 no Finance 4.3.2** — corrige os endereços de download do ZIP e do PDF consolidado no CRM. Os e-mails e a página pública identificam a empresa do pacote. [Atualização e validação](docs/ATUALIZACAO_150.md).
+
 **Versão 1.4.9 no Finance 4.3.1** — reabertura e reenvio do pacote pronto com o mesmo link e a validade original. A área de Documentos mantém um ZIP e um relatório consolidado por seleção. [Atualização e validação](docs/ATUALIZACAO_149.md).
 
 **Versão 1.4.8 no Finance 4.3.0** — o leitor reconhece variações do identificador do pedido de registro de evento. A sincronização retoma do último NSU confirmado. A área de Documentos mantém o ZIP único, o PDF consolidado e o envio por link. [Atualização e validação](docs/ATUALIZACAO_148.md).

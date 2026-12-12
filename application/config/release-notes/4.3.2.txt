@@ -1,0 +1,1 @@
+O NFS-e Nacional 1.5.0 corrige os botões Baixar pacote e Baixar relatório de fechamento em Documentos. A tela mantém um ZIP único e um PDF consolidado para toda a seleção. Os e-mails do pacote mensal e a página do link identificam a empresa pela razão social e pelo CPF ou CNPJ. Pacotes prontos, links e prazos de validade são preservados.
