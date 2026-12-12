@@ -1,0 +1,56 @@
+{
+  "version": "1.4.8",
+  "date": "2026-12-12",
+  "timezone": "America/Bahia",
+  "suites": 139,
+  "passed": 139,
+  "new_checks": 140,
+  "php_lint_files": 749,
+  "php_lint_failures": 0,
+  "inputs": {
+    "nfse-diagnostico-20261212-122729.json": {
+      "sha256": "eca8eabe338d5036a7699ca8110c48b54575434e64ecf953f904391040bd8623",
+      "bytes": 22191
+    },
+    "nfse-logs-20261212-122732.jsonl": {
+      "sha256": "e1d6e18379942b3d897737c67cdb773d8e1d6433c00a9c0f781ee4f1f63115ff",
+      "bytes": 14051
+    }
+  },
+  "input_summary": {
+    "reported_module": "1.4.6",
+    "distribution_nsu": "17",
+    "batch_items": 50,
+    "failed_field": "infPedReg/@Id",
+    "http_status": 200,
+    "error": "SYNC_EVENT_IDENTITY"
+  },
+  "unchanged_from_1_4_7": {
+    "SyncQueue": true,
+    "NationalRepository": true,
+    "NationalService": true,
+    "PackageQueue": true,
+    "PackageFiles": true,
+    "PackageLinks": true,
+    "PackageDownload": true,
+    "MonthlyPackage": true,
+    "MonthlyDelivery": true,
+    "MonthlyAutomation": true,
+    "Mailer": true,
+    "DpsBuilder": true,
+    "IbptTable": true
+  },
+  "validation_scope": [
+    "Dois CNPJs sintéticos, prefixos isolados, produção e homologação.",
+    "Certificados RSA locais e XMLs sintéticos com assinaturas criptográficas reais.",
+    "Banco transacional em memória e transporte HTTP injetado.",
+    "Pausa anterior, Retry-After, erro de persistência, rollback, repetição e conclusão.",
+    "Consulta de evento e geração real de DANFSe após recuperação."
+  ],
+  "limits": [
+    "Os anexos não contêm o XML nem o valor do Id de infPedReg; não foi reproduzido o conteúdo exato do NSU 17.",
+    "Não houve acesso autenticado real ao ADN, instalação no servidor do usuário ou envio SMTP.",
+    "Seis suítes dependentes de MariaDB externo não foram executadas.",
+    "A recuperação por assinatura verifica integridade com o certificado incluído; não substitui a autenticação TLS da API nem faz validação ICP-Brasil de cadeia/revogação."
+  ]
+}

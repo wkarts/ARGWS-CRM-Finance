@@ -7,12 +7,12 @@ Module Name: NFS-e Nacional
 Description: Emissão de NFS-e no Emissor Nacional, com A1, rascunhos e tomadores vinculados aos clientes.
 Author: WWSoft -> Wallace Kleiton
 Author URI: https://t.me/wkartspro
-Version: 1.4.7
+Version: 1.4.8
 Requires at least: 3.2.0
 */
 
 define('NFSE_NACIONAL_MODULE_NAME', 'nfse_nacional');
-define('NFSE_NACIONAL_VERSION', '1.4.7');
+define('NFSE_NACIONAL_VERSION', '1.4.8');
 
 require_once __DIR__ . '/helpers/nfse_nacional_helper.php';
 require_once __DIR__ . '/helpers/nfse_nacional_integration_helper.php';

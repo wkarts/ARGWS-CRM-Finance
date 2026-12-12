@@ -83,9 +83,8 @@ final class FiscalEvent
         $requestId = $request->item(0)->getAttribute('Id');
         $requestIds = ['PRE' . $accessKey . $type, 'PRE' . $accessKey . $type . $parts[3]];
         if ($legacyZeroRequest) { $requestIds[] = 'PRE' . $accessKey . $type . '000'; }
-        if (!in_array($requestId, $requestIds, true)) {
-            throw new FiscalEventException('O pedido de registro não corresponde ao evento retornado.');
-        }
+        $requestIdentity = self::requestIdentity($document, $requestId, $requestIds, $accessKey, $type,
+            $sequence, $parts[3], $requestNumbers->length ? $requestNumber : 'missing');
         $payloads = [];
         foreach ($request->item(0)->childNodes as $child) {
             if ($child instanceof \DOMElement && preg_match('/^e[0-9]{6}$/D', $child->localName)) { $payloads[] = $child; }
@@ -117,6 +116,7 @@ final class FiscalEvent
         return [
             'id' => $id, 'type' => $type, 'sequence' => (int) $sequence, 'request_number' => (int) $requestNumber,
             'legacy_zero_sequence' => $legacyZeroSequence, 'legacy_zero_request' => $legacyZeroRequest,
+            'request_identity_recovery' => $requestIdentity,
             'access_key' => $accessKey, 'environment' => $environment,
             'processed_at' => $processed, 'record_number' => $recordNumber,
             'cancellation' => in_array($type, self::CANCELLATION_TYPES, true),
@@ -140,6 +140,36 @@ final class FiscalEvent
 
     private static function safeNumber(string $value): string
     { return preg_match('/^[0-9]{1,3}$/D', $value) ? $value : 'invalid'; }
+
+    /** Received-document compatibility, shared by distribution, queries and archived event reads. */
+    private static function requestIdentity(\DOMDocument $document, string $id, array $expected,
+        string $key, string $type, string $sequence, string $suffix, string $number): string
+    {
+        if (in_array($id, $expected, true)) { return ''; }
+        $shape = $id === '' ? 'missing' : 'opaque'; $contradiction = false; $idSuffix = 'invalid';
+        if (preg_match('/^PRE([0-9A-Z]{50})([0-9]{6})(.*)$/Ds', $id, $parts)) {
+            $shape = 'structured'; $idSuffix = self::safeNumber($parts[3]);
+            $contradiction = !hash_equals($key, $parts[1]) || $parts[2] !== $type;
+            if (!$contradiction && preg_match('/^[0-9]{1,3}$/D', $parts[3])) {
+                $normalized = 'PRE' . $key . $type . str_pad($parts[3], 3, '0', STR_PAD_LEFT);
+                if (in_array($normalized, $expected, true)) { return 'numeric_suffix'; }
+                // Record the auxiliary mismatch if stronger registered-event validation also fails.
+                $contradiction = true;
+            }
+        }
+        // A registered event can retain a generated/legacy request Id that does not
+        // reproduce its current naming rule. In this path, the *whole infEvento*
+        // must be signed, including the original request and its actual chNFSe.
+        // Envelope key, EVT key, chNFSe, environment, payload type and occurrence
+        // still have to agree. No field is inferred from or rewritten using Id.
+        if (strlen($id) <= 512 && RegisteredEventSignature::verify($document)) { return 'registered_signature'; }
+        throw new FiscalEventException('O pedido de registro não corresponde ao evento retornado.', [
+            'event_type'=>$type, 'event_sequence'=>self::safeNumber($sequence), 'event_id_suffix'=>$suffix,
+            'event_request_number'=>$number === 'missing' ? 'missing' : self::safeNumber($number),
+            'event_request_id_shape'=>$shape, 'event_request_id_length'=>min(513, strlen($id)), 'event_request_id_suffix'=>$idSuffix,
+            'event_identity_reason'=>$contradiction ? 'conflicting_identity' : 'unverified_registered_signature',
+        ]);
+    }
 
     private static function validTimestamp(string $value): bool
     {

@@ -199,11 +199,11 @@ $before147 = $completeSnapshot();
 foreach (['ADD COLUMN `storage`', 'CREATE TABLE IF NOT EXISTS `' . $links . '`', 'MODIFY COLUMN `package_size`'] as $failure) {
     $db->failOn = $failure;
     $failed = false;
-    try { $runner->to_latest(); } catch (RuntimeException $e) { $failed = true; }
+    try { $runner->version(147); } catch (RuntimeException $e) { $failed = true; }
     verify($failed && $db->failOn === null && $marker() === '1.4.6', 'failed 147 DDL preserves marker at ' . $failure);
 }
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(147);
 verify($db->failOn === null && $marker() === '1.4.6' && $db->table_exists($links), '147 tracking failure after DDL');
 $after147 = $completeSnapshot();
 verify(array_diff_key($after147, $columns, [$links => true]) === array_diff_key($before147, $columns),
@@ -213,12 +213,30 @@ foreach ($columns as $table => $defaults) {
         '147 preserves old data and attachment defaults for ' . $table);
 }
 verify($model->crypto()->decrypt($db->get($chunks)->row_array()['payload_enc']) === $legacyZip, 'old chunk readable after 147');
-verify((string) $runner->to_latest() === '147' && $marker() === '1.4.7', 'native runner records 147 after retry');
-verify($runner->to_latest() === true, '147 is idempotent');
+verify((string) $runner->version(147) === '147' && $marker() === '1.4.7', 'native runner records 147 after retry');
+verify($runner->version(147) === true, '147 is idempotent');
 (new Migration_Version_147())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $after147, '147 replay and reactivation preserve all data and schema');
 verify(!$other->table_exists($links), '147 does not touch another tenant');
 verify($db->where('package_sha256', $legacyHash)->update($deliveries, ['package_size' => 4294967297])
     && (int) $db->where('package_sha256', $legacyHash)->get($deliveries)->row_array()['package_size'] === 4294967297, 'history supports over 4 GiB');
-echo "OK: $case — upgrades 141→142→143→144→145→146→147, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+
+// 148 only changes the event reader. Preserve a valid link and the previous recovery state.
+verify($db->insert($links, [
+    'job_id' => $jobId, 'scope' => nfse_nacional_scope(), 'issuer_tax_id' => '11222333000181',
+    'token_hash' => hash('sha256', 'fixture-link'), 'token_enc' => $model->crypto()->encrypt('fixture-link'),
+    'expires_at' => gmdate('Y-m-d H:i:s', time() + 86400), 'created_at' => $now,
+]), 'seed pre-upgrade link');
+$before148 = $completeSnapshot();
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($db->failOn === null && $marker() === '1.4.7' && $completeSnapshot() === $before148,
+    'interrupted 148 tracking leaves the previous marker and all data intact');
+verify((string) $runner->to_latest() === '148' && $marker() === '1.4.8', 'native runner records 148 after retry');
+verify($runner->to_latest() === true, '148 is idempotent');
+(new Migration_Version_148())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $before148, '148 preserves schema, NSU, recovery, encrypted documents, links and deadlines');
+verify(!$other->table_exists($links), '148 leaves other companies untouched');
+echo "OK: $case — upgrades 141→142→143→144→145→146→147→148, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
