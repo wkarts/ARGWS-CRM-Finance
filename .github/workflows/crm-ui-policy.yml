@@ -16,6 +16,7 @@ on:
       - tests/ideal_module_migrations.php
       - tests/nfse_package_upgrade_database.php
       - tests/nfse_zero_sequence_database.php
+      - tests/nfse_sync_recovery_database.php
       - tests/brand_assets_smoke.php
       - .github/workflows/crm-ui-policy.yml
   push:
@@ -32,6 +33,7 @@ on:
       - tests/ideal_module_migrations.php
       - tests/nfse_package_upgrade_database.php
       - tests/nfse_zero_sequence_database.php
+      - tests/nfse_sync_recovery_database.php
       - .github/workflows/crm-ui-policy.yml
 permissions:
   contents: read
@@ -100,11 +102,16 @@ jobs:
           php modules/nfse_nacional/tests/package_send_142_test.php
           php modules/nfse_nacional/tests/sync_event_identity_142_test.php
           php modules/nfse_nacional/tests/sync_zero_sequence_144_test.php
+          php modules/nfse_nacional/tests/sync_zero_request_145_test.php
+          php modules/nfse_nacional/tests/sync_failure_diagnostics_test.php
+          php modules/nfse_nacional/tests/sync_recovery_146_test.php
+          php modules/nfse_nacional/tests/sync_recovery_migration_146_test.php
           npm install --prefix "$RUNNER_TEMP/nfse-tests" --no-save --ignore-scripts --no-audit --no-fund jsdom@24.1.3
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/accounting_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_auto_prepare_test.js
-      - name: Validar upgrades NFS-e 141 a 144 e cancelamento histórico com dados existentes
+          NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/sync_progress_ui_test.js
+      - name: Validar upgrades NFS-e 141 a 146, eventos e recuperação com dados existentes
         env:
           NFSE_TEST_MYSQL_PORT: '3306'
         run: |
@@ -112,3 +119,4 @@ jobs:
             php tests/nfse_package_upgrade_database.php "$mode"
           done
           php tests/nfse_zero_sequence_database.php
+          php tests/nfse_sync_recovery_database.php

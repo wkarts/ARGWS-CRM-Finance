@@ -84,7 +84,9 @@ final class DistributionClient
                     : $this->curl($url);
             } catch (\Throwable $error) {
                 // Transport messages may contain a query string, proxy credentials or PEM paths.
-                throw new ApiException('Não foi possível concluir a consulta de documentos no ambiente nacional. Tente novamente mais tarde.', 0, true);
+                $category = $error instanceof ApiException ? $error->diagnosticCategory()
+                    : 'adn_transport_' . ($this->transportDiagnostics['transport_category'] ?? 'transport');
+                throw new ApiException('Não foi possível concluir a consulta de documentos no ambiente nacional. Tente novamente mais tarde.', 0, true, [], null, $category);
             }
             if (!is_array($response)) { throw new ApiException('A consulta nacional retornou uma resposta de transporte inválida.', 0, true); }
             $status = isset($response['status']) && is_int($response['status']) ? $response['status'] : 0;
@@ -202,7 +204,9 @@ final class DistributionClient
             $event['operation_status'] = $error->isUncertain() ? 'uncertain' : 'error';
             $event['errors'] = $error->errors() ?: [['code' => '', 'message' => $error->getMessage()]];
             $event['error_codes'] = array_values(array_unique(array_filter(array_column($event['errors'], 'code'))));
-            throw $error;
+            throw new ApiException($error->getMessage(), $error->httpStatus(), $error->isUncertain(), $error->errors(), $error,
+                $error->diagnosticCategory() ?: 'adn_' . $event['stage'], $error->relatedErrors(),
+                max($error->retryAfter(), self::retryAfter($response['headers'] ?? [], 0, false)));
         } finally {
             $event = array_merge($event, $this->transportDiagnostics);
             $event['duration_ms'] = (int) round((hrtime(true) - $started) / 1000000);
@@ -474,7 +478,7 @@ final class DistributionClient
 
     private function curl(string $url): array
     {
-        if (!extension_loaded('curl')) { throw new \RuntimeException('A extensão cURL do PHP é necessária.'); }
+        if (!extension_loaded('curl')) { throw new ApiException('A extensão cURL do PHP é necessária.', 0, false, [], null, 'adn_configuration'); }
         $handle = curl_init();
         if ($handle === false) { throw new \RuntimeException('Não foi possível inicializar o cliente HTTPS.'); }
         $temporaryFiles = []; $body = ''; $headers = []; $headerBytes = 0;
