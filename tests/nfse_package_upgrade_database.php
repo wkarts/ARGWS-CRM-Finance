@@ -54,12 +54,12 @@ $marker = static fn() => $db->where('module_name', 'nfse_nacional')->get($module
 $runner = new App_module_migration('nfse_nacional');
 $db->failOn = 'CREATE TABLE IF NOT EXISTS `' . $renders . '`';
 $failed = false;
-try { $runner->to_latest(); } catch (RuntimeException $error) { $failed = true; }
+try { $runner->version(142); } catch (RuntimeException $error) { $failed = true; }
 verify($failed && !$db->table_exists($renders) && $marker() === '1.4.1', 'failed DDL keeps old installed marker');
 verify($snapshot() === $original, 'failed migration preserves archive, settings, credentials, NSU and queued work');
-verify((string) $runner->to_latest() === '142' && $marker() === '1.4.2', 'real native runner persists successful upgrade');
+verify((string) $runner->version(142) === '142' && $marker() === '1.4.2', 'real native runner persists successful upgrade');
 verify($db->table_exists($renders) && $snapshot() === $original, 'upgrade only adds the temporary renders table');
-verify($runner->to_latest() === true, 'already-current native runner is a no-op');
+verify($runner->version(142) === true, 'already-current native runner is a no-op');
 
 $pdf = '%PDF-1.4 synthetic encrypted chunk';
 $chunk = ['job_id' => $jobId, 'item_id' => 1, 'chunk_number' => 1, 'payload_enc' => $model->crypto()->encrypt($pdf)];
@@ -75,9 +75,34 @@ verify($db->count_all_results($renders) === 1 && $snapshot() === $original, 'rea
 // marker independently, then retry safely without claiming the first run succeeded.
 verify($db->where('module_name', 'nfse_nacional')->update($modules, ['installed_version' => '1.4.1']), 'reset only disposable migration marker');
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(142);
 verify($marker() === '1.4.1', 'failed tracking is detectable in persisted marker despite runner return');
-$runner->to_latest();
+$runner->version(142);
 verify($marker() === '1.4.2' && $db->count_all_results($renders) === 1 && $snapshot() === $original, 'retry after marker failure is idempotent and preserves data');
 verify(!$other->table_exists($renders), 'migration never changes another company database');
-echo "OK: $case — upgrade 141→142, DDL failure, tracking failure/retry, replay, encryption, uniqueness and preservation verified in real MariaDB.\n";
+// Capture every business table, including temporary PDF chunks, and its schema.
+// Version 143 must only advance the installed marker, even after a failed write.
+$completeSnapshot = static function () use ($db, $modules): array {
+    $state = [];
+    foreach ($db->query('SHOW TABLES')->result_array() as $table) {
+        $table = array_values($table)[0];
+        if ($table === $modules) { continue; }
+        $state[$table] = [
+            'schema' => $db->query("SHOW CREATE TABLE `$table`")->row_array(),
+            'rows' => $db->query("SELECT * FROM `$table`")->result_array(),
+        ];
+    }
+    return $state;
+};
+$before143 = $completeSnapshot();
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($marker() === '1.4.2' && $completeSnapshot() === $before143, 'failed 143 marker write leaves all data and schema unchanged');
+verify((string) $runner->to_latest() === '143' && $marker() === '1.4.3', 'native runner persists version 143 after retry');
+verify($completeSnapshot() === $before143, '143 changes no business data or schema, including pending jobs and encrypted renders');
+verify($runner->to_latest() === true && $marker() === '1.4.3', '143 upgrade is idempotent');
+(new Migration_Version_143())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $before143, '143 replay and reactivation preserve all data and schema');
+verify(!$other->table_exists($renders), '143 does not touch another company database');
+echo "OK: $case — upgrades 141→142→143, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";

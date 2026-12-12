@@ -1979,7 +1979,7 @@
                 return payload.data;
             }
             async function process() {
-                if (!jobId || running || !panel.isConnected) { return; }
+                if (!jobId || running || authorizing || !panel.isConnected) { return; }
                 running = true; window.clearTimeout(timer);
                 try {
                     // After a lost response, read durable progress and refresh CSRF before
@@ -1999,27 +1999,39 @@
                     }
                 } finally { running = false; }
             }
-            startForm.addEventListener('submit', async function (event) {
-                event.preventDefault(); if (running || authorizing) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
-                try { var body = new FormData(startForm); if (event.submitter && event.submitter.name === 'new_package') { body.set('new_package', '1'); } var result = await request(startForm, startForm.action, body); failures = 0; recover = false; if (show(result.data)) { timer = window.setTimeout(process, 300); } }
-                catch (error) { displayFailure(startForm, error, false); }
+            async function prepare(fresh) {
+                if (running || authorizing || !panel.isConnected) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
+                panel.querySelector('[data-package-progress]').textContent = 'Iniciando a preparação automática dos arquivos locais…';
+                try { var body = new FormData(startForm); if (fresh) { body.set('new_package', '1'); } var result = await request(startForm, startForm.action, body); failures = 0; recover = false; if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                catch (error) { displayFailure(startForm, error, false); panel.querySelector('[data-package-progress]').textContent = 'Não foi possível iniciar a preparação. Use Preparar pacote para tentar novamente.'; }
                 finally { running = false; busy(startForm, false); }
+            }
+            startForm.addEventListener('submit', function (event) {
+                event.preventDefault(); prepare(!!(event.submitter && event.submitter.name === 'new_package'));
             });
             if (emailForm) { emailForm.addEventListener('submit', async function (event) {
-                event.preventDefault(); if (running || authorizing) { return; }
+                event.preventDefault(); if (authorizing) { return; }
                 var body = new FormData(emailForm);
                 if (!body.getAll('recipient_ids[]').length) { notify(emailForm, 'warning', 'Selecione pelo menos um destinatário.'); return; }
-                authorizing = true;
-                var accepted = await confirmInModule(emailForm, emailForm.dataset.confirm);
-                authorizing = false; if (!accepted || running) { return; }
-                running = true; busy(emailForm, true); window.clearTimeout(timer); var result = null;
+                authorizing = true; window.clearTimeout(timer); var result = null;
                 try {
+                    var accepted = await confirmInModule(emailForm, emailForm.dataset.confirm);
+                    if (!accepted) { return; }
+                    busy(emailForm, true);
+                    // The shared request queue waits for any preparation POST already
+                    // in flight. A click during automatic preparation is not discarded.
                     result = await request(emailForm, emailForm.action, body); failures = 0; recover = false;
-                    if (show(result.data)) { timer = window.setTimeout(process, 300); }
                 } catch (error) { displayFailure(emailForm, error, false); }
-                finally { running = false; busy(emailForm, false); if (result) { show(result.data); } }
+                finally {
+                    authorizing = false; busy(emailForm, false); window.clearTimeout(timer);
+                    if (result) { if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                    else if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
+                }
             }); }
-            if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
+            // Only a successfully conferred selection renders this flag. Starting
+            // reuses the matching local job and checks for newly archived notes.
+            if (panel.dataset.autoPrepare === '1') { prepare(false); }
+            else if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
         });
         document.querySelectorAll('[data-nfse-sync-progress]').forEach(function (panel) {
             var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');
