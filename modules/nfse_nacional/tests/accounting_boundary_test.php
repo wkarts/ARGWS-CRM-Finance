@@ -121,7 +121,7 @@ foreach (['2', '1'] as $environment) {
     accountingCheck(count($mail->sent) === 1 && $message['to'] === array_column($rows, 'email') && !in_array('stale@example.invalid', $message['to'], true), 'native engine receives only selected configured recipients: environment ' . $environment);
     accountingCheck(count($message['attachments']) === 1 && $message['attachments'][0] === [$zip, 'attachment', $filename, 'application/zip']
         && hash('sha256', $message['attachments'][0][0]) === $zipHash, 'single ZIP attachment keeps filename, MIME type and every byte: environment ' . $environment);
-    accountingCheck($message['from'] === ['emissor@example.invalid', 'Empresa  Atual'] && $message['mailtype'] === 'text' && $message['newline'] === "\r\n",
+    accountingCheck($message['from'] === ['emissor@example.invalid', 'Empresa Atual'] && $message['mailtype'] === 'text' && $message['newline'] === "\r\n",
         'sender and plain-text message use native company configuration without header injection: environment ' . $environment);
     accountingCheck(str_contains($message['subject'], '11/2026') && str_contains($message['message'], '11/2026')
         && (str_contains($message['subject'], '[HOMOLOGAÇÃO]') === ($environment === '2'))

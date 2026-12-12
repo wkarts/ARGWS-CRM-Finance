@@ -249,21 +249,38 @@ $before149 = $completeSnapshot();
 foreach (['ADD COLUMN `summary_json`', 'CREATE TABLE IF NOT EXISTS `' . $requests . '`'] as $failure) {
     $db->failOn = $failure;
     $failed = false;
-    try { $runner->to_latest(); } catch (RuntimeException $e) { $failed = true; }
+    try { $runner->version(149); } catch (RuntimeException $e) { $failed = true; }
     verify($failed && $db->failOn === null && $marker() === '1.4.8', 'interrupted 149 DDL preserves marker at ' . $failure);
 }
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(149);
 verify($db->failOn === null && $marker() === '1.4.8' && $db->table_exists($requests), '149 tracking failure after DDL');
 $after149 = $completeSnapshot();
 verify($after149[$jobs]['rows'] === array_map(static fn($row) => $row + ['mail_request_id' => '', 'summary_json' => null],
     $before149[$jobs]['rows']), '149 preserves existing jobs, including retention and delivery mode');
 verify(array_diff_key($after149, [$requests => true, $jobs => true]) === array_diff_key($before149, [$jobs => true]),
     '149 preserves existing XMLs, NSU, events, links, archives and history');
-verify((string) $runner->to_latest() === '149' && $marker() === '1.4.9', 'native runner records 149 after retry');
-verify($runner->to_latest() === true, '149 is idempotent');
+verify((string) $runner->version(149) === '149' && $marker() === '1.4.9', 'native runner records 149 after retry');
+verify($runner->version(149) === true, '149 is idempotent');
 (new Migration_Version_149())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $after149, '149 replay and reactivation preserve data and schema');
 verify(!$other->table_exists($requests), '149 leaves other companies untouched');
-echo "OK: $case — upgrades 141→142→143→144→145→146→147→148→149, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+// Retain the previous idempotency key and frozen selection while updating routing.
+verify($db->insert($requests, ['id' => str_repeat('b', 32), 'job_id' => $jobId, 'scope' => nfse_nacional_scope(),
+    'issuer_tax_id' => '11222333000181', 'staff_id' => 7, 'recipients_hash' => $legacyHash, 'created_at' => $now]),
+    'seed a retained 149 send request');
+verify($db->where('id', $jobId)->update($jobs, ['mail_request_id' => str_repeat('b', 32), 'summary_json' => '{"total":1}']),
+    'seed 149 composition');
+$before150 = $completeSnapshot();
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($db->failOn === null && $marker() === '1.4.9' && $completeSnapshot() === $before150,
+    'interrupted 150 tracking preserves the previous marker and all tables');
+verify((string) $runner->to_latest() === '150' && $marker() === '1.5.0', 'native runner records 150 after retry');
+verify($runner->to_latest() === true, '150 is idempotent');
+(new Migration_Version_150())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $before150, '150 preserves XML, NSU, prepared work, history, links, expiration and send requests');
+verify(!$other->table_exists($requests), '150 leaves other companies untouched');
+echo "OK: $case — upgrades 141→142→143→144→145→146→147→148→149→150, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";

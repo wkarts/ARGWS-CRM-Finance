@@ -13,9 +13,9 @@ final class MonthlyDelivery
     public function __construct(private $model, ?callable $sender = null, ?callable $linkSender = null)
     {
         $this->repository = new NationalRepository($model); $this->prefix = db_prefix();
-        $this->linkSender = $linkSender ? \Closure::fromCallable($linkSender) : static fn(array $emails, array $link, string $month, string $environment, int $count) => Mailer::sendPackageLink($emails, $link, $month, $environment, $count);
+        $this->linkSender = $linkSender ? \Closure::fromCallable($linkSender) : static fn(array $emails, array $link, string $month, string $environment, int $count, array $company) => Mailer::sendPackageLink($emails, $link, $month, $environment, $count, $company);
         $this->sender = $sender ? \Closure::fromCallable($sender)
-            : static fn(array $emails, string $zip, string $filename, string $month, string $environment) => Mailer::sendPackage($emails, $zip, $filename, $month, $environment);
+            : static fn(array $emails, string $zip, string $filename, string $month, string $environment, array $company) => Mailer::sendPackage($emails, $zip, $filename, $month, $environment, $company);
     }
 
     public static function schema(): array
@@ -69,6 +69,7 @@ final class MonthlyDelivery
                 $currentRecipients = $this->recipients($recipientIds);
                 if ($currentRecipients !== $recipients) { throw new \RuntimeException('Os destinatários cadastrados mudaram. Confira a seleção antes de enviar.'); }
                 $validator();
+                $company = PackageCompany::fromSettings($this->model->settings(), $issuer);
                 $existing = $this->model->db->where('issuer_tax_id', $issuer)->where('environment', $filters['environment'])
                     ->where('fingerprint', $fingerprint)->where('recipients_hash', $recipientHash)->get($this->table());
                 if (!$existing) { throw new \RuntimeException('O histórico de envio está indisponível. Nenhuma mensagem foi enviada.'); }
@@ -89,8 +90,8 @@ final class MonthlyDelivery
                 $id = (int) $this->model->db->insert_id();
                 if ($id < 1) { throw new \RuntimeException('Não foi possível confirmar o registro do envio. Nenhuma mensagem foi enviada.'); }
                 try {
-                    if (isset($package['link'])) { ($this->linkSender)($emails, $package['link'], $filters['month'], $filters['environment'], (int) $package['count']); }
-                    else { ($this->sender)($emails, $package['bytes'], $package['filename'], $filters['month'], $filters['environment']); }
+                    if (isset($package['link'])) { ($this->linkSender)($emails, $package['link'], $filters['month'], $filters['environment'], (int) $package['count'], $company); }
+                    else { ($this->sender)($emails, $package['bytes'], $package['filename'], $filters['month'], $filters['environment'], $company); }
                 }
                 catch (\Throwable $error) {
                     // A network failure may happen after SMTP accepted the data.

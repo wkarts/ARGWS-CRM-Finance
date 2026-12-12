@@ -1968,20 +1968,22 @@
                     summaryStatus.textContent = complete ? (job.documents === 0 ? 'Nenhum documento encontrado para esta seleção.' : '')
                         : (job.status === 'failed' ? 'Preparação interrompida. Retome ou refaça o pacote.' : 'Preparação do pacote completo em andamento.');
                 }
-                var url = safeUrl(panel.dataset.downloadUrl);
+                var url = safeUrl(panel.dataset.downloadUrl), reportUrl = safeUrl(panel.dataset.reportUrl);
                 var canDownload = panel.dataset.canDownload !== '0';
                 if (url && canDownload && job.documents > 0) {
-                    var downloadUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'job_id=' + encodeURIComponent(jobId);
+                    var query = 'job_id=' + encodeURIComponent(jobId);
                     if (complete) {
                         var link = document.createElement('a'); link.className = 'btn btn-default btn-sm';
-                        link.href = downloadUrl; link.textContent = 'Baixar pacote'; link.setAttribute('download', '');
+                        link.href = url + (url.indexOf('?') === -1 ? '?' : '&') + query;
+                        link.textContent = 'Baixar pacote'; link.setAttribute('download', ''); link.dataset.packageFile = 'zip';
                         list.appendChild(link);
                         var detail = document.createElement('span'); detail.className = 'text-muted small';
                         detail.textContent = ' ' + Number(job.documents) + ' notas'; list.appendChild(detail);
                     }
-                    if (reports && (complete || job.status === 'building')) {
+                    if (reports && reportUrl && (complete || job.status === 'building')) {
                         var reportLink = document.createElement('a'); reportLink.className = 'btn btn-default';
-                        reportLink.href = downloadUrl + '&kind=pdf'; reportLink.textContent = 'Baixar relatório de fechamento';
+                        reportLink.href = reportUrl + (reportUrl.indexOf('?') === -1 ? '?' : '&') + query;
+                        reportLink.textContent = 'Baixar relatório de fechamento'; reportLink.dataset.packageFile = 'pdf';
                         reportLink.setAttribute('download', ''); reports.appendChild(reportLink);
                     }
                 }

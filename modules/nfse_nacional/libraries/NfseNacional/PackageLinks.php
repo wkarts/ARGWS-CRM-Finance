@@ -61,7 +61,8 @@ final class PackageLinks
         if (!$parts || count($parts) !== (int) $job['part_count'] || array_sum(array_column($parts, 'document_count')) !== (int) $job['document_count']) { throw $this->unavailable(); }
         foreach ($parts as $i => $part) { if ((int) $part['part_number'] !== $i + 1 || ($part['storage'] ?? '') !== 'file') { throw $this->unavailable(); } }
         return ['job_id'=>$job['id'], 'expires_at'=>$row['expires_at'], 'documents'=>(int) $job['document_count'],
-            'filters'=>json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR), 'parts'=>$parts];
+            'filters'=>json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR), 'parts'=>$parts,
+            'company'=>PackageCompany::fromSettings($this->model->settings(), $job['issuer_tax_id'])];
     }
     public function downloadComplete(string $token): array
     {
