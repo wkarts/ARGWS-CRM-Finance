@@ -19,7 +19,16 @@ class CcModel extends Nfse_nacional_model {
  public $beforeInvoiceLock=null;
  public function lock(string $name, callable $operation){
   if(str_starts_with($name,'invoice:')&&$this->beforeInvoiceLock){$cb=$this->beforeInvoiceLock;$this->beforeInvoiceLock=null;$cb();}
-  return parent::lock($name,$operation);
+  if($name!=='invoice:41') return parent::lock($name,$operation);
+  $entered=false;
+  try {
+   return parent::lock($name,static function()use(&$entered,$operation){$entered=true;return $operation();});
+  } catch(RuntimeException $e) {
+   if(!$entered && $e->getMessage()==='Esta operação já está em andamento. Aguarde e consulte a nota.') {
+    $this->db->insert('cc_contention',['invoice_id'=>41]);
+   }
+   throw $e;
+  }
  }
  public function table(string $suffix):string{return 'cc_'.$suffix;}
  public function settings():array{return json_decode($this->db->query('SELECT settings_json FROM cc_config')->row_array()['settings_json'],true);}
@@ -59,6 +68,7 @@ foreach([
  'documents'=>"id BIGINT AUTO_INCREMENT PRIMARY KEY,invoice_id INT,client_id INT,environment CHAR(1),status VARCHAR(20),attempts INT,dps_id VARCHAR(50),dps_number INT,request_enc TEXT,replacement_of_id BIGINT NULL,fiscal_meta_json LONGTEXT,UNIQUE(invoice_id,environment)",
  'events'=>'id BIGINT AUTO_INCREMENT PRIMARY KEY,document_id BIGINT',
  'sequences'=>'scope VARCHAR(64) PRIMARY KEY,last_number INT',
+ 'contention'=>'invoice_id INT',
  'calls'=>'id INT AUTO_INCREMENT PRIMARY KEY,document_id BIGINT'
 ]as $name=>$ddl){if(!$db->query('CREATE TABLE `cc_'.$name.'` ('.$ddl.') ENGINE=InnoDB'))throw new RuntimeException('DDL');}
 $settings=NfseNacional\Config::defaults();$settings['provider']['tax_id']='11222333000181';
@@ -78,8 +88,18 @@ $pids=[];
 for($i=0;$i<3;$i++){
  $pid=pcntl_fork();if($pid===0){$child=ccSetup();(new NfseNacional\Automation($child,new CcService($child)))->run();exit(0);}$pids[]=$pid;
 }
-foreach($pids as $pid){pcntl_waitpid($pid,$status);if(pcntl_wexitstatus($status)!==0)throw new RuntimeException('Worker failure');}
+foreach($pids as $pid){pcntl_waitpid($pid,$status);if(!pcntl_wifexited($status)||pcntl_wexitstatus($status)!==0)throw new RuntimeException('Worker failure');}
 $m=ccSetup();$db=$m->db;
+// The obsolete job may briefly own the non-blocking invoice lock. Only a
+// recorded lock collision and an untouched pending job justify one more tick.
+if($db->count_all_results('cc_calls')===0){
+ $jobs=array_column($db->get('cc_automation_jobs')->result_array(),'status','trigger_event');
+ if($db->count_all_results('cc_contention')===0 || $db->count_all_results('cc_documents')!==0
+  || count($jobs)!==2 || $jobs['created']!=='pending' || $jobs['paid']!=='cancelled') {
+  throw new RuntimeException('No transmission without proven contention on the pending invoice');
+ }
+ (new NfseNacional\Automation($m,new CcService($m)))->run();
+}
 if($db->count_all_results('cc_calls')!==1)throw new RuntimeException('Exactly one external transmission under concurrent rules/workers');
 $states=array_column($db->get('cc_automation_jobs')->result_array(),'status');
 if(!in_array('issued',$states,true)||count(array_intersect($states,['issued','skipped','cancelled']))!==2)throw new RuntimeException('Obsolete rule must close without a second transmission');

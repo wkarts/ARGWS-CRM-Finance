@@ -98,9 +98,11 @@ final class PackageQueue
     public function recent(array $filters): array
     {
         $filters = MonthlyPackage::filters($filters);
-        if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
-        // settings() executes SQL on the same query builder. Read it before applying job filters.
-        $mode = PackageLinks::mode($this->model->settings());
+        // settings() queries the same CI connection. Resolve it before owned()
+        // starts a SELECT, otherwise the package filters leak into settingsRow().
+        $settings = $this->model->settings();
+        $mode = PackageLinks::mode($settings);
+        if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($settings['closing_report'] ?? 'synthetic'); }
         $rows = $this->rows($this->owned()->where('filters_json', json_encode($filters, JSON_THROW_ON_ERROR))
             ->where('delegation_hash', '')->where('delivery_mode', $mode)
             ->where('expires_at >', gmdate('Y-m-d H:i:s'))->order_by('created_at', 'desc')->limit(1)->get($this->table('jobs')));

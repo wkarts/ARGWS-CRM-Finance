@@ -1,0 +1,1 @@
+O NFS-e Nacional 1.5.2 tenta novamente a consulta ao ADN quando a conexão é interrompida, mantendo o mesmo NSU e respeitando o prazo de espera do serviço. A abertura do Pacote mensal isola as consultas do cabeçalho do CRM. Documentos mantém um ZIP único e um relatório de fechamento consolidado em PDF, com os links e prazos já existentes.

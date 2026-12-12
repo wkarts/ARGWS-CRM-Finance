@@ -274,13 +274,28 @@ verify($db->where('id', $jobId)->update($jobs, ['mail_request_id' => str_repeat(
     'seed 149 composition');
 $before150 = $completeSnapshot();
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(150);
 verify($db->failOn === null && $marker() === '1.4.9' && $completeSnapshot() === $before150,
     'interrupted 150 tracking preserves the previous marker and all tables');
-verify((string) $runner->to_latest() === '150' && $marker() === '1.5.0', 'native runner records 150 after retry');
-verify($runner->to_latest() === true, '150 is idempotent');
+verify((string) $runner->version(150) === '150' && $marker() === '1.5.0', 'native runner records 150 after retry');
+verify($runner->version(150) === true, '150 is idempotent');
 (new Migration_Version_150())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $before150, '150 preserves XML, NSU, prepared work, history, links, expiration and send requests');
 verify(!$other->table_exists($requests), '150 leaves other companies untouched');
-echo "OK: $case — upgrades 141→142→143→144→145→146→147→148→149→150, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+foreach ([151 => '1.5.1', 152 => '1.5.2'] as $version => $expected) {
+    $previous = $marker();
+    $advance = static fn() => $version === 152 ? $runner->to_latest() : $runner->version($version);
+    $db->failOn = 'UPDATE `' . $modules . '`';
+    $advance();
+    verify($db->failOn === null && $marker() === $previous && $completeSnapshot() === $before150,
+        "interrupted $version tracking preserves the previous marker and all tables");
+    verify((string) $advance() === (string) $version && $marker() === $expected, "native runner records $version after retry");
+    verify($advance() === true, "$version is idempotent");
+    $class = 'Migration_Version_' . $version;
+    (new $class())->up();
+    require __DIR__ . '/../modules/nfse_nacional/install.php';
+    verify($completeSnapshot() === $before150, "$version preserves schema, XML, NSU, jobs, links, expiration and send requests");
+    verify(!$other->table_exists($requests), "$version leaves other companies untouched");
+}
+echo "OK: $case — upgrades 141→142→143→144→145→146→147→148→149→150→151→152, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
