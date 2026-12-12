@@ -10,6 +10,10 @@
 
 # NFS-e Nacional para Perfex CRM
 
+**Versão 1.4.1:** corrige a leitura histórica do cStat 101, reduz esperas locais na sincronização e trata a pausa do ADN sem falso erro de autenticação. Acrescenta pacotes retomáveis em partes de até 5 MB, download individual e envio contábil por partes com histórico SMTP. Preserva os recursos de representação da 1.4.0. Consulte [a atualização e a validação](docs/ATUALIZACAO_141.md).
+
+**Versão 1.4.0:** acrescenta atuação por representante/procurador com A1 e-CPF/e-CNPJ, compartilhada entre produção e homologação, e verificação do acesso ao ADN sem importar documentos ou alterar o NSU. A empresa representada permanece no XML e nas consultas; o serviço nacional valida os poderes. Mantém a correção de sincronização da 1.3.6. Consulte [a análise e a atualização](docs/ATUALIZACAO_140.md).
+
 **Versão 1.3.6:** corrige a rejeição de chaves com código aleatório alfanumérico permitido pelo XSD 1.02. Preserva notas, XMLs e NSU confirmado em falhas; a retomada confirma o novo cursor somente após gravar o lote integral. A atualização não altera o banco nem reinicia a sincronização. Consulte [ATUALIZACAO_136.md](docs/ATUALIZACAO_136.md).
 
 **Versão 1.3.5:** corrige a perda do motivo das falhas de sincronização e a indicação incorreta de HTTP 0 após a resposta do ADN. Registra código, campo, posição do item, NSU e hash do XML, sem exportar o conteúdo fiscal. A operação iniciada pela tela reúne a consulta e a falha no mesmo diagnóstico. Consulte [ATUALIZACAO_135.md](docs/ATUALIZACAO_135.md).
@@ -44,7 +48,7 @@ As validações locais e a conferência do portal estão descritas em [TESTES.md
 
 ### Autenticação da API
 
-Um ambiente ativo, um método e um cadastro compartilhado de A1 e de usuário/senha. O A1 local tem prioridade; na ausência dele, aproveita o certificado autorizado da empresa. Cadastros antigos diferentes são preservados e a escolha do A1 compartilhado é explícita quando há conflito. A senha do portal não é apresentada como autenticação funcional dos endpoints SEFIN/ADN. Consulte [AUTENTICACAO_API.md](docs/AUTENTICACAO_API.md).
+Um ambiente ativo, um método, uma atuação do certificado e um cadastro compartilhado de A1. O cadastro de usuário/senha permanece como legado protegido. Selecione certificado próprio ou representante/procurador; a opção vale nos dois ambientes. O botão Verificar acesso ao ADN consulta com a configuração salva, sem alterar notas ou NSU. O A1 local tem prioridade; na ausência dele, aproveita o certificado autorizado da empresa. Cadastros antigos diferentes são preservados e a escolha do A1 compartilhado é explícita quando há conflito. A senha do portal não é apresentada como autenticação funcional dos endpoints SEFIN/ADN. Consulte [AUTENTICACAO_API.md](docs/AUTENTICACAO_API.md).
 
 ### Automações, alíquotas e sincronização
 

@@ -74,6 +74,25 @@ final class MonthlyAutomation
                     if(in_array($part['status'],['sent','empty'],true)){continue;}
                     $filters=['environment'=>$c['environment'],'month'=>$run['month'],'direction'=>$part['direction'],'format'=>$c['format'],'report_type'=>$settings['closing_report']??'synthetic'];
                     try{
+                        if (!empty($part['package_job_id']) || $package->needsParts($filters)) {
+                            $queue = new PackageQueue($this->model);
+                            if (empty($part['package_job_id'])) {
+                                $prepared = $queue->start($filters); $part['package_job_id'] = $prepared['id'];
+                                $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR)], $stamp);
+                            }
+                            $prepared = $queue->process($part['package_job_id']);
+                            if ($prepared['status'] === 'ready' && $prepared['documents'] > 0) {
+                                $fresh = $this->model->settings();
+                                if (($fresh['monthly_closing']['enabled'] ?? '0') !== '1' || !hash_equals($hash, MonthlySchedule::identity($fresh['monthly_closing'], $fresh['accounting_recipients'], $fresh['closing_report'] ?? 'synthetic'))) { throw new \RuntimeException('Configuração alterada durante o fechamento.'); }
+                                $queue->send($part['package_job_id'], $c['recipient_ids']);
+                            } elseif ($prepared['status'] === 'sent' || ($prepared['status'] === 'ready' && $prepared['documents'] === 0)) {
+                                $part['status'] = $prepared['status'] === 'sent' ? 'sent' : 'empty';
+                            } elseif (in_array($prepared['status'], ['failed', 'blocked'], true)) {
+                                $this->write($run, ['status' => $prepared['status'] === 'blocked' ? 'uncertain' : 'failed', 'last_error' => $prepared['error']], $stamp); return;
+                            }
+                            $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR), 'status' => 'pending', 'last_error' => null], $stamp);
+                            return;
+                        }
                         if($part['status']==='attempting'){
                             $prior=$delivery->resultFor($filters,$part['fingerprint'],$c['recipient_ids']);
                             if($prior&&$prior['status']==='sent'){$part['status']='sent';$part['delivery_id']=(int)$prior['id'];$this->write($run,['plan_json'=>json_encode($parts,JSON_THROW_ON_ERROR)],$stamp);continue;}
@@ -91,6 +110,10 @@ final class MonthlyAutomation
                         $part['status']='sent';$part['delivery_id']=(int)$result['id'];
                         $this->write($run,['plan_json'=>json_encode($parts,JSON_THROW_ON_ERROR),'status'=>'pending','failures'=>0],$stamp);
                     }catch(\Throwable $error){
+                        if ($error instanceof PackageRequiresParts) {
+                            $prepared = (new PackageQueue($this->model))->start($filters); $part['package_job_id'] = $prepared['id']; $part['status'] = 'pending';
+                            $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR), 'status' => 'pending', 'last_error' => null], $stamp); return;
+                        }
                         $prior=null;try{if($part['fingerprint']!==''){$prior=$delivery->resultFor($filters,$part['fingerprint'],$c['recipient_ids']);}}catch(\Throwable $ignored){if($part['status']==='attempting'){$this->write($run,['status'=>'uncertain','last_error'=>'Não foi possível confirmar a tentativa. Confira o histórico antes de reenviar.'],$stamp);return;}}
                         if($prior&&$prior['status']==='sent'){$part['status']='sent';$part['delivery_id']=(int)$prior['id'];$this->write($run,['plan_json'=>json_encode($parts,JSON_THROW_ON_ERROR)],$stamp);return;}
                         if($prior){$this->write($run,['status'=>'uncertain','last_error'=>'O SMTP não confirmou o envio. O módulo não repetirá esta tentativa automaticamente.'],$stamp);return;}

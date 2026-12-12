@@ -61,12 +61,13 @@ final class SyncFailure extends \RuntimeException
             ? (self::REASONS[$previous->getMessage()] ?? null) : null;
         $reason = $known[0] ?? 'SYNC_' . strtoupper(isset($messages[$stage]) ? $stage : 'INTERNAL');
         $detail = $known ? $previous->getMessage() : 'A causa interna não corresponde a uma validação catalogada.';
+        if ($previous instanceof NoteStatusException) { $context['document_status_code'] = $previous->statusCode; }
         $this->context = OperationalLog::sanitize([
             'stage' => isset($messages[$stage]) ? $stage : 'background',
             'exception_class' => get_class($previous), 'reason' => $reason,
             'error_codes' => [$reason], 'errors' => [['code' => $reason, 'message' => $detail]],
             'field_names' => $known ? [$known[1]] : [], 'operation_status' => 'failed',
-        ] + array_intersect_key($context, array_flip(['batch_item_index', 'batch_items', 'distribution_nsu', 'document_type', 'document_xml_sha256'])));
+        ] + array_intersect_key($context, array_flip(['batch_item_index', 'batch_items', 'distribution_nsu', 'document_type', 'document_xml_sha256', 'document_status_code'])));
         $message = $known ? 'A conferência do lote foi interrompida. ' . $detail . ' Código: ' . $reason . '.'
             : ($messages[$stage] ?? 'Não foi possível concluir a consulta nacional.');
         parent::__construct($message . ' O cursor confirmado e o acervo anterior foram preservados.', 0, $previous);

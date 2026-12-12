@@ -178,3 +178,15 @@ function nfse_nacional_schema_cron($manually = false)
         if (function_exists('log_message')) { log_message('error', 'NFS-e: atualização dos esquemas pendente. Confira Configurações, IBPT e esquemas XML.'); }
     }
 }
+
+/** Bounded continuation of explicitly prepared accounting packages. */
+function nfse_nacional_package_cron($manually = false)
+{
+    try {
+        nfse_nacional_scope(); $model = nfse_nacional_model();
+        if (!$model->db->table_exists(db_prefix() . 'nfse_nacional_package_jobs')) { return; }
+        (new \NfseNacional\PackageQueue($model))->cron();
+    } catch (Throwable $error) {
+        if (function_exists('log_message')) { log_message('error', 'NFS-e: confira o processamento dos pacotes mensais em partes.'); }
+    }
+}

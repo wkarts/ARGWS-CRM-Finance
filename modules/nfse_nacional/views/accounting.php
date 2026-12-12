@@ -64,6 +64,34 @@ init_head();
         <p class="help-block small no-mbot">Sincronize as notas nacionais antes de preparar o pacote para incluir os documentos disponíveis. <a href="<?php echo $e(admin_url('nfse_nacional/national/issued') . '?environment=' . $environment); ?>">Consultar sincronização</a>.</p>
     </div></div>
 
+    <?php if (!empty($prepare_available)): ?>
+    <div class="panel_s"><div class="panel-body" data-nfse-package
+        data-process-url="<?php echo $e(admin_url('nfse_nacional/package_process')); ?>"
+        data-download-url="<?php echo $e(admin_url('nfse_nacional/package_download')); ?>"
+        data-job-id="<?php echo $e($package_jobs[0]['id'] ?? ''); ?>">
+        <h5 class="no-mtop">Preparar arquivos — <?php echo $e($monthLabel($month)); ?></h5>
+        <p class="help-block">O pacote é conferido e preparado em etapas, sem limite de 1.000 notas por competência. Cada parte tem até 5 MB e inclui seu manifesto e relatório de fechamento. Os totais de cada relatório correspondem somente àquela parte.</p>
+        <?php echo form_open(admin_url('nfse_nacional/package_start'), ['class' => 'nfse-package-start']); ?>
+            <?php $hiddenPackageFields(); ?>
+            <button class="btn btn-primary" type="submit">Preparar / retomar pacote</button>
+            <button class="btn btn-default" type="submit" name="new_package" value="1">Preparar novo pacote</button>
+        <?php echo form_close(); ?>
+        <p class="mtop15" data-package-progress role="status" aria-live="polite">Pronto para preparar.</p>
+        <p class="text-warning" data-package-error hidden></p>
+        <div data-package-parts class="mtop10"></div>
+        <p class="help-block small">A preparação pode ser retomada nesta tela durante sete dias; as notas originais permanecem no acervo. Os envios já aceitos não são repetidos. O limite final de recebimento também depende do servidor de e-mail.</p>
+        <?php if ($canSend && $recipients): ?>
+        <?php echo form_open(admin_url('nfse_nacional/package_send'), ['class' => 'nfse-package-send']); ?>
+        <fieldset><legend class="h5">Enviar as partes à contabilidade</legend>
+            <?php foreach ($recipients as $recipientIndex => $recipient): ?>
+            <div class="checkbox checkbox-primary"><input type="checkbox" name="recipient_ids[]" id="package-recipient-<?php echo (int) $recipientIndex; ?>" value="<?php echo $e($recipient['id']); ?>"><label for="package-recipient-<?php echo (int) $recipientIndex; ?>"><?php echo $e($recipient['name'] . ' — ' . $recipient['email']); ?></label></div>
+            <?php endforeach; ?>
+        </fieldset><button class="btn btn-default" type="submit" disabled>Enviar partes</button>
+        <?php echo form_close(); ?>
+        <?php endif; ?>
+    </div></div>
+    <?php endif; ?>
+
     <?php if ($hasReport): ?>
     <div class="panel_s"><div class="panel-body">
         <h5 class="no-mtop">Conferência do pacote — <?php echo $e($monthLabel($month)); ?></h5>
@@ -76,17 +104,19 @@ init_head();
         <p class="text-muted small">Documentos do CRM: <?php echo max(0, (int) ($report['local'] ?? 0)); ?> · Documentos do ambiente nacional: <?php echo max(0, (int) ($report['national'] ?? 0)); ?></p>
         <?php if ((int) ($report['missing_competence'] ?? 0) > 0): ?><div class="alert alert-warning" role="status"><?php echo max(0, (int) $report['missing_competence']); ?> <?php echo (int) $report['missing_competence'] === 1 ? 'documento sem competência registrada não foi incluído' : 'documentos sem competência registrada não foram incluídos'; ?>. Confira os documentos antes de encaminhar à contabilidade.</div><?php endif; ?>
         <?php if ($total === 0): ?><p class="text-muted">Nenhum documento encontrado no histórico disponível para esta competência e estes filtros.</p><?php elseif (!$packageReady): ?><div class="alert alert-warning" role="status">Confira novamente os documentos para preparar o pacote.</div><?php endif; ?>
+        <?php if (empty($use_resumable)): ?>
         <?php echo form_open(admin_url('nfse_nacional/accounting_download'), ['class' => 'nfse-accounting-download', 'aria-label' => 'Baixar pacote mensal']); ?>
             <?php $hiddenPackageFields(); ?>
             <button type="submit" class="btn btn-default"<?php echo $packageReady && nfse_nacional_can('report_export') ? '' : ' disabled aria-disabled="true"'; ?>><i class="fa fa-download" aria-hidden="true"></i> Baixar pacote</button>
         <?php echo form_close(); ?>
 
+        <?php endif; ?>
         <?php echo form_open(admin_url('nfse_nacional/accounting_closing'), ['class' => 'nfse-accounting-download mtop10', 'data-download-kind' => 'pdf', 'aria-label' => 'Relatório de fechamento mensal']); ?>
             <?php $hiddenPackageFields(); ?>
             <button type="submit" class="btn btn-default"<?php echo !empty($report['fingerprint']) && nfse_nacional_can('report_export') ? '' : ' disabled aria-disabled="true"'; ?>><i class="fa fa-file-pdf-o" aria-hidden="true"></i> Baixar relatório de fechamento</button>
         <?php echo form_close(); ?>
 
-        <?php if ($canSend): ?>
+        <?php if ($canSend && empty($use_resumable)): ?>
         <hr>
         <h5 class="no-mtop">Enviar à contabilidade</h5>
         <?php if (!$recipients): ?>

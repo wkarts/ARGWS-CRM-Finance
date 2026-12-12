@@ -49,7 +49,7 @@ final class CertificateResolver
             $bytes = base64_decode((string) $record['pfx'], true);
             if ($bytes === false || $bytes === '') { throw new \RuntimeException('O certificado A1 deste ambiente está inválido. Importe-o novamente.'); }
             $this->source = 'environment';
-            return Certificate::fromPkcs12($bytes, $record['password'], $expectedTaxId);
+            return CertificateAccess::load($bytes, $record['password'], $expectedTaxId, $settings);
         }
         if ($profile['certificate_source'] === 'automatic' && $this->localAvailable && (($settings['auth_unified'] ?? '0') === '1' || $this->localPriority)) {
             return $this->local($row, $expectedTaxId);
@@ -75,6 +75,9 @@ final class CertificateResolver
         $metadata = []; $available = false; $message = '';
         try { $metadata = $this->resolve($expectedTaxId, $environment)->metadata(); $available = true; $message = $this->source === 'local' ? 'Certificado A1 local disponível.' : 'Certificado da empresa disponível.'; }
         catch (\Throwable $error) { $message = $error->getMessage(); }
+        if ($available && CertificateAccess::mode($this->model->settings()) === 'representative') {
+            $message = 'A1 disponível para atuar pela empresa configurada. A procuração ou representação será conferida pelo serviço nacional em cada operação.';
+        }
         return ['available' => $available, 'source' => $this->source,
             'source_label' => ['none' => 'Indisponível', 'company' => 'Certificado da empresa', 'multiempresa' => 'Certificado da empresa', 'local' => 'Certificado local', 'environment' => 'A1 deste ambiente'][$this->source],
             'metadata' => $metadata, 'local_available' => $this->localAvailable,
@@ -92,7 +95,7 @@ final class CertificateResolver
         if (!isset($credentials['pkcs12'], $credentials['password']) || !is_string($credentials['pkcs12']) || !is_string($credentials['password'])) {
             throw new \RuntimeException('A integração deve fornecer o certificado PKCS#12 em memória e sua senha.');
         }
-        return Certificate::fromPkcs12($credentials['pkcs12'], $credentials['password'], $context['tax_id']);
+        return CertificateAccess::load($credentials['pkcs12'], $credentials['password'], $context['tax_id'], $this->model->settings());
     }
 
     private function local(array $row, string $expectedTaxId): Certificate
@@ -105,6 +108,6 @@ final class CertificateResolver
         }
         $bytes = base64_decode($stored['pfx'], true);
         if ($bytes === false || $bytes === '') { throw new \RuntimeException('O certificado A1 local armazenado está inválido. Importe o arquivo novamente.'); }
-        return Certificate::fromPkcs12($bytes, $stored['password'], $expectedTaxId);
+        return CertificateAccess::load($bytes, $stored['password'], $expectedTaxId, $this->model->settings());
     }
 }

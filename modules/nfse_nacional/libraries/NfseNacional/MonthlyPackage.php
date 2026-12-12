@@ -14,6 +14,17 @@ final class MonthlyPackage
         $this->pdfRenderer = $pdfRenderer ? \Closure::fromCallable($pdfRenderer) : null;
     }
 
+    /** Cheap routing decision for the scheduled sender; no XML is loaded. */
+    public function needsParts(array $filters): bool
+    {
+        $filters = self::filters($filters);
+        if (count($this->repository->exportReferences($filters['environment'], $filters['month'], $filters['direction'])) > 100) { return true; }
+        $query = $this->model->db->select('id')->where('environment', $filters['environment'])->where_in('status', ['authorized', 'cancelled'])
+            ->limit(101)->get($this->model->table('documents'));
+        if (!$query) { throw new \RuntimeException('Não foi possível conferir o volume do pacote.'); }
+        return count($query->result_array()) > 100;
+    }
+
     public function report(array $filters): array
     {
         [$filters, $documents, $issuer] = $this->collect($filters);
@@ -39,6 +50,17 @@ final class MonthlyPackage
         if (!hash_equals($report['fingerprint'], $expectedFingerprint)) {
             throw new \RuntimeException('Os documentos do mês mudaram. Confira novamente a composição antes de continuar.');
         }
+        return $this->buildSnapshot($filters, $documents);
+    }
+
+    /** Bounded, server-owned snapshot used by the resumable package queue. */
+    public function buildSnapshot(array $filters, array $documents): array
+    {
+        Permissions::assertReport('accounting');
+        $filters = self::filters($filters);
+        if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
+        if (count($documents) > 1000) { throw new \RuntimeException('A parte do pacote contém documentos demais.'); }
+        $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
         if ($report['total'] === 0) { throw new \RuntimeException('Não há notas autorizadas ou canceladas para o período selecionado.'); }
         $zip = new ZipBuilder();
         $manifest = [['Origem', 'Papel', 'Situação', 'Número NFS-e', 'Chave de acesso', 'Competência', 'Emissão', 'Valor dos serviços',
@@ -97,7 +119,7 @@ final class MonthlyPackage
         if($filters['report_type']===''){$filters['report_type']=ClosingReportGroups::type($this->model->settings()['closing_report']??'synthetic');}
         $issuer = $this->repository->contextTaxId(); $documents = [];
         $nationalRows = $this->repository->exportReferences($filters['environment'], $filters['month'], $filters['direction']);
-        if (count($nationalRows) > 1000) { throw new \RuntimeException('A competência contém mais de 1.000 notas. Reduza a seleção para gerar o pacote.'); }
+        if (count($nationalRows) > 1000) { throw new PackageRequiresParts('A competência contém mais de 1.000 notas. Use a preparação em partes no Pacote mensal.'); }
         foreach ($nationalRows as $reference) {
             $record = $this->repository->document((int) $reference['id']);
             $xml = $this->repository->recordXml($record);
@@ -135,13 +157,30 @@ final class MonthlyPackage
                     $documents[$key]['event_record_id'] = $entry['event_record_id']; $documents[$key]['event_bytes'] = $entry['event_bytes'];
                     $documents[$key]['event_hash'] = $entry['event_hash']; $documents[$key]['fiscal_status'] = $entry['fiscal_status'];
                 }
-                if (count($documents) > 1000) { throw new \RuntimeException('A competência contém mais de 1.000 notas. Reduza a seleção para gerar o pacote.'); }
+                if (count($documents) > 1000) { throw new PackageRequiresParts('A competência contém mais de 1.000 notas. Use a preparação em partes no Pacote mensal.'); }
             }
         } while (count($rows) === 250);
         ksort($documents, SORT_STRING);
         $size = 0; foreach ($documents as $document) { $size += $document['xml_bytes'] + $document['event_bytes']; }
-        if ($size > 104857600) { throw new \RuntimeException('Os documentos da competência ultrapassam 100 MB. Reduza a seleção.'); }
+        if ($size > 104857600) { throw new PackageRequiresParts('Os documentos da competência ultrapassam 100 MB. Use a preparação em partes no Pacote mensal.'); }
         return [$filters, array_values($documents), $issuer];
+    }
+
+    /** Validates one stored source row without loading the full competence. */
+    public function snapshot(array $record, string $source, array $filters): ?array
+    {
+        Permissions::assertReport('accounting');
+        if (!in_array($source, ['national', 'local'], true)) { throw new \InvalidArgumentException('Origem inválida.'); }
+        $issuer = $this->repository->contextTaxId();
+        $xml = $source === 'national' ? $this->repository->recordXml($record)
+            : $this->model->crypto()->decrypt((string) ($record['response_enc'] ?? ''));
+        return $this->entry($record, $xml, $source, $issuer, self::filters($filters));
+    }
+
+    public function verifySnapshot(array $documents): void
+    {
+        Permissions::assertReport('accounting');
+        foreach ($documents as $document) { $this->contents($document); }
     }
 
     private function entry(array $record, string $xml, string $source, string $issuer, array $filters): ?array

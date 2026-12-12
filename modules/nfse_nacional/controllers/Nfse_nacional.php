@@ -146,7 +146,7 @@ class Nfse_nacional extends AdminController
             $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService(),
                 fn(string $message, array $context) => $this->recordOperation('error', $message, $context));
             $queue->start($environment, $mode, $from, $to);
-            $queue->run(1, true);
+            $queue->run(5, true);
             $run = $queue->state($environment);
             unset($run['issuer_tax_id'], $run['scope'], $run['staff_id']);
             $message = $run['last_error'] ?: ($run['status'] === 'completed'
@@ -165,7 +165,7 @@ class Nfse_nacional extends AdminController
             if ($environment !== $this->fiscal->settings()['environment']) { throw new RuntimeException('Selecione este ambiente nas configurações antes de sincronizar.'); }
             $queue = new \NfseNacional\SyncQueue($this->fiscal, $this->nationalService(),
                 fn(string $message, array $context) => $this->recordOperation('error', $message, $context));
-            $queue->run(1, true);
+            $queue->run(5, true);
             $run = $queue->state($environment);
             unset($run['issuer_tax_id'], $run['scope'], $run['staff_id']);
             return ['message' => 'Situação da busca atualizada.', 'data' => ['run' => $run]];
@@ -241,7 +241,7 @@ class Nfse_nacional extends AdminController
     public function accounting(): void
     {
         if (!$this->pagePermission('report_package')) { return; }
-        $settings = $this->fiscal->settings(); $report = null; $history = []; $pageError = '';
+        $settings = $this->fiscal->settings(); $report = null; $history = []; $pageError = ''; $jobs = []; $confer = false;
         try {
             $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type'], false);
             $confer = $filters['month'] !== '';
@@ -250,14 +250,59 @@ class Nfse_nacional extends AdminController
                 'direction' => $filters['direction'] ?: 'both', 'format' => $filters['format'] ?: 'both',
                 'report_type' => $filters['report_type'] ?: ($settings['closing_report']??'synthetic')]);
             if (\NfseNacional\Validator::taxId($settings['provider']['tax_id'])) {
-                if ($confer) { $report = (new MonthlyPackage($this->fiscal))->report($filters); }
+                if ($confer) {
+                    $jobs = (new \NfseNacional\PackageQueue($this->fiscal))->recent($filters);
+                    $package = new MonthlyPackage($this->fiscal);
+                    if (!$package->needsParts($filters)) {
+                        try { $report = $package->report($filters); }
+                        catch (\NfseNacional\PackageRequiresParts $large) { /* The resumable preparation remains available. */ }
+                    }
+                }
                 $history = array_values(array_filter((new MonthlyDelivery($this->fiscal))->history(), static fn($row) =>
                     $row['environment'] === $filters['environment'] && (!$confer || $row['month'] === $filters['month'])));
             } else { $pageError = 'Configure o CPF/CNPJ da empresa para conferir os documentos e preparar o pacote mensal.'; }
         } catch (Throwable $error) { $pageError = $error->getMessage(); }
         $this->load->view('nfse_nacional/accounting', ['title' => 'Pacote mensal de NFS-e', 'filters' => $filters ?? [],
             'report' => $report, 'history' => $history, 'recipients' => $settings['accounting_recipients'] ?? [],
-            'can_send' => nfse_nacional_can('accounting_send'), 'page_error' => $pageError]);
+            'can_send' => nfse_nacional_can('accounting_send'), 'page_error' => $pageError, 'prepare_available' => $confer && $pageError === '', 'package_jobs' => $jobs, 'use_resumable' => true]);
+    }
+
+    public function package_start(): void
+    {
+        $this->mutation('report_package', function () {
+            $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'new_package'], true);
+            return ['message' => 'Preparação iniciada.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->start($filters, $filters['new_package'] === '1')];
+        }, 'accounting.package');
+    }
+
+    public function package_process(): void
+    {
+        $this->mutation('report_package', function () {
+            $id = $this->requestFields(['job_id'], true)['job_id'];
+            return ['message' => 'Processamento atualizado.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->process($id)];
+        }, 'accounting.package');
+    }
+
+    public function package_send(): void
+    {
+        $this->mutation('accounting_send', function () {
+            $id = $this->requestFields(['job_id'], true)['job_id']; $recipients = $this->input->post('recipient_ids', false);
+            if (!is_array($recipients)) { throw new InvalidArgumentException('Selecione os destinatários.'); }
+            return ['message' => 'Envio por partes iniciado.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->send($id, $recipients)];
+        }, 'accounting.send');
+    }
+
+    public function package_download(): void
+    {
+        if (!$this->pagePermission('report_package') || !$this->pagePermission('report_export')) { return; }
+        try {
+            $fields = $this->requestFields(['job_id', 'part'], false);
+            if (!preg_match('/^[1-9][0-9]{0,7}$/D', $fields['part'])) { throw new InvalidArgumentException('Parte inválida.'); }
+            $package = (new \NfseNacional\PackageQueue($this->fiscal))->download($fields['job_id'], (int) $fields['part']);
+            $this->output->set_content_type('application/zip')->set_header('Cache-Control: private, no-store')
+                ->set_header('X-Content-Type-Options: nosniff')->set_header('Content-Length: ' . strlen($package['bytes']))
+                ->set_header('Content-Disposition: attachment; filename="' . $package['filename'] . '"')->set_output($package['bytes']);
+        } catch (Throwable $error) { show_error(html_escape($error->getMessage()), 422); }
     }
 
     public function accounting_download(): void
@@ -573,7 +618,7 @@ class Nfse_nacional extends AdminController
                     $bytes = file_get_contents($file['tmp_name']);
                     if ($bytes === false || strlen($bytes) > 4 * 1024 * 1024) { throw new InvalidArgumentException('Falha ao ler o certificado recebido.'); }
                     if ($settings['provider']['tax_id'] === '') { throw new InvalidArgumentException('Informe o CPF/CNPJ do emitente antes de importar o certificado.'); }
-                    $certificate = Certificate::fromPkcs12($bytes, $password, $settings['provider']['tax_id']);
+                    $certificate = \NfseNacional\CertificateAccess::load($bytes, $password, $settings['provider']['tax_id'], $settings);
                     $metadata = $certificate->metadata();
                     $credentials = Nfse_nacional_model::json(['pfx' => base64_encode($bytes), 'password' => $password]);
                 }
@@ -583,7 +628,7 @@ class Nfse_nacional extends AdminController
                     $stored = Nfse_nacional_model::decode($this->fiscal->crypto()->decrypt($previous['certificate_enc']));
                     $pfx = base64_decode((string) ($stored['pfx'] ?? ''), true);
                     if ($pfx === false) { throw new RuntimeException('O certificado local está inválido. Importe o arquivo novamente.'); }
-                    Certificate::fromPkcs12($pfx, (string) ($stored['password'] ?? ''), $settings['provider']['tax_id']);
+                    \NfseNacional\CertificateAccess::load($pfx, (string) ($stored['password'] ?? ''), $settings['provider']['tax_id'], $settings);
                 }
                 $companyTaxId = function_exists('get_option') ? strtoupper(preg_replace('/[.\/\-\s]+/', '', (string) get_option('company_vat'))) : '';
                 if (\NfseNacional\Validator::taxId($companyTaxId) && $settings['provider']['tax_id'] !== '' && !hash_equals($companyTaxId, $settings['provider']['tax_id'])) {
@@ -599,7 +644,7 @@ class Nfse_nacional extends AdminController
                     $record = $candidates[$choice];
                     $bytes = base64_decode((string) $record['pfx'], true);
                     if ($bytes === false) { throw new RuntimeException('Certificado anterior inválido.'); }
-                    $metadata = Certificate::fromPkcs12($bytes, (string) $record['password'], $settings['provider']['tax_id'])->metadata();
+                    $metadata = \NfseNacional\CertificateAccess::load($bytes, (string) $record['password'], $settings['provider']['tax_id'], $settings)->metadata();
                     $credentials = Nfse_nacional_model::json($record);
                 }
                 if ($credentials !== null) {
@@ -619,11 +664,12 @@ class Nfse_nacional extends AdminController
                     if ($authInputs['auth_username'] !== '' || $authInputs['auth_password'] !== '' || $authInputs['auth_clear_login'] === '1') { throw new InvalidArgumentException('Escolha as credenciais anteriores ou preencha novas credenciais.'); }
                     $material['shared_login'] = $material[$loginChoice]['login'];
                 }
-                $authMaterial = \NfseNacional\EnvironmentAuth::prepareMaterial($material, $authInputs, [], $settings['provider']['tax_id']);
+                $authMaterial = \NfseNacional\EnvironmentAuth::prepareMaterial($material, $authInputs, [], $settings['provider']['tax_id'], $settings);
                 $authChanged = $authMaterial !== $this->fiscal->authMaterial();
                 $this->fiscal->saveSettings($settings, $credentials, $metadata, $authMaterial);
                 $this->operationContext += ['environment' => $settings['environment'], 'certificate_changed' => $credentials !== null,
-                    'auth_material_changed' => $authChanged, 'local_priority' => $settings['use_local_certificate'] === '1'];
+                    'auth_material_changed' => $authChanged, 'local_priority' => $settings['use_local_certificate'] === '1',
+                    'certificate_role' => $settings['certificate_role']];
                 return ['message' => 'Configurações salvas para a empresa ativa.', 'data' => ['reload' => true]];
             }, 'settings.save', []);
             return;
@@ -818,6 +864,17 @@ class Nfse_nacional extends AdminController
     public function remove_certificate(): void
     {
         $this->mutation('settings', function () { $this->fiscal->removeCertificate(); return ['message' => 'Certificado A1 local removido.', 'data' => ['reload' => true]]; }, 'certificate.remove', []);
+    }
+
+    public function check_national_access(): void
+    {
+        $this->mutation('settings', function () {
+            $environment = (string) $this->fiscal->settings()['environment'];
+            $result = $this->nationalService()->checkAccess($environment);
+            $this->operationContext += ['environment' => $environment, 'query_type' => $result['query_type'],
+                'certificate_role' => \NfseNacional\CertificateAccess::mode($this->fiscal->settings())];
+            return ['message' => $result['message'], 'data' => $result];
+        }, 'national.access_check', []);
     }
 
     public function municipality(): void
@@ -1235,11 +1292,12 @@ class Nfse_nacional extends AdminController
             $document = $result['data']['document'] ?? [];
             $status = $document['status'] ?? 'success';
             $uncertain = in_array($status, ['uncertain', 'processing'], true);
-            $warning = ($operation === 'schema.refresh' && ($result['data']['schema']['state'] ?? '') !== 'current') || ($operation === 'national.sync' && !empty($result['data']['run']['last_error'])) || $uncertain || $status === 'rejected' || !empty($document['delivery_warning']) || !empty($document['tax_summary']['ibpt_error'])
+            $waitingAccess = $operation === 'national.access_check' && ($result['data']['verified'] ?? true) === false;
+            $warning = $waitingAccess || ($operation === 'accounting.package' && !empty($result['data']['error'])) || ($operation === 'schema.refresh' && ($result['data']['schema']['state'] ?? '') !== 'current') || ($operation === 'national.sync' && !empty($result['data']['run']['last_error'])) || $uncertain || $status === 'rejected' || !empty($document['delivery_warning']) || !empty($document['tax_summary']['ibpt_error'])
                 || (str_starts_with($operation, 'registration.') && empty($result['data']['fields']))
                 || ($operation === 'ibpt.refresh' && (($result['data']['ibpt_table']['status'] ?? '') !== 'current'
                     || in_array($result['data']['ibpt_table']['refresh_state'] ?? '', ['failed', 'throttled'], true)));
-            $extra = ['http_status' => 200, 'operation_status' => $uncertain ? 'uncertain' : ($warning ? 'partial' : 'success')];
+            $extra = ['http_status' => 200, 'operation_status' => $waitingAccess ? 'waiting' : ($uncertain ? 'uncertain' : ($warning ? 'partial' : 'success'))];
             foreach (['environment', 'invoice_id'] as $key) { if (isset($document[$key])) { $extra[$key] = $document[$key]; } }
             if (isset($document['id'])) { $extra['document_id'] = $document['id']; }
             elseif ($operation === 'draft.prepare' && isset($result['data']['id'])) { $extra['document_id'] = $result['data']['id']; }
@@ -1407,8 +1465,9 @@ class Nfse_nacional extends AdminController
             'document.email' => 'Envio por e-mail', 'document.email_retry' => 'Nova tentativa de e-mail',
             'document.preview' => 'Pré-visualização do DANFSe', 'document.download_pdf' => 'Download do DANFSe', 'document.download_xml' => 'Download do XML', 'logs.export' => 'Exportação dos logs',
             'national.sync' => 'Sincronização do acervo nacional', 'api.distribution' => 'Resposta da distribuição nacional',
+            'national.access_check' => 'Verificação do acesso ao ADN',
             'national.preview' => 'Visualização de DANFSe nacional', 'national.download_pdf' => 'Download de DANFSe nacional', 'national.download_xml' => 'Download de XML nacional',
-            'accounting.closing' => 'Relatório de fechamento mensal', 'accounting.download' => 'Download do pacote mensal', 'accounting.send' => 'Envio do pacote mensal',
+            'accounting.package' => 'Preparação do pacote em partes', 'accounting.closing' => 'Relatório de fechamento mensal', 'accounting.download' => 'Download do pacote mensal', 'accounting.send' => 'Envio do pacote mensal',
             'document.recover_key' => 'Recuperação da autorização pela chave',
             'document.substitution_prepare' => 'Preparação de substituição da NFS-e',
             'fiscal_event.submit' => 'Solicitação de evento fiscal', 'fiscal_event.retry' => 'Reenvio explícito do mesmo evento',

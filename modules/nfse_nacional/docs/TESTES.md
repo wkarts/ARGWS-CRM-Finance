@@ -1,3 +1,13 @@
+# Validação atual — 1.4.1
+
+126 suítes locais aprovadas (97 PHP e 29 JavaScript). Consulte [o registro desta atualização](ATUALIZACAO_141.md) e `VALIDACAO_141.json`. Inclui sincronização histórica, grandes pacotes, envio por partes e testes de permissões e retomada.
+
+# Validação anterior — 1.4.0
+
+Consulte [ATUALIZACAO_140.md](ATUALIZACAO_140.md) e [VALIDACAO_140.json](VALIDACAO_140.json) para o escopo e os resultados desta entrega. Os registros abaixo são históricos; suas contagens e a execução da ponte Multiempresa referem-se às versões neles descritas.
+
+As novas suítes são `representation_sync_test.php`, `representation_emission_test.php` e `representation_ui_test.js`. O script `tools/test.sh` inclui automaticamente as suítes PHP. Para os testes JS, use Node.js com jsdom, jQuery, Bootstrap, bootstrap-select e DataTables no ambiente de testes; não instale essas dependências de teste no CRM.
+
 # Verificação da versão 0.8.7
 
 Consulte [ATUALIZACAO_087.md](ATUALIZACAO_087.md) para resultados, comparação com 0.8.2/0.8.3/0.8.4 e limitações.

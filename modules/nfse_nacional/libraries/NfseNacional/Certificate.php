@@ -9,6 +9,7 @@ final class Certificate
     private string $certificate;
     private string $privateKey;
     private array $meta;
+    private ?string $representedTaxId = null;
 
     private function __construct(string $certificate, string $privateKey, array $meta)
     {
@@ -65,6 +66,22 @@ final class Certificate
     public function certificatePem(): string { return $this->certificate; }
     public function privateKeyPem(): string { return $this->privateKey; }
 
+    /** Local, single-issuer routing only. The national service validates the legal authority. */
+    public function forRepresentation(string $issuer): self
+    {
+        $this->assertUsable();
+        $issuer = Config::taxId($issuer);
+        if (!Validator::taxId($issuer) || !Validator::taxId((string) $this->meta['tax_id'])) {
+            throw new \InvalidArgumentException('A representação exige CPF/CNPJ válido do emitente e do titular do certificado.');
+        }
+        if ($this->representedTaxId !== null && !hash_equals($this->representedTaxId, $issuer)) {
+            throw new \InvalidArgumentException('Este certificado foi resolvido para outra empresa representada.');
+        }
+        $bound = clone $this;
+        $bound->representedTaxId = $issuer;
+        return $bound;
+    }
+
     public function assertUsable(?string $expectedTaxId = null): void
     {
         $now = time();
@@ -76,7 +93,10 @@ final class Certificate
         }
         if ($expectedTaxId !== null && $expectedTaxId !== '') {
             $expectedTaxId = self::normalizeTaxId($expectedTaxId);
-            if (!in_array($expectedTaxId, $this->meta['tax_ids'], true)) {
+            $matches = $this->representedTaxId !== null
+                ? hash_equals($this->representedTaxId, $expectedTaxId)
+                : in_array($expectedTaxId, $this->meta['tax_ids'], true);
+            if (!$matches) {
                 throw new \InvalidArgumentException('O CPF/CNPJ do certificado A1 não corresponde ao prestador configurado.');
             }
         }

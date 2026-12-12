@@ -27,6 +27,10 @@ final class DistributionClient
     private $observer;
     /** Transport-only diagnostics: numeric timing and cURL error class, never URL or credentials. */
     private array $transportDiagnostics = [];
+    private ?string $queryType = null;
+
+    /** Modality reported by the last successfully validated ADN response, never inferred. */
+    public function queryType(): ?string { return $this->queryType; }
 
     public function __construct(string $environment, Certificate $certificate, ?callable $transport = null, ?callable $observer = null)
     {
@@ -53,6 +57,7 @@ final class DistributionClient
     public function distribute(string $lastNsu, string $taxId): array
     {
         $this->transportDiagnostics = [];
+        $this->queryType = null;
         $lastNsu = self::normalizeNsu($lastNsu);
         $taxId = self::normalizeTaxId($taxId);
         $this->certificate->assertUsable($taxId);
@@ -142,6 +147,7 @@ final class DistributionClient
                 || ($status === 200 && $processing === 'NENHUM_DOCUMENTO_LOCALIZADO' && (!$allMessages || $onlyAbsent))
             );
             if ($absence) {
+                $this->recordQueryType($data, $event);
                 $event['operation_status'] = 'not_found';
                 $event['error_codes'] = $onlyAbsent ? ['E2220'] : [];
                 $event['errors'] = $onlyAbsent ? [['code' => 'E2220', 'message' => self::errorMessage('E2220')]] : [];
@@ -181,6 +187,7 @@ final class DistributionClient
             }
             $event['operation_status'] = 'success';
             $event['stage'] = 'validated';
+            $this->recordQueryType($data, $event);
             return self::result($validated, $cursor, true, false, 0);
         } catch (ApiException $error) {
             if ($event['http_status'] === 0) { $event['http_status'] = $error->httpStatus(); }
@@ -195,6 +202,16 @@ final class DistributionClient
                 try { ($this->observer)($event); }
                 catch (\Throwable $ignored) { /* An audit failure never triggers another query or changes the result. */ }
             }
+        }
+    }
+
+    /** Retain only the documented modality; rejected/limited responses never confirm access. */
+    private function recordQueryType(array $data, array &$event): void
+    {
+        $type = $data['TipoConsulta'] ?? null;
+        if (is_string($type) && in_array($type, ['InscricaoCertificado', 'CnpjBase', 'Procuracao'], true)) {
+            $this->queryType = $type;
+            $event['query_type'] = $type;
         }
     }
 
