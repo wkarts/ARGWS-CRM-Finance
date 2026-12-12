@@ -6,7 +6,7 @@ namespace NfseNacional;
 final class SyncRecovery
 {
     public static function version(): string
-    { return defined('NFSE_NACIONAL_VERSION') ? (string) NFSE_NACIONAL_VERSION : '1.4.6'; }
+    { return defined('NFSE_NACIONAL_VERSION') ? (string) NFSE_NACIONAL_VERSION : '1.4.8'; }
 
     public static function classify(\Throwable $error, int $failures): array
     {

@@ -1,3 +1,12 @@
+## 1.4.8 — 12/12/2026
+
+- Recuperação comum de identificadores auxiliares de eventos, com equivalência numérica e conferência criptográfica do registro completo quando necessário.
+- Mantém correspondência dos campos fiscais, XML original, confirmação integral do lote e retomada do NSU persistido. Pausas elegíveis anteriores são reavaliadas pelo cron após a atualização.
+- Diagnóstico de formato, comprimento, sufixo e motivo do identificador, sem dados identificáveis.
+- Preserva a recuperação da 1.4.6 e os pacotes por link da 1.4.7. Migração de continuidade sem SQL.
+- O pacote de origem registra 139 suítes locais aprovadas, incluindo 140 verificações novas. O XML exato do NSU 17 não foi fornecido; condições e limites em docs/ATUALIZACAO_148.md.
+- O Finance 4.3.0 mantém a entrega em ZIP único, o relatório consolidado e os prazos da sincronização e dos links.
+
 ## 1.4.7 — 12/12/2026
 
 - Envio mensal por um e-mail de link, com validade configurável de 1 a 365 dias (padrão 30), download público protegido por token e limpeza pelo cron.
