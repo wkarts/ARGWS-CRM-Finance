@@ -28,9 +28,9 @@ final class Danfe
         $this->preview = $note instanceof DraftPreviewDocument;
         $this->fiscalStatus = $fiscalStatus;
         $this->document = $document;
-        $fonts = self::fontDiagnostics();
-        $this->labelFont = $fonts['label_font'];
-        $this->contentFont = $fonts['content_font'];
+        // PdfRuntime::create already verifies the bundled fonts.
+        $this->labelFont = PdfRuntime::FONT;
+        $this->contentFont = PdfRuntime::CONTENT_FONT;
         $this->pdf->setPrintHeader(false);
         $this->pdf->setPrintFooter(false);
         $this->pdf->SetMargins(2, 2, 2);

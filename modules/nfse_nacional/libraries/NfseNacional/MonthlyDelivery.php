@@ -7,11 +7,13 @@ final class MonthlyDelivery
 {
     private NationalRepository $repository;
     private \Closure $sender;
+    private \Closure $linkSender;
     private string $prefix;
 
-    public function __construct(private $model, ?callable $sender = null)
+    public function __construct(private $model, ?callable $sender = null, ?callable $linkSender = null)
     {
         $this->repository = new NationalRepository($model); $this->prefix = db_prefix();
+        $this->linkSender = $linkSender ? \Closure::fromCallable($linkSender) : static fn(array $emails, array $link, string $month, string $environment, int $count) => Mailer::sendPackageLink($emails, $link, $month, $environment, $count);
         $this->sender = $sender ? \Closure::fromCallable($sender)
             : static fn(array $emails, string $zip, string $filename, string $month, string $environment) => Mailer::sendPackage($emails, $zip, $filename, $month, $environment);
     }
@@ -22,8 +24,9 @@ final class MonthlyDelivery
             `issuer_tax_id` VARCHAR(14) NOT NULL, `environment` CHAR(1) NOT NULL, `month` CHAR(7) NOT NULL,
             `direction` VARCHAR(8) NOT NULL, `format` VARCHAR(4) NOT NULL,
             `fingerprint` CHAR(64) NOT NULL, `recipients_hash` CHAR(64) NOT NULL,
-            `recipients_enc` LONGTEXT NOT NULL, `package_sha256` CHAR(64) NOT NULL, `package_size` INT UNSIGNED NOT NULL,
+            `recipients_enc` LONGTEXT NOT NULL, `package_sha256` CHAR(64) NOT NULL, `package_size` BIGINT UNSIGNED NOT NULL,
             `file_name` VARCHAR(191) NOT NULL, `document_count` INT UNSIGNED NOT NULL,
+            `delivery_mode` VARCHAR(12) NOT NULL DEFAULT 'attachment', `link_expires_at` DATETIME NULL,
             `status` VARCHAR(16) NOT NULL, `last_error` TEXT NULL, `created_by` INT NOT NULL,
             `created_at` DATETIME NOT NULL, `sent_at` DATETIME NULL, `updated_at` DATETIME NOT NULL,
             PRIMARY KEY (`id`), UNIQUE KEY `delivery_identity` (`issuer_tax_id`,`environment`,`fingerprint`,`recipients_hash`),
@@ -32,6 +35,7 @@ final class MonthlyDelivery
 
     public function send(array $filters, string $fingerprint, array $recipientIds): array
     {
+        if (PackageLinks::mode($this->model->settings()) === 'link') { throw new PackageRequiresParts('O pacote será preparado para download por link.'); }
         $issuer = $this->repository->contextTaxId(); $this->assertSend();
         $filters = MonthlyPackage::filters($filters); $recipients = $this->recipients($recipientIds);
         $emails = array_column($recipients, 'email'); $recipientHash = hash('sha256', json_encode($emails, JSON_THROW_ON_ERROR));
@@ -54,8 +58,9 @@ final class MonthlyDelivery
     {
         $issuer = $this->repository->contextTaxId(); $this->assertSend();
         $filters = MonthlyPackage::filters($filters); $recipients = $this->recipients($recipientIds);
-        if (!preg_match('/^[a-f0-9]{64}$/D', $fingerprint) || !hash_equals($package['sha256'], hash('sha256', $package['bytes']))) { throw new \RuntimeException('Pacote inconsistente.'); }
+        if (!preg_match('/^[a-f0-9]{64}$/D', $fingerprint) || !preg_match('/^[a-f0-9]{64}$/D', $package['sha256'] ?? '') || (!isset($package['link']) && !hash_equals($package['sha256'], hash('sha256', $package['bytes'])))) { throw new \RuntimeException('Pacote inconsistente.'); }
         $emails = array_column($recipients, 'email'); $recipientHash = hash('sha256', json_encode($emails, JSON_THROW_ON_ERROR));
+        if (isset($package['link'])) { Mailer::validatePackageLink($package['link']); }
         Mailer::assertReady();
         return $this->model->lock('accounting:' . $issuer . ':' . $fingerprint . ':' . $recipientHash,
             function () use ($issuer, $filters, $fingerprint, $recipientHash, $recipients, $recipientIds, $emails, $package, $validator): array {
@@ -76,13 +81,17 @@ final class MonthlyDelivery
                 $row = ['issuer_tax_id' => $issuer, 'environment' => $filters['environment'], 'month' => $filters['month'],
                     'direction' => $filters['direction'], 'format' => $filters['format'], 'fingerprint' => $fingerprint,
                     'recipients_hash' => $recipientHash, 'recipients_enc' => $this->model->crypto()->encrypt(json_encode($recipients, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)),
-                    'package_sha256' => $package['sha256'], 'package_size' => strlen($package['bytes']), 'file_name' => $package['filename'],
+                    'package_sha256' => $package['sha256'], 'package_size' => isset($package['link']) ? (int) $package['byte_size'] : strlen($package['bytes']),
+                    'delivery_mode' => isset($package['link']) ? 'link' : 'attachment', 'link_expires_at' => $package['link']['expires_at'] ?? null, 'file_name' => $package['filename'],
                     'document_count' => $package['count'], 'status' => 'sending', 'last_error' => null,
                     'created_by' => (int) (AutomationContext::current()['staff_id'] ?? get_staff_user_id()), 'created_at' => $now, 'sent_at' => null, 'updated_at' => $now];
                 if ($this->model->db->insert($this->table(), $row) === false) { throw new \RuntimeException('Não foi possível registrar o envio. Nenhuma mensagem foi enviada.'); }
                 $id = (int) $this->model->db->insert_id();
                 if ($id < 1) { throw new \RuntimeException('Não foi possível confirmar o registro do envio. Nenhuma mensagem foi enviada.'); }
-                try { ($this->sender)($emails, $package['bytes'], $package['filename'], $filters['month'], $filters['environment']); }
+                try {
+                    if (isset($package['link'])) { ($this->linkSender)($emails, $package['link'], $filters['month'], $filters['environment'], (int) $package['count']); }
+                    else { ($this->sender)($emails, $package['bytes'], $package['filename'], $filters['month'], $filters['environment']); }
+                }
                 catch (\Throwable $error) {
                     // A network failure may happen after SMTP accepted the data.
                     // Keep a durable inconclusive state; never retry automatically.
@@ -112,7 +121,7 @@ final class MonthlyDelivery
     public function history(): array
     {
         $issuer = $this->repository->contextTaxId();
-        $query = $this->model->db->select('id,month,environment,direction,format,status,created_at,sent_at,document_count,package_size,file_name,recipients_enc')
+        $query = $this->model->db->select('id,month,environment,direction,format,status,created_at,sent_at,document_count,package_size,file_name,recipients_enc,delivery_mode,link_expires_at')
             ->where('issuer_tax_id', $issuer)->order_by('id', 'desc')->limit(100)->get($this->table());
         if (!$query) { throw new \RuntimeException('Não foi possível consultar o histórico de envio.'); }
         $rows = $query->result_array();

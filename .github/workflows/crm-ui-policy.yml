@@ -17,6 +17,8 @@ on:
       - tests/nfse_package_upgrade_database.php
       - tests/nfse_zero_sequence_database.php
       - tests/nfse_sync_recovery_database.php
+      - tests/nfse_package_link_database.php
+      - tests/nfse_package_multiempresa.php
       - tests/brand_assets_smoke.php
       - .github/workflows/crm-ui-policy.yml
   push:
@@ -34,6 +36,8 @@ on:
       - tests/nfse_package_upgrade_database.php
       - tests/nfse_zero_sequence_database.php
       - tests/nfse_sync_recovery_database.php
+      - tests/nfse_package_link_database.php
+      - tests/nfse_package_multiempresa.php
       - .github/workflows/crm-ui-policy.yml
 permissions:
   contents: read
@@ -86,7 +90,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: zip, dom, mbstring, gd, curl, openssl, simplexml, pdo_mysql
+          extensions: zip, dom, mbstring, gd, curl, openssl, simplexml, pdo_mysql, pdo_sqlite
           coverage: none
       - run: php tests/manual_module_install.php
       - name: Validar fechamento, automação e atualização da NFS-e Nacional
@@ -96,6 +100,11 @@ jobs:
           php modules/nfse_nacional/tests/closing_grouping_test.php
           php modules/nfse_nacional/tests/package_queue_test.php
           php modules/nfse_nacional/tests/package_download_stream_test.php
+          php modules/nfse_nacional/tests/package_links_147_test.php
+          php modules/nfse_nacional/tests/package_mail_link_147_test.php
+          php modules/nfse_nacional/tests/package_migration_147_test.php
+          php modules/nfse_nacional/tests/package_public_http_147_test.php
+          php tests/nfse_package_multiempresa.php
           php modules/nfse_nacional/tests/monthly_automation_test.php
           php modules/nfse_nacional/tests/accounting_views_test.php
           php modules/nfse_nacional/tests/package_request_guard_test.php
@@ -111,7 +120,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_auto_prepare_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/sync_progress_ui_test.js
-      - name: Validar upgrades NFS-e 141 a 146, eventos e recuperação com dados existentes
+      - name: Validar upgrades NFS-e 141 a 147, links, eventos e recuperação com dados existentes
         env:
           NFSE_TEST_MYSQL_PORT: '3306'
         run: |
@@ -120,3 +129,4 @@ jobs:
           done
           php tests/nfse_zero_sequence_database.php
           php tests/nfse_sync_recovery_database.php
+          php tests/nfse_package_link_database.php

@@ -46,5 +46,11 @@ async function tick(ms=300){const entry=[...timers].find(([,v])=>v.ms===ms&&v.fn
  const fresh=start.querySelector('[name="new_package"]');phase='ready';start.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:fresh}));await settle();assert.equal(calls.at(-1).body.get('new_package'),'1');assert.equal(calls.at(-1).body.get('fixture_csrf'),'recovered-token');
  await tick();assert(![...timers.values()].some(t=>t.fn.name==='process'),'download não inicia e-mail');
  assert(calls.every(c=>!c.url.includes('national_sync')&&!c.url.includes('adn.')),'composição usa acervo local');
+ w.fetch=async()=>({ok:true,status:200,json:async()=>({ok:true,data:{...data('sent'),delivery_mode:'link',sent:1},csrf:{name:'fixture_csrf',hash:'link-csrf'}})});
+ email.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();await settle();
+ assert(d.querySelector('[data-package-progress]').textContent.includes('1/1 e-mail com link aceito'),'várias partes correspondem a um único e-mail com link');
+ assert.deepEqual([...d.querySelectorAll('[data-package-parts] a')].map(a=>a.textContent),['Baixar pacote']);
+ assert(!d.querySelector('[data-package-parts] a').href.includes('part='),'um único download para toda a seleção enviada por link');
+
  dom.window.close();console.log('OK: envio direto, seleção e confirmação únicas, preparação automática, recuperação de resposta perdida sem duplicidade e downloads preservados.');
 })().catch(e=>{dom.window.close();console.error(e);process.exitCode=1;});

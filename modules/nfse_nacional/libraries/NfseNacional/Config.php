@@ -21,7 +21,7 @@ final class Config
             'service' => ['municipality_code' => '', 'national_code' => '', 'municipal_code' => '', 'nbs' => '', 'description' => ''],
             'tax' => ['iss_taxation' => '1', 'retention' => '1', 'iss_rate' => '', 'total_tax_mode' => 'none', 'total_federal' => '0.00', 'total_state' => '0.00', 'total_municipal' => '0.00', 'simple_rate' => ''],
             'ibscbs' => ['enabled' => '0', 'operation_indicator' => '', 'destination_indicator' => '0', 'cst' => '', 'class_code' => '', 'final_consumer' => '1', 'purpose' => '0'],
-            'accounting_recipients' => [], 'closing_report' => 'synthetic',
+            'accounting_recipients' => [], 'closing_report' => 'synthetic', 'package_delivery' => 'link', 'package_link_days' => '30',
             'monthly_closing' => MonthlySchedule::defaults(),
             'national_sync_schedule' => ['enabled' => '0', 'interval_minutes' => '60', 'staff_id' => '0'],
         ];
@@ -123,6 +123,8 @@ final class Config
             $result['accounting_recipients'] = self::accountingRecipients($input['accounting_recipients'], $previous['accounting_recipients'] ?? []);
         }
         $result['closing_report'] = ClosingReportGroups::type($result['closing_report']);
+        $result['package_delivery'] = PackageLinks::mode($result);
+        $result['package_link_days'] = (string) PackageLinks::days($result['package_link_days']);
         CertificateAccess::mode($result);
         if (array_key_exists('monthly_closing', $input)) { $result['monthly_closing'] = MonthlySchedule::sanitize($input['monthly_closing'], $result['monthly_closing'], $result['accounting_recipients']); }
         foreach (['integration_layout' => ['1.01', '1.02', 'latest'], 'schema_auto_update' => ['0', '1'], 'show_production_environment' => ['0', '1'], 'draft_competence_default' => ['invoice_date', 'emission_date'], 'environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'auto_correct_numbering' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {

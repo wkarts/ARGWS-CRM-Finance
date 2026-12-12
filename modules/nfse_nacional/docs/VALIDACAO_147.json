@@ -1,0 +1,47 @@
+{
+  "version": "1.4.7",
+  "date": "2026-12-12",
+  "timezone": "America/Bahia",
+  "suites": 138,
+  "passed": 138,
+  "php_lint_files": 746,
+  "php_lint_failures": 0,
+  "new_checks": {
+    "package_links": 285,
+    "native_mailer_link": 8,
+    "additive_migration": 9,
+    "public_http_download": 11
+  },
+  "benchmark": {
+    "documents": 1398,
+    "status": "sent",
+    "prepared": 1398,
+    "rendered": 1398,
+    "seconds": 148.034,
+    "iterations": 14,
+    "longest_request_seconds": 13.186,
+    "parts": 9,
+    "zip_bytes": 270105614,
+    "email_count": 1,
+    "memory_peak_bytes": 110231552,
+    "error": null
+  },
+  "preserved_against_1_4_6": {
+    "libraries/NfseNacional/SyncRecovery.php": true,
+    "libraries/NfseNacional/SyncQueue.php": true,
+    "libraries/NfseNacional/NationalService.php": true,
+    "libraries/NfseNacional/NationalRepository.php": true,
+    "libraries/NfseNacional/FiscalEvent.php": true,
+    "libraries/NfseNacional/DistributionClient.php": true,
+    "libraries/NfseNacional/DpsBuilder.php": true,
+    "libraries/NfseNacional/IbptTable.php": true
+  },
+  "limits": [
+    "XMLs sintéticos; renderização DANFSe, relatório analítico, ZIP e criptografia reais.",
+    "Banco transacional em memória e adaptadores CodeIgniter; migração testada com adaptador, sem MySQL de produção.",
+    "SMTP substituído por coletor de teste; nenhum e-mail real enviado.",
+    "Rota pública testada por HTTP local sem login, com adaptador Perfex; instalação real não alterada.",
+    "Seis suítes que dependem de servidor MariaDB não foram executadas nesta rodada.",
+    "Desempenho no servidor do usuário depende de CPU, disco, banco, quantidade de páginas e cron."
+  ]
+}

@@ -74,12 +74,15 @@ final class MonthlyAutomation
                     if(in_array($part['status'],['sent','empty'],true)){continue;}
                     $filters=['environment'=>$c['environment'],'month'=>$run['month'],'direction'=>$part['direction'],'format'=>$c['format'],'report_type'=>$settings['closing_report']??'synthetic'];
                     try{
-                        if (!empty($part['package_job_id']) || $package->needsParts($filters)) {
+                        if (!empty($part['package_job_id']) || PackageLinks::mode($settings) === 'link' || $package->needsParts($filters)) {
                             $queue = new PackageQueue($this->model, null, $delivery);
                             if (empty($part['package_job_id'])) {
                                 $prepared = $queue->start($filters); $part['package_job_id'] = $prepared['id'];
                                 $this->write($run, ['plan_json' => json_encode($parts, JSON_THROW_ON_ERROR)], $stamp);
                             }
+                            // The saved monthly delegation already authorizes delivery. Queue it now,
+                            // so the package worker can mail the link as soon as every file is ready.
+                            if (PackageLinks::mode($settings) === 'link') { $queue->send($part['package_job_id'], $c['recipient_ids']); }
                             $prepared = $queue->process($part['package_job_id']);
                             if ($prepared['status'] === 'ready' && $prepared['documents'] > 0) {
                                 $fresh = $this->model->settings();
