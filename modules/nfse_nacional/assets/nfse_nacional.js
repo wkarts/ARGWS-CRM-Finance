@@ -1953,19 +1953,44 @@
                 panel.querySelector('[data-package-progress]').textContent = text;
                 var error = panel.querySelector('[data-package-error]'); error.textContent = job.error || ''; error.hidden = !job.error;
                 var list = panel.querySelector('[data-package-parts]'); list.textContent = '';
-                if (['ready', 'sending', 'sent', 'blocked'].indexOf(job.status) !== -1) {
+                var summaryPanel = rootOf(panel).querySelector('[data-package-summary]');
+                var complete = ['ready', 'sending', 'sent', 'blocked'].indexOf(job.status) !== -1;
+                var reports = summaryPanel && summaryPanel.querySelector('[data-package-reports]');
+                if (reports) { reports.textContent = ''; }
+                if (summaryPanel) {
+                    summaryPanel.querySelectorAll('[data-package-count]').forEach(function (element) {
+                        element.textContent = job.summary ? String(Math.max(0, Number(job.summary[element.dataset.packageCount] || 0))) : '—';
+                    });
+                }
+                var summaryStatus = summaryPanel && summaryPanel.querySelector('[data-package-summary-status]');
+                if (summaryStatus) {
+                    summaryStatus.textContent = complete
+                        ? (job.parts.length > 1 ? 'Cada relatório corresponde aos documentos da respectiva parte do pacote.' : (job.documents === 0 ? 'Nenhum documento encontrado para esta seleção.' : ''))
+                        : (job.status === 'failed' ? 'Preparação interrompida.' : 'Preparação em andamento.')
+                            + (job.parts.length ? ' As partes concluídas já estão disponíveis; o pacote completo ainda não está pronto.' : ' Os downloads aparecem conforme os arquivos ficam prontos.');
+                }
+                if (['building', 'ready', 'sending', 'sent', 'blocked', 'failed'].indexOf(job.status) !== -1 && panel.dataset.canDownload !== '0') {
                     job.parts.forEach(function (part) {
                         var line = document.createElement('div'); line.className = 'mbot10';
                         var link = document.createElement('a'), url = safeUrl(panel.dataset.downloadUrl);
                         if (!url) { return; }
                         link.href = url + '?job_id=' + encodeURIComponent(jobId) + '&part=' + Number(part.part_number);
-                        link.className = 'btn btn-default btn-sm'; link.textContent = job.parts.length === 1 ? 'Baixar pacote' : 'Baixar parte ' + Number(part.part_number) + '/' + job.parts.length;
+                        link.className = 'btn btn-default btn-sm'; link.textContent = complete && job.parts.length === 1 ? 'Baixar pacote' : 'Baixar parte ' + Number(part.part_number) + (complete ? '/' + job.parts.length : '');
                         link.setAttribute('download', ''); line.appendChild(link);
                         var detail = document.createElement('span'); detail.className = 'text-muted small';
                         detail.textContent = '  ' + Number(part.document_count) + ' notas · ' + (Number(part.byte_size) / 1048576).toFixed(2) + ' MB' + (part.status === 'sent' ? ' · E-mail aceito' : '');
                         line.appendChild(detail); list.appendChild(line);
+                        if (reports) {
+                            var reportLine = document.createElement('div'); reportLine.className = 'mbot10';
+                            var reportLink = document.createElement('a'); reportLink.className = 'btn btn-default';
+                            reportLink.href = link.href + '&kind=pdf'; reportLink.setAttribute('download', '');
+                            reportLink.textContent = complete && job.parts.length === 1 ? 'Baixar relatório de fechamento' : 'Baixar relatório de fechamento — parte ' + Number(part.part_number) + (complete ? '/' + job.parts.length : '');
+                            reportLine.appendChild(reportLink); reports.appendChild(reportLine);
+                        }
                     });
                 }
+                var originalReport = summaryPanel && summaryPanel.querySelector('[data-package-original-report]');
+                if (originalReport) { originalReport.hidden = !!(reports && reports.childElementCount); }
                 var active = ['national', 'local', 'building', 'sending'].indexOf(job.status) !== -1;
                 if (emailForm) { emailForm.querySelector('button[type="submit"]').disabled = active && job.email_requested; }
                 return active;

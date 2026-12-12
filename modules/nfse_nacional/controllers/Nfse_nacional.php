@@ -319,10 +319,12 @@ class Nfse_nacional extends AdminController
     {
         if (!$this->pagePermission('report_package') || !$this->pagePermission('report_export')) { return; }
         try {
-            $fields = $this->requestFields(['job_id', 'part'], false);
+            $fields = $this->requestFields(['job_id', 'part', 'kind'], false);
             if (!preg_match('/^[1-9][0-9]{0,7}$/D', $fields['part'])) { throw new InvalidArgumentException('Parte inválida.'); }
-            $package = (new \NfseNacional\PackageQueue($this->fiscal))->download($fields['job_id'], (int) $fields['part']);
-            $this->output->set_content_type('application/zip')->set_header('Cache-Control: private, no-store')
+            if (!in_array($fields['kind'], ['', 'zip', 'pdf'], true)) { throw new InvalidArgumentException('Formato inválido.'); }
+            $queue = new \NfseNacional\PackageQueue($this->fiscal);
+            $package = $fields['kind'] === 'pdf' ? $queue->closing($fields['job_id'], (int) $fields['part']) : $queue->download($fields['job_id'], (int) $fields['part']);
+            $this->output->set_content_type($fields['kind'] === 'pdf' ? 'application/pdf' : 'application/zip')->set_header('Cache-Control: private, no-store')
                 ->set_header('X-Content-Type-Options: nosniff')->set_header('Content-Length: ' . strlen($package['bytes']))
                 ->set_header('Content-Disposition: attachment; filename="' . $package['filename'] . '"')->set_output($package['bytes']);
         } catch (Throwable $error) { show_error(html_escape($error->getMessage()), 422); }

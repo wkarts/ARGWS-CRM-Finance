@@ -1,0 +1,689 @@
+{
+  "version": "1.4.4",
+  "total_suites": 131,
+  "passed": 131,
+  "php_suites": 101,
+  "javascript_suites": 30,
+  "targeted_checks": 78,
+  "reproduction": {
+    "batch_items": 50,
+    "item_index": 40,
+    "distribution_nsu": "24440",
+    "event_type": "101101",
+    "event_sequence": "0",
+    "event_request_number": "1",
+    "event_id_suffix": "001"
+  },
+  "proof": {
+    "old_code_rejects_reproduction": true,
+    "both_environments": true,
+    "full_batch_commit": true,
+    "invalid_later_item_preserves_cursor": true,
+    "write_failure_rolls_back": true,
+    "original_xml_and_event_preserved": true,
+    "duplicate_event_idempotent": true,
+    "pdf_and_package_generated": true
+  },
+  "limitations": [
+    "XML reconstruído dos campos do diagnóstico, sem XML fiscal integral fornecido",
+    "ADN/SEFIN/SMTP e banco de dados com adaptadores de teste",
+    "Sem implantação ou sincronização autenticada no servidor da empresa"
+  ],
+  "results": [
+    {
+      "suite": "representation_emission_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_nbs_view_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "emission_layout_cutoff_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "closing_retention_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "national_service_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "monthly_context_migration_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "registration_lookup_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "recovery_worker_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "closing_report_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "reports_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_context_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_nbs_catalog_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_historical_141_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "package_queue_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "provider_tax_revision_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "environment_layout_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_cache_status_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_pdf_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "pkcs12_reader_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "transmission_state_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "navigation_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_expired_view_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "national_access_key_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "integration_versions_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "closing_grouping_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_import_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "preview_service_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_schedule_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "client_danfe_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_billing_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "automation_page_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "substitution_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "document_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "package_request_guard_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "prepare_versions_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "emission_profile_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "distribution_date_fallback_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "report_pdf_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "fiscal_events_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "event_client_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "automation_queue_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "preview_views_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "api_environments_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "font_package_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "schema_manager_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "national_views_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_public_summary_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "operational_log_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "service_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "danfe_preview_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "closing_fiscal_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "service_defaults_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "active_client_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "lifecycle_service_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "print_controller_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "accounting_views_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "pdf_runtime_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_import_controller_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "billing_install_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sdk_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "distribution_client_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_expired_warning_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "crm_data_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "prepare_layout_cutoff_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "lifecycle_versions_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_import_layout_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "integration_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "competence_automation_policy_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_older_version_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "monthly_package_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "unified_auth_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "draft_tax_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "establishment_address_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "tenant_scope_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "accounting_boundary_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "auth_environment_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_management_controller_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "preview_controller_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_event_identity_142_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ui_transport_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "numbering_recovery_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "fiscal_events_views_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "api_error_catalog_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "representation_sync_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "dual_competence_rates_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "hooks_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "settings_upload_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "migration_sequence_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "log_views_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "tax_estimate_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "monthly_automation_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_recipient_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "api_error_formats_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "rejected_deletion_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_failure_diagnostics_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "package_send_142_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_zero_sequence_144_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "log_controller_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "service_catalog_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "certificate_resolver_test.php",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_automation_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "document_return_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "confirmation_modal_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_deferred_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_modal_scope_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "package_auto_prepare_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "management_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "rates_monthly_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_grid_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "navigation_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "diagnostic_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "provider_address_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "integration_selection_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "preview_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "email_grid_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "package_queue_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "draft_lifecycle_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "representation_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_native_tab_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "recovery_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_management_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "transmission_retry_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "accounting_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "schema_manager_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "settings_combobox_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_native_preview_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "settings_organization_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "invoice_billing_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "ibpt_ui_test.js",
+      "code": 0,
+      "tail": ""
+    },
+    {
+      "suite": "sync_progress_ui_test.js",
+      "code": 0,
+      "tail": ""
+    }
+  ]
+}

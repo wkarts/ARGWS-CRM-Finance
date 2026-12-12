@@ -190,7 +190,7 @@ final class LifecycleService
         $event = FiscalEvent::fromXml($xml, $note->accessKey(), $note->environment());
         $dom = XmlSigner::loadSafe($xml); $xp = new \DOMXPath($dom); $xp->registerNamespace('n', XmlSigner::NFSE_NS);
         $authors = $xp->query('/n:evento/n:infEvento/n:pedRegEvento/n:infPedReg/n:CNPJAutor | /n:evento/n:infEvento/n:pedRegEvento/n:infPedReg/n:CPFAutor');
-        if ($event['type'] !== $type || $event['sequence'] !== 1 || $authors->length !== 1 || trim($authors->item(0)->textContent) !== $issuer) {
+        if ($event['type'] !== $type || !FiscalEvent::matchesSequence($event, 1) || $authors->length !== 1 || trim($authors->item(0)->textContent) !== $issuer) {
             throw new \RuntimeException('O evento retornado não confirma o autor, o tipo e o sequencial solicitados.');
         }
         return $event;

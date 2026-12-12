@@ -1,3 +1,13 @@
+## 1.4.4 — 12/12/2026
+
+- Preserva o padrão visual de Documentos e mostra a conferência também em seleções grandes. Partes concluídas e seus relatórios de fechamento ficam disponíveis durante a preparação ou após falha, com identificação explícita de pacote incompleto e verificação de integridade/permissões.
+
+- Corrige o bloqueio de cancelamentos históricos com sequência zero, pedido explícito 1 e identificador EVT terminado em 001, reproduzido a partir do diagnóstico do NSU 24440.
+- Preserva sequência e XML originais; mantém conferência de chave, ambiente, tipo, pedido, estrutura e datas. Consultas de eventos utilizam a mesma compatibilidade delimitada.
+- Acrescenta contador seguro da compatibilidade no diagnóstico da distribuição.
+- Mantém confirmação integral do lote, rollback, retomada, acervo, DANFSe e pacote mensal. Migração de continuidade sem operações SQL.
+- Inclui regressão de 78 verificações específicas; relatório em docs/ATUALIZACAO_144.md.
+
 ## 1.4.3 — 12/12/2026
 
 - Conferir documentos passa a iniciar automaticamente o pacote completo, independentemente de destinatários de e-mail ou de permissão para envio.
