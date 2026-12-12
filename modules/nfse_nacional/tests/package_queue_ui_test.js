@@ -25,17 +25,18 @@ const settle=async()=>{for(let i=0;i<25;i++)await Promise.resolve();};
 async function tick(ms=300){const entry=[...timers].find(([,v])=>v.ms===ms&&v.fn.name==='process');assert(entry,'etapa agendada '+ms);timers.delete(entry[0]);await entry[1].fn();await settle();}
 (async()=>{
  const start=d.querySelector('.nfse-package-start'),email=d.querySelector('.nfse-package-email');
- assert.equal(calls.length,0,'abrir seleção não prepara, sincroniza ou envia');
+ await settle();assert.equal(calls.length,1,'seleção conferida inicia preparação automaticamente');assert(calls[0].url.endsWith('/package_start'));
+ assert.equal(calls[0].body.get('fixture_csrf'),'fixture-token');assert.equal(calls[0].body.get('new_package'),null,'reutiliza preparação existente');
  assert(!email.querySelector('button').disabled,'Enviar disponível sem preparar');
  assert(!email.textContent.includes('Enviar partes'));assert(d.body.textContent.includes('Não consulta o ADN nem inicia sincronização'));
- email.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(calls.length,0,'destinatário obrigatório');
+ email.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();assert.equal(calls.length,1,'destinatário obrigatório somente para enviar');
  email.querySelector('[name="recipient_ids[]"]').checked=true;
  email.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));await settle();await settle();
- assert.equal(calls.length,1);assert(calls[0].url.endsWith('/package_email'));assert.equal(calls[0].body.getAll('recipient_ids[]').length,1);assert.equal(calls[0].body.get('fixture_csrf'),'fixture-token');
+ assert.equal(calls.length,2);assert(calls[1].url.endsWith('/package_email'));assert.equal(calls[1].body.getAll('recipient_ids[]').length,1);assert.equal(calls[1].body.get('fixture_csrf'),'next-token');
  assert(email.querySelector('button').disabled,'cliques duplicados bloqueados durante envio');
- await tick();assert(calls[1].url.endsWith('/package_process'));assert.equal(calls[1].body.get('job_id'),id);assert.equal(calls[1].body.get('fixture_csrf'),'next-token');
+ await tick();assert(calls[2].url.endsWith('/package_process'));assert.equal(calls[2].body.get('job_id'),id);assert.equal(calls[2].body.get('fixture_csrf'),'next-token');
  phase='sending';await tick();
- assert(!calls.some(c=>c.url.endsWith('/package_start')||c.url.endsWith('/package_send')),'não exige preparação nem segundo comando de envio');
+ assert.equal(calls.filter(c=>c.url.endsWith('/package_start')).length,1,'envio usa a preparação automática');assert(!calls.some(c=>c.url.endsWith('/package_send')),'não exige segundo comando de envio');
  fail=true;await tick();assert(d.querySelector('[data-package-progress]').textContent.includes('continuar automaticamente'));
  const failedCount=calls.length;phase='sent';await tick(1500);
  assert.equal(calls.length,failedCount+1);assert.equal(calls.at(-1).method,'GET','lê confirmação persistida antes de repetir POST');
