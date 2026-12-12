@@ -1941,11 +1941,12 @@
         // Competence rates are rendered and paginated on the server, without DataTables defaults or AJAX.
         document.querySelectorAll('[data-nfse-package]').forEach(function (panel) {
             if (initializedPackagePanels.has(panel)) { return; } initializedPackagePanels.add(panel);
-            var jobId = panel.dataset.jobId || '', running = false, timer = null, failures = 0, recover = false, authorizing = false;
+            var jobId = panel.dataset.jobId || '', running = false, timer = null, failures = 0, recover = false, authorizing = false, mailRequestId = '';
             var startForm = panel.querySelector('.nfse-package-start'), emailForm = panel.querySelector('.nfse-package-email');
             var labels = {national: 'Conferindo notas já baixadas no CRM', local: 'Conferindo notas emitidas no CRM', building: 'Preparando XMLs, DANFSe e relatório', ready: 'Arquivos prontos', sending: 'Enviando pacote', sent: 'Envio aceito pelo servidor de e-mail', failed: 'Preparação interrompida', blocked: 'Envio interrompido'};
             function show(job) {
                 jobId = job.id; panel.dataset.jobId = jobId;
+                if (mailRequestId && job.mail_request_id === mailRequestId && job.status === 'sent') { mailRequestId = ''; }
                 var text = (labels[job.status] || job.status) + ' · ' + job.documents + ' notas';
                 if (job.status === 'building') { text += (job.filters && job.filters.format !== 'xml' ? ' · ' + Number(job.rendered || 0) + ' DANFSe prontos' : '') + ' · ' + job.prepared + ' empacotadas'; }
                 if (job.status === 'sending' || job.status === 'sent') { text += job.delivery_mode === 'link' ? ' · ' + job.sent + '/1 e-mail com link aceito' : ' · ' + job.sent + '/' + job.parts.length + ' e-mails aceitos'; }
@@ -1970,7 +1971,7 @@
                 var url = safeUrl(panel.dataset.downloadUrl);
                 var canDownload = panel.dataset.canDownload !== '0';
                 if (url && canDownload && job.documents > 0) {
-                    var downloadUrl = url + '?job_id=' + encodeURIComponent(jobId);
+                    var downloadUrl = url + (url.indexOf('?') === -1 ? '?' : '&') + 'job_id=' + encodeURIComponent(jobId);
                     if (complete) {
                         var link = document.createElement('a'); link.className = 'btn btn-default btn-sm';
                         link.href = downloadUrl; link.textContent = 'Baixar pacote'; link.setAttribute('download', '');
@@ -1987,13 +1988,17 @@
                 var originalReport = summaryPanel && summaryPanel.querySelector('[data-package-original-report]');
                 if (originalReport) { originalReport.hidden = !!(reports && reports.childElementCount); }
                 var active = ['national', 'local', 'building', 'sending'].indexOf(job.status) !== -1;
-                if (emailForm) { emailForm.querySelector('button[type="submit"]').disabled = active && job.email_requested; }
+                if (emailForm) {
+                    var sendButton = emailForm.querySelector('button[type="submit"]');
+                    sendButton.disabled = (active && job.email_requested) || job.status === 'blocked';
+                    (sendButton.querySelector('[data-package-send-label]') || sendButton).textContent = job.status === 'sent' ? 'Reenviar pacote' : 'Enviar pacote';
+                }
                 return active;
             }
             async function readProgress() {
                 var endpoint = safeUrl(panel.dataset.progressUrl);
                 if (!endpoint) { throw new Error('Endereço de consulta do pacote inválido.'); }
-                var response = await fetch(endpoint + '?job_id=' + encodeURIComponent(jobId), {method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: {'Accept': 'application/json'}});
+                var response = await fetch(endpoint + (endpoint.indexOf('?') === -1 ? '?' : '&') + 'job_id=' + encodeURIComponent(jobId), {method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: {'Accept': 'application/json'}});
                 var payload = await response.json(); updateCsrf(payload.csrf);
                 if (!response.ok || !payload.ok) { var error = new Error(payload.message || 'Não foi possível consultar o pacote.'); error.httpStatus = response.status; throw error; }
                 return payload.data;
@@ -2022,9 +2027,18 @@
             async function prepare(fresh) {
                 if (running || authorizing || !panel.isConnected) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
                 panel.querySelector('[data-package-progress]').textContent = 'Iniciando a preparação automática dos arquivos locais…';
-                try { var body = new FormData(startForm); if (fresh) { body.set('new_package', '1'); } var result = await request(startForm, startForm.action, body); failures = 0; recover = false; if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                try { var body = new FormData(startForm); if (fresh) { body.set('new_package', '1'); } var result = await request(startForm, startForm.action, body); failures = 0; recover = false; if (fresh) { mailRequestId = ''; } if (show(result.data)) { timer = window.setTimeout(process, 300); } }
                 catch (error) { displayFailure(startForm, error, false); panel.querySelector('[data-package-progress]').textContent = 'Não foi possível iniciar a preparação. Use Preparar pacote para tentar novamente.'; }
                 finally { running = false; busy(startForm, false); }
+            }
+            async function restore() {
+                running = true;
+                panel.querySelector('[data-package-progress]').textContent = 'Carregando o pacote salvo…';
+                try { if (show(await readProgress())) { timer = window.setTimeout(process, 300); } }
+                catch (error) {
+                    if (error.httpStatus === 404) { jobId = ''; panel.dataset.jobId = ''; running = false; await prepare(false); }
+                    else { displayFailure(panel, error, false); }
+                } finally { running = false; }
             }
             startForm.addEventListener('submit', function (event) {
                 event.preventDefault(); prepare(!!(event.submitter && event.submitter.name === 'new_package'));
@@ -2037,10 +2051,16 @@
                 try {
                     var accepted = await confirmInModule(emailForm, emailForm.dataset.confirm);
                     if (!accepted) { return; }
+                    if (!mailRequestId) {
+                        var random = new Uint8Array(16); window.crypto.getRandomValues(random);
+                        mailRequestId = Array.from(random, function (value) { return value.toString(16).padStart(2, '0'); }).join('');
+                    }
+                    body.set('mail_request_id', mailRequestId);
+                    if (jobId) { body.set('job_id', jobId); }
                     busy(emailForm, true);
                     // The shared request queue waits for any preparation POST already
                     // in flight. A click during automatic preparation is not discarded.
-                    result = await request(emailForm, emailForm.action, body); failures = 0; recover = false;
+                    result = await request(emailForm, emailForm.action, body); failures = 0; recover = false; mailRequestId = '';
                 } catch (error) { displayFailure(emailForm, error, false); }
                 finally {
                     authorizing = false; busy(emailForm, false); window.clearTimeout(timer);
@@ -2048,10 +2068,9 @@
                     else if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
                 }
             }); }
-            // Only a successfully conferred selection renders this flag. Starting
-            // reuses the matching local job and checks for newly archived notes.
-            if (panel.dataset.autoPrepare === '1') { prepare(false); }
-            else if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
+            // Opening a retained selection is read-only; no new preparation POST.
+            if (jobId) { restore(); }
+            else if (panel.dataset.autoPrepare === '1') { prepare(false); }
         });
         document.querySelectorAll('[data-nfse-sync-progress]').forEach(function (panel) {
             var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');

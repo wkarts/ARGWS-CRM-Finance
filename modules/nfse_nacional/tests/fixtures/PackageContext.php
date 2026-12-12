@@ -10,10 +10,10 @@ final class PackageTestDb {
     public function delete($table) { $ids = array_column($this->inner->get($table)->result_array(), 'id'); $this->inner->tables[$table] = array_values(array_filter($this->inner->tables[$table] ?? [], fn($row) => !in_array($row['id'], $ids, true))); return true; }
     public function insert($table, $row) {
         $ids = [];
-        if (str_ends_with($table, '_package_jobs')) { foreach ($this->inner->tables[$table] ?? [] as $key => $prior) { $ids[$key] = $prior['id']; $this->inner->tables[$table][$key]['id'] = $key + 1; } }
+        if ((str_ends_with($table, '_package_jobs') || str_ends_with($table, '_package_mail_requests'))) { foreach ($this->inner->tables[$table] ?? [] as $key => $prior) { $ids[$key] = $prior['id']; $this->inner->tables[$table][$key]['id'] = $key + 1; } }
         $ok = $this->inner->insert($table, $row);
         foreach ($ids as $key => $id) { $this->inner->tables[$table][$key]['id'] = $id; }
-        if ($ok && str_ends_with($table, '_package_jobs')) { $last = array_key_last($this->inner->tables[$table]); $this->inner->tables[$table][$last]['id'] = $row['id']; }
+        if ($ok && (str_ends_with($table, '_package_jobs') || str_ends_with($table, '_package_mail_requests'))) { $last = array_key_last($this->inner->tables[$table]); $this->inner->tables[$table][$last]['id'] = $row['id']; }
         return $ok;
     }
 }

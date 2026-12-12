@@ -21,7 +21,13 @@ $directionLabels = ['both' => 'Emitidas e recebidas', 'issued' => 'Somente emiti
 $formatLabels = ['both' => 'XML e DANFSe PDF', 'xml' => 'Somente XML', 'pdf' => 'Somente DANFSe PDF'];
 $fingerprint = is_string($report['fingerprint'] ?? null) && preg_match('/^[a-f0-9]{64}$/D', $report['fingerprint']) ? $report['fingerprint'] : '';
 $total = max(0, (int) ($report['total'] ?? 0));
-$packageReady = $hasReport && $total > 0 && $month !== '' && $fingerprint !== '';
+$savedPackage = !empty($report['saved_package']);
+$packageReady = $hasReport && $total > 0 && $month !== '' && ($fingerprint !== '' || $savedPackage);
+$savedDownload = '';
+if ($savedPackage && $packageReady && !empty($package_jobs[0]['id']) && nfse_nacional_can('report_export')) {
+    $endpoint = admin_url('nfse_nacional/package_download');
+    $savedDownload = $endpoint . (str_contains($endpoint, '?') ? '&' : '?') . 'job_id=' . rawurlencode($package_jobs[0]['id']);
+}
 $selectedFilters = ['environment' => $environment, 'month' => $month, 'direction' => $direction, 'format' => $format, 'report_type' => $reportType, 'fingerprint' => $fingerprint];
 $hiddenPackageFields = static function () use ($selectedFilters, $e): void {
     foreach ($selectedFilters as $name => $value) { echo '<input type="hidden" name="' . $e($name) . '" value="' . $e($value) . '">'; }
@@ -73,7 +79,7 @@ init_head();
         data-download-url="<?php echo $e(admin_url('nfse_nacional/package_download')); ?>"
         data-job-id="<?php echo $e($package_jobs[0]['id'] ?? ''); ?>">
         <h5 class="no-mtop">Pacote mensal — <?php echo $e($monthLabel($month)); ?></h5>
-        <p class="help-block small">O pacote completo é preparado automaticamente após a conferência, com os arquivos selecionados e o relatório.</p>
+        <p class="help-block small">O pacote é preparado uma vez e reaproveitado ao reabrir esta seleção ou reenviar por e-mail, durante sua validade. Use Refazer pacote para atualizar os arquivos e incluir alterações posteriores.</p>
         <?php if ($canSend): ?>
         <?php if ($recipients): ?>
         <?php echo form_open(admin_url('nfse_nacional/package_email'), ['class' => 'nfse-package-email', 'aria-label' => 'Enviar pacote mensal à contabilidade', 'data-confirm' => $confirmation]); ?>
@@ -87,13 +93,18 @@ init_head();
                 <?php endforeach; ?>
             </div></fieldset>
             <p class="help-block small">Usa as notas já armazenadas no CRM. <?php if (($package_delivery ?? 'link') === 'link'): ?>O e-mail contém um link para baixar todos os arquivos, válido por <?php echo (int) ($package_link_days ?? 30); ?> dias após a disponibilização.<?php else: ?>O pacote é enviado como anexo; seleções grandes são divididas em e-mails numerados.<?php endif; ?></p>
-            <button class="btn btn-primary" type="submit"><i class="fa fa-envelope" aria-hidden="true"></i> Enviar pacote</button>
+            <button class="btn btn-primary" type="submit"><i class="fa fa-envelope" aria-hidden="true"></i> <span data-package-send-label>Enviar pacote</span></button>
         <?php echo form_close(); ?>
         <?php else: ?><p class="text-muted">Cadastre os destinatários nas configurações da NFS-e para habilitar o envio.</p><?php endif; ?>
         <?php endif; ?>
         <p class="mtop15 no-mbot" data-package-progress role="status" aria-live="polite"></p>
         <p class="text-warning mtop10" data-package-error hidden></p>
-        <div data-package-parts class="mtop10"></div>
+        <div data-package-parts class="mtop10">
+            <?php if ($savedDownload !== ''): ?>
+            <a class="btn btn-default btn-sm" download href="<?php echo $e($savedDownload); ?>">Baixar pacote</a>
+            <span class="text-muted small"><?php echo $total; ?> notas</span>
+            <?php endif; ?>
+        </div>
         <details class="mtop15"><summary>Preparação manual (opcional)</summary>
             <p class="help-block small mtop10">Use Preparar pacote para retomar a preparação ou Refazer pacote para gerar os arquivos novamente.</p>
             <?php echo form_open(admin_url('nfse_nacional/package_start'), ['class' => 'nfse-package-start']); ?>
@@ -115,7 +126,14 @@ init_head();
             <?php endforeach; ?>
         </div>
         <p class="text-muted small">Documentos do CRM: <span data-package-count="local"><?php echo $hasReport ? max(0, (int) ($report['local'] ?? 0)) : '—'; ?></span> · Documentos do ambiente nacional: <span data-package-count="national"><?php echo $hasReport ? max(0, (int) ($report['national'] ?? 0)) : '—'; ?></span></p>
-        <?php if (!empty($use_resumable)): ?><p class="text-muted small" data-package-summary-status>Conferindo os documentos da seleção.</p><div data-package-reports></div><?php endif; ?>
+        <?php if (!empty($use_resumable)): ?>
+        <p class="text-muted small" data-package-summary-status><?php if (!$savedPackage): ?>Conferindo os documentos da seleção.<?php endif; ?></p>
+        <div data-package-reports>
+            <?php if ($savedDownload !== ''): ?>
+            <a class="btn btn-default" download href="<?php echo $e($savedDownload . '&kind=pdf'); ?>">Baixar relatório de fechamento</a>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
         <?php if ((int) ($report['missing_competence'] ?? 0) > 0): ?><div class="alert alert-warning" role="status"><?php echo max(0, (int) $report['missing_competence']); ?> <?php echo (int) $report['missing_competence'] === 1 ? 'documento sem competência registrada não foi incluído' : 'documentos sem competência registrada não foram incluídos'; ?>. Confira os documentos antes de encaminhar à contabilidade.</div><?php endif; ?>
         <?php if ($hasReport && $total === 0): ?><p class="text-muted">Nenhum documento encontrado no histórico disponível para esta competência e estes filtros.</p><?php elseif ($hasReport && !$packageReady): ?><div class="alert alert-warning" role="status">Confira novamente os documentos para preparar o pacote.</div><?php endif; ?>
         <?php if (empty($use_resumable)): ?>
@@ -125,7 +143,9 @@ init_head();
         <?php echo form_close(); ?>
 
         <?php endif; ?>
-        <?php if ($hasReport): ?>
+        <?php if ($savedPackage): ?>
+        <p class="text-muted small">Para incluir notas posteriores à preparação, use Refazer pacote.</p>
+        <?php elseif ($hasReport): ?>
         <div data-package-original-report>
         <?php echo form_open(admin_url('nfse_nacional/accounting_closing'), ['class' => 'nfse-accounting-download mtop10', 'data-download-kind' => 'pdf', 'aria-label' => 'Relatório de fechamento mensal']); ?>
             <?php $hiddenPackageFields(); ?>
@@ -133,7 +153,6 @@ init_head();
         <?php echo form_close(); ?>
         </div>
         <?php endif; ?>
-
         <?php if ($canSend && empty($use_resumable)): ?>
         <hr>
         <h5 class="no-mtop">Enviar à contabilidade</h5>

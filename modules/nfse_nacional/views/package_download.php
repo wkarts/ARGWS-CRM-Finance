@@ -9,5 +9,5 @@ $expires = (new DateTimeImmutable($package['expires_at'], new DateTimeZone('UTC'
 <p><?php echo (int) $package['documents']; ?> notas · <?php echo $package['filters']['environment'] === '1' ? 'Produção' : 'Homologação — sem validade jurídica'; ?><br><small>Download disponível até <?php echo $e($expires); ?> (horário de Brasília).</small></p>
 <p>O ZIP reúne todos os arquivos selecionados e o relatório de fechamento consolidado.</p>
 <ul><li><div><strong>Pacote completo</strong><br><small><?php echo (int) $package['documents']; ?> notas · ZIP</small></div>
-<a href="?part=<?php echo count($package['parts']) === 1 ? '1' : 'all'; ?>" download>Baixar pacote</a></li></ul>
+<a href="<?php echo $e(\NfseNacional\PackageLinks::url($download_token, count($package['parts']) === 1 ? 1 : 'all')); ?>" download>Baixar pacote</a></li></ul>
 <small>Após o vencimento, solicite um novo pacote ao remetente.</small></main></body></html>

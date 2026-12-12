@@ -110,6 +110,27 @@ final class ZipBuilder
 
     public function uncompressedSize(): int { return $this->uncompressed; }
 
+    /** Read one report from our hash-verified ZIP format, without extracting files to disk. */
+    public static function storedEntry(string $zip, string $wanted, int $limit = 20971520): string
+    {
+        $offset = 0; $length = strlen($zip);
+        while ($offset + 30 <= $length && substr($zip, $offset, 4) === "PK\x03\x04") {
+            $h = unpack('vversion/vflags/vmethod/vtime/vdate/Vcrc/Vpacked/Vsize/vname/vextra', substr($zip, $offset + 4, 26));
+            $start = $offset + 30 + $h['name'] + $h['extra'];
+            if ($h['flags'] !== 0x0800 || !in_array($h['method'], [0,8], true) || $h['name'] < 1
+                || $start > $length || $h['packed'] > $length - $start) { throw new \RuntimeException('Estrutura do pacote inválida.'); }
+            if (substr($zip, $offset + 30, $h['name']) === $wanted) {
+                if ($h['size'] < 1 || $h['size'] > $limit) { throw new \RuntimeException('Tamanho do relatório inválido.'); }
+                $packed = substr($zip, $start, $h['packed']);
+                $bytes = $h['method'] === 8 ? @gzinflate($packed, $limit) : $packed;
+                if (!is_string($bytes) || strlen($bytes) !== $h['size'] || sprintf('%u', crc32($bytes)) !== sprintf('%u', $h['crc'])) { throw new \RuntimeException('A integridade do relatório não foi confirmada.'); }
+                return $bytes;
+            }
+            $offset = $start + $h['packed'];
+        }
+        throw new \RuntimeException('Relatório indisponível no pacote.');
+    }
+
     private function write(string $bytes): void
     {
         $offset = 0; $size = strlen($bytes);

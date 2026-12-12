@@ -230,13 +230,40 @@ verify($db->insert($links, [
 ]), 'seed pre-upgrade link');
 $before148 = $completeSnapshot();
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(148);
 verify($db->failOn === null && $marker() === '1.4.7' && $completeSnapshot() === $before148,
     'interrupted 148 tracking leaves the previous marker and all data intact');
-verify((string) $runner->to_latest() === '148' && $marker() === '1.4.8', 'native runner records 148 after retry');
-verify($runner->to_latest() === true, '148 is idempotent');
+verify((string) $runner->version(148) === '148' && $marker() === '1.4.8', 'native runner records 148 after retry');
+verify($runner->version(148) === true, '148 is idempotent');
 (new Migration_Version_148())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $before148, '148 preserves schema, NSU, recovery, encrypted documents, links and deadlines');
 verify(!$other->table_exists($links), '148 leaves other companies untouched');
-echo "OK: $case — upgrades 141→142→143→144→145→146→147→148, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+// Simulate a 1.4.8 install, retaining the link, queued job and encrypted chunks.
+$requests = $prefix . 'nfse_nacional_package_mail_requests';
+verify($db->table_exists($requests) && $db->field_exists('mail_request_id', $jobs)
+    && $db->field_exists('summary_json', $jobs), 'fresh install includes the 149 fields and request log');
+$db->pdo->exec("DROP TABLE `$requests`");
+$db->pdo->exec("ALTER TABLE `$jobs` DROP COLUMN mail_request_id, DROP COLUMN summary_json");
+$before149 = $completeSnapshot();
+foreach (['ADD COLUMN `summary_json`', 'CREATE TABLE IF NOT EXISTS `' . $requests . '`'] as $failure) {
+    $db->failOn = $failure;
+    $failed = false;
+    try { $runner->to_latest(); } catch (RuntimeException $e) { $failed = true; }
+    verify($failed && $db->failOn === null && $marker() === '1.4.8', 'interrupted 149 DDL preserves marker at ' . $failure);
+}
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($db->failOn === null && $marker() === '1.4.8' && $db->table_exists($requests), '149 tracking failure after DDL');
+$after149 = $completeSnapshot();
+verify($after149[$jobs]['rows'] === array_map(static fn($row) => $row + ['mail_request_id' => '', 'summary_json' => null],
+    $before149[$jobs]['rows']), '149 preserves existing jobs, including retention and delivery mode');
+verify(array_diff_key($after149, [$requests => true, $jobs => true]) === array_diff_key($before149, [$jobs => true]),
+    '149 preserves existing XMLs, NSU, events, links, archives and history');
+verify((string) $runner->to_latest() === '149' && $marker() === '1.4.9', 'native runner records 149 after retry');
+verify($runner->to_latest() === true, '149 is idempotent');
+(new Migration_Version_149())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $after149, '149 replay and reactivation preserve data and schema');
+verify(!$other->table_exists($requests), '149 leaves other companies untouched');
+echo "OK: $case — upgrades 141→142→143→144→145→146→147→148→149, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";

@@ -15,10 +15,11 @@ function job(status,options={}) {
 function reply(data,hash='next-token',status=200) {return {ok:status===200,status,json:async()=>({ok:status===200,data,csrf:{name:'fixture_csrf',hash},message:status===200?'':'Falha de teste'})};}
 async function page(options={}) {
  const extra='$prepare_available = '+(options.initial?'false':'true')+'; $use_resumable = true; $package_jobs = '+(options.existing?'[["id"=>"'+jobId+'"]]':'[]')+';'
+  +(options.saved?'$report=["total"=>23,"saved_package"=>true];':'')
   +(options.noRecipients?'$recipients=[];':'')+(options.noSend?'$can_send=false;':'')+(options.large?'$report=null;':'');
  const html=cp.execFileSync(process.env.PHP_BIN||'php',['-r',fixture.replace('$can_send = true; $history = [];','$can_send = true; $history = []; '+extra).replace("'report_export'], true)",options.noExport?"'disabled_export'], true)":"'report_export'], true)"),root],{encoding:'utf8'});
  assert(!/Warning:|Fatal error:/.test(html));
- const dom=new JSDOM(html,{url:baseUrl+'accounting',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ const dom=new JSDOM(options.queryRoute?html.replaceAll(baseUrl, 'https://crm.example.invalid/entry?__pme_route=/empresa-a/admin/nfse_nacional/'):html,{url:baseUrl+'accounting',runScripts:'outside-only'}),w=dom.window,d=w.document;
  w.HTMLElement.prototype.scrollIntoView=function(){};w.confirm=()=>true;
  const timers=new Map(),calls=[];let seq=0;
  w.setTimeout=(fn,ms)=>{timers.set(++seq,{fn,ms});return seq;};w.clearTimeout=id=>timers.delete(id);
@@ -87,9 +88,9 @@ const pages=[];
  // Opening the initial filters does not produce a package before choosing a competence.
  env=await page({initial:true,large:true});pages.push(env);assert.equal(env.calls.length,0);assert(!env.d.querySelector('[data-nfse-package]'));
 
- // A conferred page reuses the current job through the idempotent start endpoint.
+ // A conferred page reads the retained job, without starting or rebuilding it.
  env=await page({existing:true,handler:()=>reply(job('ready'))});pages.push(env);
- assert.equal(env.calls.length,1);assert(env.calls[0].url.endsWith('/package_start'));assert.equal(env.calls[0].body.get('new_package'),null);
+ assert.equal(env.calls.length,1);assert(env.calls[0].url.includes('/package_progress?'));assert.equal(env.calls[0].method,'GET');
  assert(env.d.querySelector('[data-package-parts] a'));assert(![...env.timers.values()].some(t=>t.fn.name==='process'));
  env.d.dispatchEvent(new env.w.Event('DOMContentLoaded'));await settle();assert.equal(env.calls.length,1,'inicialização repetida não duplica preparação');
 
@@ -116,5 +117,36 @@ const pages=[];
  env=await page({noRecipients:true,handler:()=>reply(null,'failed-token',403)});pages.push(env);
  assert.equal(env.calls.length,1);assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('.nfse-package-start button').disabled);
  assert(![...env.timers.values()].some(t=>t.fn.name==='process'));
+
+ // A public gateway route retains its company query parameter when querying/downloading.
+ env=await page({existing:true,queryRoute:true,handler:()=>reply(job('ready'))});pages.push(env);
+ assert(env.calls[0].url.includes('?__pme_route=/empresa-a/admin/nfse_nacional/package_progress&job_id='));
+ assert(env.d.querySelector('[data-package-parts] a').href.includes('/package_download&job_id='));
+ assert(env.d.querySelector('[data-package-reports] a').href.includes('/package_download&job_id='+jobId+'&kind=pdf'));
+ assert(env.calls.every(c=>c.method==='GET'),'reabrir pacote pronto não gera POST');
+
+ // A saved package is downloadable even when the progress call fails.
+ for(const noExport of [false,true]){
+  env=await page({saved:true,existing:true,noExport,handler:()=>reply(null,'next-token',503)});pages.push(env);
+  const anchors=[...env.d.querySelectorAll('[data-package-parts] a, [data-package-reports] a')];
+  assert.equal(anchors.length,noExport?0:2);
+  if(!noExport){
+   assert.equal(anchors[0].href,baseUrl+'package_download?job_id='+jobId);
+   assert.equal(anchors[1].href,anchors[0].href+'&kind=pdf');
+  }
+  assert(!env.d.querySelector('[data-package-original-report]'));
+ }
+
+ // Every explicit resend has its own idempotency key, while using the same prepared job.
+ env=await page({existing:true,handler:()=>reply(job('sent',{prepared:23,parts:[{part_number:1,byte_size:4500000,document_count:23,status:'sent'}]}))});pages.push(env);
+ email=env.d.querySelector('.nfse-package-email');assert.equal(email.querySelector('button').textContent.trim(),'Reenviar pacote');
+ assert(email.querySelector('button .fa-envelope'),'preserva o ícone original ao atualizar o rótulo');
+ email.querySelector('[name="recipient_ids[]"]').checked=true;
+ env.submit(email);await settle();let send1=env.calls.at(-1);
+ assert(send1.url.endsWith('/package_email'));assert.match(send1.body.get('mail_request_id'),/^[a-f0-9]{32}$/);assert.equal(send1.body.get('job_id'),jobId);
+ env.submit(email);await settle();let send2=env.calls.at(-1);
+ assert.notEqual(send1.body.get('mail_request_id'),send2.body.get('mail_request_id'));
+ assert.equal(send2.body.get('job_id'),jobId);assert(!env.calls.some(c=>c.url.endsWith('/package_start')),'reenviar não prepara novamente');
+
  console.log('OK: ZIP automático após conferir, sem destinatário/sem envio, grandes seleções, reutilização, download único e fechamento completo, envio durante preparação, cancelamento e estados vazios/falhos.');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>pages.forEach(env=>env.dom.window.close()));

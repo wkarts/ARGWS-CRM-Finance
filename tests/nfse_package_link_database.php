@@ -30,7 +30,7 @@ try {
         static function ($addresses, $link) use (&$sent) { $sent[] = $link; });
     $filters = ['month' => '2026-11', 'environment' => '2', 'direction' => 'issued', 'format' => 'both', 'report_type' => 'analytical'];
     $queue = new PackageQueue($model, null, $delivery);
-    $job = $queue->enqueueSend($filters, [$recipient]);
+    $job = $queue->enqueueSend($filters, [$recipient], str_repeat('a', 32));
     for ($step = 0; $step < 10 && in_array($job['status'], ['national', 'local', 'building', 'sending'], true); ++$step) {
         $queue = new PackageQueue($model, null, $delivery);
         $job = $queue->process($job['id']);
@@ -54,6 +54,24 @@ try {
     $GLOBALS['syncLoggedIn'] = true;
     $queue->process($job['id']);
     verify(count($sent) === 1 && $db->count_all_results('nfse_nacional_accounting_deliveries') === 1, 'replay never duplicates delivery');
+    $queue = new PackageQueue($model, null, $delivery);
+    $saved = $db->where('id', $job['id'])->get('nfse_nacional_package_jobs')->row_array();
+    verify($queue->recent($filters)[0]['id'] === $job['id'] && $queue->summary($job['id']) === json_decode($saved['summary_json'], true)
+        && $queue->summary($job['id'])['total'] === $job['documents'], 'same selection resumes the saved composition');
+    $request = str_repeat('b', 32);
+    $queue->enqueueSend($filters, [$recipient], $request, $job['id']);
+    $resend = $queue->process($job['id']);
+    verify($resend['status'] === 'sent' && count($sent) === 2 && $sent[0] === $sent[1], 'resend retains link and expiry');
+    foreach ([$request, str_repeat('a', 32)] as $replayed) {
+        $queue->enqueueSend($filters, [$recipient], $replayed, $job['id']);
+        $queue->process($job['id']);
+    }
+    verify(count($sent) === 2 && $db->count_all_results('nfse_nacional_package_mail_requests') === 2
+        && $db->count_all_results('nfse_nacional_package_jobs') === 1 && $db->count_all_results('nfse_nacional_package_links') === 1
+        && $db->where('package_sha256', $history['package_sha256'])->where('link_expires_at', $link['expires_at'])
+            ->count_all_results('nfse_nacional_accounting_deliveries') === 2, 'one ZIP, one link, two distinct deliveries despite repeated POSTs');
+    $again = $links->downloadComplete($token);
+    verify($archive === implode('', iterator_to_array($again['chunks'])), 'original public link retrieves the exact same bytes');
     $db->where('job_id', $job['id'])->update('nfse_nacional_package_links', ['expires_at' => '2000-01-01 00:00:00']);
     $expired = false;
     try { $links->downloadComplete($token); } catch (RuntimeException $e) { $expired = $e->getCode() === 404; }
@@ -61,7 +79,8 @@ try {
     $db->where('id', $job['id'])->update('nfse_nacional_package_jobs', ['expires_at' => '2000-01-01 00:00:00']);
     $queue->cron();
     verify($db->count_all_results('nfse_nacional_package_links') === 0 && $db->count_all_results('nfse_nacional_package_jobs') === 0
-        && $db->count_all_results('nfse_nacional_accounting_deliveries') === 1 && $db->count_all_results('nfse_nacional_national_documents') === 3,
+        && $db->count_all_results('nfse_nacional_package_mail_requests') === 0
+        && $db->count_all_results('nfse_nacional_accounting_deliveries') === 2 && $db->count_all_results('nfse_nacional_national_documents') === 3,
         'cleanup removes temporary data only');
     echo "OK: SQL link delivery, public download, replay, expiration and cleanup with preserved archive.\n";
 } finally {

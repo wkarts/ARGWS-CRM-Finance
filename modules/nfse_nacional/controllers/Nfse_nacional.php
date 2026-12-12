@@ -250,10 +250,13 @@ class Nfse_nacional extends AdminController
                 'direction' => $filters['direction'] ?: 'both', 'format' => $filters['format'] ?: 'both',
                 'report_type' => $filters['report_type'] ?: ($settings['closing_report']??'synthetic')]);
             if (\NfseNacional\Validator::taxId($settings['provider']['tax_id'])) {
+                $queue = new \NfseNacional\PackageQueue($this->fiscal);
+                $jobs = $queue->recent($filters);
+                if ($jobs) { $confer = true; }
                 if ($confer) {
-                    $jobs = (new \NfseNacional\PackageQueue($this->fiscal))->recent($filters);
                     $package = new MonthlyPackage($this->fiscal);
-                    if (!$package->needsParts($filters)) {
+                    if ($jobs) { $report = $queue->summary($jobs[0]['id']); }
+                    elseif (!$package->needsParts($filters)) {
                         try { $report = $package->report($filters); }
                         catch (\NfseNacional\PackageRequiresParts $large) { /* The resumable preparation remains available. */ }
                     }
@@ -278,11 +281,11 @@ class Nfse_nacional extends AdminController
     public function package_email(): void
     {
         $this->mutation('accounting_send', function () {
-            $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type'], true);
+            $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'mail_request_id', 'job_id'], true);
             $recipients = $this->input->post('recipient_ids', false);
             if (!is_array($recipients)) { throw new InvalidArgumentException('Selecione os destinatários.'); }
             return ['message' => 'Envio solicitado. Os arquivos locais serão preparados e enviados automaticamente.',
-                'data' => (new \NfseNacional\PackageQueue($this->fiscal))->enqueueSend($filters, $recipients)];
+                'data' => (new \NfseNacional\PackageQueue($this->fiscal))->enqueueSend($filters, $recipients, $filters['mail_request_id'], $filters['job_id'])];
         }, 'accounting.send');
     }
 
@@ -355,6 +358,20 @@ class Nfse_nacional extends AdminController
             } finally { fclose($stream); }
         } finally { unlink($path); }
         exit;
+    }
+
+    public function package_report(): void
+    {
+        if (!$this->pagePermission('report_package') || !$this->pagePermission('report_export')) { return; }
+        try {
+            $fields = $this->requestFields(['job_id', 'part'], false);
+            if ($fields['part'] !== '' && !preg_match('/^[1-9][0-9]{0,7}$/D', $fields['part'])) { throw new InvalidArgumentException('Parte inválida.'); }
+            $queue = new \NfseNacional\PackageQueue($this->fiscal);
+            $report = $fields['part'] === '' ? $queue->downloadComplete($fields['job_id'], true)
+                : $queue->savedReport($fields['job_id'], (int) $fields['part']);
+            $this->output->set_content_type('application/pdf')->set_header('Cache-Control: private, no-store')
+                ->set_header('Content-Disposition: attachment; filename="' . $report['filename'] . '"')->set_output($report['bytes']);
+        } catch (Throwable $error) { show_error(html_escape($error->getMessage()), 422); }
     }
 
     public function accounting_download(): void

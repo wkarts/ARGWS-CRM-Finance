@@ -5,6 +5,7 @@ define('BASEPATH', __DIR__);
 $fixture147 = json_decode(file_get_contents(getenv('NFSE_PUBLIC_FIXTURE')), true, 32, JSON_THROW_ON_ERROR);
 define('FCPATH', $fixture147['root'] . '/');
 require dirname(__DIR__,2) . '/autoload.php';
+function site_url($route) { return 'https://' . ($_SERVER['HTTP_HOST'] ?? 'crm.example.invalid') . ($GLOBALS['fixture147']['route_base'] ?? '/') . $route; }
 function db_prefix() { return $GLOBALS['fixture147']['prefix']; }
 function &get_instance() { return $GLOBALS['publicCi147']; }
 function show_error($message,$status=500) { http_response_code($status); echo htmlspecialchars($message,ENT_QUOTES,'UTF-8'); }
