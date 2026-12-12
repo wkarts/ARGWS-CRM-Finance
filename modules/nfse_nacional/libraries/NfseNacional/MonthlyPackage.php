@@ -54,26 +54,25 @@ final class MonthlyPackage
     }
 
     /** Bounded, server-owned snapshot used by the resumable package queue. */
-    public function buildSnapshot(array $filters, array $documents): array
+    public function buildSnapshot(array $filters, array $documents, ?callable $cachedPdf = null): array
     {
         Permissions::assertReport('accounting');
         $filters = self::filters($filters);
         if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
-        if (count($documents) > 1000) { throw new \RuntimeException('A parte do pacote contém documentos demais.'); }
         $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
         if ($report['total'] === 0) { throw new \RuntimeException('Não há notas autorizadas ou canceladas para o período selecionado.'); }
         $zip = new ZipBuilder();
         $manifest = [['Origem', 'Papel', 'Situação', 'Número NFS-e', 'Chave de acesso', 'Competência', 'Emissão', 'Valor dos serviços',
-            'Prestador', 'CPF/CNPJ prestador', 'Tomador', 'CPF/CNPJ tomador', 'XML', 'DANFSe', 'Evento de cancelamento']];
+            'Prestador', 'CPF/CNPJ prestador', 'Tomador', 'CPF/CNPJ tomador', 'XML', 'DANFSe', 'Evento de cancelamento', 'SHA-256 XML original', 'SHA-256 DANFSe', 'SHA-256 evento']];
         foreach ($documents as &$document) {
             [$xml, $eventXml] = $this->contents($document);
             $folder = ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_e_Recebidas'][$document['direction']];
-            $base = $folder . '/NFSe-' . $document['access_key']; $xmlFile = ''; $pdfFile = ''; $eventFile = '';
+            $base = $folder . '/NFSe-' . $document['access_key']; $xmlFile = ''; $pdfFile = ''; $eventFile = ''; $pdfHash = '';
             if (in_array($filters['format'], ['xml', 'both'], true)) { $xmlFile = $base . '.xml'; $zip->add($xmlFile, $xml); }
             if (in_array($filters['format'], ['pdf', 'both'], true)) {
-                $pdf = $this->pdfRenderer ? ($this->pdfRenderer)($xml, $document['fiscal_status']) : Danfe::render($xml, $document['fiscal_status']);
+                $pdf = $cachedPdf ? $cachedPdf($document) : $this->renderPdf($xml, $document['fiscal_status']);
                 if (!is_string($pdf) || strncmp($pdf, '%PDF-', 5) !== 0) { throw new \RuntimeException('Não foi possível gerar um DANFSe válido. Nenhum pacote parcial foi disponibilizado.'); }
-                $pdfFile = $base . '.pdf'; $zip->add($pdfFile, $pdf); unset($pdf);
+                $pdfHash = hash('sha256', $pdf); $pdfFile = $base . '.pdf'; $zip->add($pdfFile, $pdf); unset($pdf);
             }
             if ($eventXml !== '') {
                 $eventFile = $folder . '/Eventos/Cancelamento-' . $document['access_key'] . '.xml'; $zip->add($eventFile, $eventXml);
@@ -82,11 +81,20 @@ final class MonthlyPackage
                 ['issued' => 'Emitida', 'received' => 'Recebida', 'both' => 'Emitida e recebida'][$document['direction']],
                 $document['status'] === 'cancelled' ? 'Cancelada' : 'Autorizada', $document['nfse_number'], $document['access_key'],
                 $document['competence'], $document['issued_at'], $document['service_amount'], $document['provider_name'], $document['provider_tax_id'],
-                $document['recipient_name'], $document['recipient_tax_id'], $xmlFile, $pdfFile, $eventFile];
+                $document['recipient_name'], $document['recipient_tax_id'], $xmlFile, $pdfFile, $eventFile, $document['xml_hash'], $pdfHash, $document['event_hash']];
             unset($xml, $eventXml);
         }
         unset($document);
         $zip->add('manifesto.csv', self::csv($manifest));
+        $zip->add('LEIA-ME.txt', "PACOTE DE NFS-e - COMPETÊNCIA " . $filters['month'] . "\r\n"
+            . ($filters['environment'] === '1' ? 'Produção' : 'Homologação') . " | " . $report['total'] . " notas únicas neste ZIP.\r\n"
+            . "Origem: arquivos já armazenados no CRM. Este pacote não realiza consulta ao ADN.\r\n"
+            . "XMLs originais preservados. DANFSe e fechamento gerados a partir desses XMLs.\r\n"
+            . "Emitidas e recebidas ficam em pastas próprias; eventos confirmados ficam em Eventos.\r\n"
+            . "O manifesto relaciona cada nota e os hashes SHA-256 dos arquivos, para conferir integridade.\r\n"
+            . "O fechamento totaliza somente as notas deste ZIP. Canceladas são identificadas e separadas dos totais autorizados.\r\n"
+            . "Se o envio tiver várias partes, confira todos os e-mails numerados para reunir a seleção completa.\r\n");
+        $report['scope_label'] = 'Documentos deste ZIP';
         $zip->add('Fechamento_NFSe_' . $filters['month'] . '.pdf', ClosingReport::render($report, $documents, $this->model->settings()));
         $bytes = $zip->finish();
         $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
@@ -95,6 +103,20 @@ final class MonthlyPackage
             . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.zip';
         return ['bytes' => $bytes, 'filename' => $name, 'count' => $report['total'], 'sha256' => hash('sha256', $bytes),
             'report' => $report, 'uncompressed_bytes' => $zip->uncompressedSize()];
+    }
+
+    /** One local original at a time, reused by bounded preparation requests. */
+    public function renderSnapshotPdf(array $document): string
+    {
+        Permissions::assertReport('accounting');
+        [$xml] = $this->contents($document);
+        return $this->renderPdf($xml, $document['fiscal_status']);
+    }
+    private function renderPdf(string $xml, array $status): string
+    {
+        $pdf = $this->pdfRenderer ? ($this->pdfRenderer)($xml, $status) : Danfe::render($xml, $status);
+        if (!is_string($pdf) || strncmp($pdf, '%PDF-', 5) !== 0) { throw new \RuntimeException('Não foi possível gerar um DANFSe válido.'); }
+        return $pdf;
     }
 
     public static function filters(array $filters): array

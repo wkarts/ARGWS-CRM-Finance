@@ -275,11 +275,34 @@ class Nfse_nacional extends AdminController
         }, 'accounting.package');
     }
 
+    public function package_email(): void
+    {
+        $this->mutation('accounting_send', function () {
+            $filters = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type'], true);
+            $recipients = $this->input->post('recipient_ids', false);
+            if (!is_array($recipients)) { throw new InvalidArgumentException('Selecione os destinatários.'); }
+            return ['message' => 'Envio solicitado. Os arquivos locais serão preparados e enviados automaticamente.',
+                'data' => (new \NfseNacional\PackageQueue($this->fiscal))->enqueueSend($filters, $recipients)];
+        }, 'accounting.send');
+    }
+
+    public function package_progress(): void
+    {
+        if (strtoupper($this->input->method()) !== 'GET') { $this->respond(['ok' => false, 'message' => 'Use GET para consultar o pacote.'], 405); return; }
+        if (!nfse_nacional_can('report_package')) { $this->respond(['ok' => false, 'message' => 'Sem permissão para consultar o pacote.'], 403); return; }
+        try {
+            $id = $this->requestFields(['job_id'], false)['job_id'];
+            $this->respond(['ok' => true, 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->progress($id)]);
+        } catch (Throwable $error) { $this->respond(['ok' => false, 'message' => $error->getMessage()], in_array($error->getCode(), [403, 404], true) ? $error->getCode() : 422); }
+    }
+
     public function package_process(): void
     {
         $this->mutation('report_package', function () {
             $id = $this->requestFields(['job_id'], true)['job_id'];
-            return ['message' => 'Processamento atualizado.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->process($id)];
+            $data = \NfseNacional\PackageRequestGuard::run(fn() => (new \NfseNacional\PackageQueue($this->fiscal))->process($id),
+                ['name' => $this->security->get_csrf_token_name(), 'hash' => $this->security->get_csrf_hash()]);
+            return ['message' => 'Processamento atualizado.', 'data' => $data];
         }, 'accounting.package');
     }
 
