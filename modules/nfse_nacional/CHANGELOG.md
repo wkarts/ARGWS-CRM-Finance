@@ -1,3 +1,22 @@
+## 1.4.1 — 11/12/2026
+
+- Leitura de NFS-e histórica cStat 101, preservando XML e sem interpretar substituição como cancelamento. Diagnóstico seguro do valor cStat rejeitado.
+- Até cinco lotes por chamada interativa e dez pelo cron, com continuidade limitada pelo tempo e pelos intervalos do ADN. NSU confirmado somente após persistência integral.
+- Verificação de acesso distingue validação local do A1, espera do ADN e consulta efetivamente realizada.
+- Preparação de pacotes em etapas; ZIPs de até 5 MB, blocos cifrados de armazenamento, downloads independentes, envio SMTP por parte e retomada idempotente.
+- Migração 141 adiciona apenas tabelas auxiliares. Preserva documentos, eventos, configurações, credenciais e NSU.
+- 126 suítes locais aprovadas. Detalhes e limites em docs/ATUALIZACAO_141.md.
+
+## 1.4.0 — 11/12/2026
+
+- Adiciona escolha explícita de certificado próprio ou representante/procurador, com A1 e-CPF/e-CNPJ, válida nos dois ambientes.
+- Mantém a empresa representada na DPS, nos eventos e nas consultas; utiliza o certificado selecionado na conexão e na assinatura. A autorização continua sendo validada pela SEFIN/ADN.
+- Vincula o certificado resolvido a uma única empresa por instância, preservando as verificações de contexto, provedor e permissão existentes.
+- Adiciona verificação de acesso ao ADN e leitura da modalidade TipoConsulta, sem arquivar documentos, criar fila ou alterar NSU.
+- Preserva autenticação própria como padrão, criptografia, credenciais legadas, XMLs, notas, correções da 1.3.6 e transações integrais dos lotes.
+- Inclui migrações sequenciais de continuidade sem operações SQL ou alterações de opções.
+- Acrescenta testes de representação, assinatura, emissão/recusa, sincronização/rollback e interface, além da análise de portabilidade da extensão 3.0.0.41.
+
 ## 1.3.6 — 11/12/2026
 
 - Corrige o leitor da chave de acesso conforme o tipo oficial TSIdNFSe 1.02: as quatro posições do código aleatório admitem números e letras maiúsculas, mantendo o último dígito e os demais trechos numéricos restritos.

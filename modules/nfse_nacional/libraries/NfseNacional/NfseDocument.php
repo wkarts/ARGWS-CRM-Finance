@@ -56,10 +56,12 @@ final class NfseDocument
         if (!preg_match('/^[1-9][0-9]{0,12}$/D', $this->number)) {
             throw new \InvalidArgumentException('O número da NFS-e está ausente ou inválido.');
         }
-        // TStat from both official schemas: 100=generated, 102=judicial,
-        // 103=standalone, 107=MEI. A rejection envelope is never an NFS-e.
-        if (!in_array($this->text('cStat'), ['100', '102', '103', '107'], true)) {
-            throw new \InvalidArgumentException('O XML não contém uma situação de NFS-e gerada reconhecida pelo leiaute nacional.');
+        // Read compatibility also includes historical 101 (replacement note generated).
+        // It does NOT mean cancellation; only a confirmed fiscal event cancels a note.
+        // Current DPS emission schemas and rejection-envelope validation remain unchanged.
+        $status = $this->text('cStat');
+        if (!in_array($status, ['100', '101', '102', '103', '107'], true)) {
+            throw new NoteStatusException($status);
         }
         foreach ([$this->text('dhProc'), $this->dpsText('dhEmi')] as $timestamp) {
             if (!self::validTimestamp($timestamp)) {

@@ -188,8 +188,12 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                 <div class="nfse-resource-heading"><h4 id="nfse-api-certificate-title">Autenticação e certificado A1</h4>
                     <span class="label <?php echo $certificateAvailable ? 'label-success' : 'label-warning'; ?>"><?php echo $certificateAvailable ? 'Certificado disponível' : 'Certificado indisponível'; ?></span>
                 </div>
-                <?php $nfseSelect('settings[auth_method]', 'Método de autenticação', $settings['auth_method'] ?? 'certificate', ['certificate' => 'Certificado digital A1', 'username_password' => 'Usuário e senha — indisponível na API nacional']); ?>
-                <p class="help-block">SEFIN/ADN exigem A1 nos dois ambientes. Usuário e senha do portal não autenticam essas operações. Selecionar senha bloqueia a operação; o método não é trocado automaticamente.</p>
+                <div class="row">
+                    <div class="col-sm-6"><?php $nfseSelect('settings[auth_method]', 'Método de autenticação', $settings['auth_method'] ?? 'certificate', ['certificate' => 'Certificado digital A1', 'username_password' => 'Usuário e senha — indisponível na API nacional']); ?></div>
+                    <div class="col-sm-6"><?php $nfseSelect('settings[certificate_role]', 'Atuação do certificado', $settings['certificate_role'] ?? 'issuer', ['issuer' => 'Certificado do próprio emitente', 'representative' => 'Representante ou procurador']); ?></div>
+                </div>
+                <p class="help-block">A atuação escolhida vale para produção e homologação. Representante ou procurador utiliza seu A1 para a empresa da guia Emitente, mediante procuração vigente ou vínculo reconhecido pela Receita Federal.</p>
+                <?php if (($settings['certificate_role'] ?? 'issuer') === 'representative'): ?><p><strong>Empresa representada:</strong> <?php echo $e($settings['provider']['tax_id'] ?? ''); ?></p><?php endif; ?>
                 <?php if (!empty($certificateState['message'])): ?><p class="help-block"><?php echo $e($certificateState['message']); ?></p><?php endif; ?>
                 <?php if ($certificateAvailable && $certificate): ?><div class="nfse-resource-metadata">
                     <?php if (is_scalar($certificateName) && $certificateName !== ''): ?><dl><dt>Titular</dt><dd class="nfse-preserve-text"><?php echo $e($certificateName); ?></dd></dl><?php endif; ?>
@@ -202,15 +206,20 @@ $certificateExpiry = $certificate['valid_to'] ?? $certificate['valid_until'] ?? 
                     <?php if ($localCertificate): ?><p><span class="label label-info">A1 local cadastrado</span></p><?php endif; ?>
             <fieldset id="nfse-local-certificate-fields" data-nfse-local-certificate-fields>
                 <div class="row"><div class="col-sm-6"><?php $nfseInput('certificate', $localCertificate ? 'Substituir certificado (.pfx / .p12)' : 'Arquivo do certificado (.pfx / .p12)', '', ['type' => 'file', 'accept' => '.pfx,.p12', 'data-nfse-certificate' => true]); ?></div><div class="col-sm-6"><?php $nfseInput('certificate_password', 'Senha do arquivo selecionado', '', ['type' => 'password', 'autocomplete' => 'new-password', 'maxlength' => 1024]); ?></div></div>
-                <p class="help-block">Selecione o A1 do emitente, com até 4 MB. Informe a senha ao selecionar um arquivo. Ela não será exibida novamente.</p>
+                <p class="help-block">Selecione o A1 do emitente ou do representante, conforme a atuação escolhida, com até 4 MB. Informe a senha ao selecionar um arquivo. Ela não será exibida novamente.</p>
             </fieldset>
                     <p class="help-block">O A1 local tem prioridade nos dois ambientes. Sem A1 local, o certificado da empresa é aproveitado automaticamente.</p>
                     <?php if ($localCertificate): ?><button type="button" class="btn btn-link text-danger nfse-action" data-nfse-url="<?php echo $e(admin_url('nfse_nacional/remove_certificate')); ?>" data-nfse-confirm="Remover o certificado A1 local cadastrado? A disponibilidade para novas emissões será verificada novamente." data-reload="1">Remover certificado A1 local</button><?php endif; ?>
                 </details>
                 <input type="hidden" name="settings[use_local_certificate]" value="1">
+                <?php if (nfse_nacional_can('national_view')): ?>
+                <div class="mtop10"><button type="button" class="btn btn-default nfse-action" data-nfse-access-check data-nfse-url="<?php echo $e(admin_url('nfse_nacional/check_national_access')); ?>">Verificar acesso ao ADN</button></div>
+                <p class="help-block">Salve antes de verificar. Consulta com a configuração salva, sem emitir, importar notas ou alterar o NSU confirmado. A permissão de emissão é conferida pela SEFIN na transmissão.</p>
+                <?php endif; ?>
             </section>
             <details class="nfse-resource-panel nfse-settings-disclosure" data-nfse-login-options<?php echo ($settings['auth_method'] ?? 'certificate') === 'username_password' ? ' open' : ''; ?>><summary>Usuário e senha — cadastro legado</summary>
-                <p class="help-block">Credenciais protegidas e compartilhadas, preservadas para serviços que aceitem esse método. Não autenticam a API nacional atual.</p>
+                <p class="help-block">Usuário e senha permitem acesso ao Portal Web. As APIs SEFIN/ADN usadas pelo módulo exigem certificado digital; selecionar senha bloqueia essas operações. As credenciais anteriores são preservadas protegidas.</p>
+                <p><a href="https://www.nfse.gov.br/EmissorNacional/Login" target="_blank" rel="noopener noreferrer">Abrir Portal Nacional</a> · <a href="https://servicos.receitafederal.gov.br/" target="_blank" rel="noopener noreferrer">Gerenciar procuração na Receita Federal</a></p>
             <div class="row"><div class="col-sm-6"><?php $nfseInput('auth_username', 'Usuário', '', ['maxlength' => 200, 'autocomplete' => 'off', 'placeholder' => 'Deixe em branco para preservar']); ?></div><div class="col-sm-6"><?php $nfseInput('auth_password', 'Senha', '', ['type' => 'password', 'maxlength' => 1024, 'autocomplete' => 'new-password', 'placeholder' => 'Deixe em branco para preservar']); ?></div></div>
             <?php $savedLogins = ['' => 'Manter cadastro atual']; foreach (['2' => 'Credenciais anteriores de produção restrita', '1' => 'Credenciais anteriores de produção'] as $env => $label) { if (!empty($authState[$env]['legacy_login_configured'])) { $savedLogins[$env] = $label; } } if (count($savedLogins) > 1) { $nfseSelect('auth_saved_login', 'Aproveitar credenciais anteriores', '', $savedLogins); } ?>
             <?php $nfseCheckbox('auth_clear_login', 'Excluir usuário e senha cadastrados', false); ?>

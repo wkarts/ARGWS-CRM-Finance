@@ -68,7 +68,7 @@ foreach ($catalog as $number => $migration) {
         'Perfex-discovered migration has the matching public class/up method: ' . sprintf('%03d', $number));
 }
 
-foreach ([20, 30, 31, 49, 50, 60, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108] as $installed) {
+foreach ([20, 30, 31, 49, 50, 60, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 135, 136] as $installed) {
     $path = migrationPendingPath($catalog, $installed, $target);
     migrationSequenceCheck($path === range($installed + 1, $target) && $path[0] === $installed + 1 && end($path) === $target,
         'continuous upgrade path from ' . sprintf('%03d', $installed) . ' to ' . sprintf('%03d', $target));
@@ -77,7 +77,7 @@ migrationSequenceCheck(migrationPendingPath($catalog, $target, $target) === [], 
 
 // These release gaps now contain compatibility steps only; execute the real
 // methods twice with a database/options sentinel to catch accidental writes.
-$bridges = [...range(21, 29), ...range(32, 39), ...range(51, 59), ...range(61, 69), 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 123, 124];
+$bridges = [...range(21, 29), ...range(32, 39), ...range(51, 59), ...range(61, 69), 90, 91, 92, 93, 94, 95, 96, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 123, 124, 137, 138, 139, 140];
 $initialRows = $migrationCi->db->fiscalRows;
 foreach ($bridges as $number) {
     migrationSequenceCheck(isset($catalog[$number]), 'continuity migration exists: ' . sprintf('%03d', $number));

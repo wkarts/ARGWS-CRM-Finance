@@ -77,6 +77,10 @@ final class Mailer
         $message = "Segue o pacote com o relatório de fechamento em PDF e os documentos fiscais da competência " . substr($month, 5, 2) . '/' . substr($month, 0, 4)
             . ".\n\nO ZIP contém os documentos selecionados e a relação dos arquivos incluídos.\n";
         if ($environment === '2') { $message .= "\nAMBIENTE DE HOMOLOGAÇÃO — documentos sem validade jurídica.\n"; }
+        if (preg_match('/_Parte([0-9]+)_de([0-9]+)\.zip$/D', $filename, $part)) {
+            $subject .= ' — parte ' . (int) $part[1] . '/' . (int) $part[2];
+            $message .= "\nParte " . (int) $part[1] . ' de ' . (int) $part[2] . ". O relatório e seus totais referem-se somente aos documentos desta parte.\n";
+        }
         $mail->clear(true);
         try {
             if (is_callable([$mail, 'set_mailtype'])) { $mail->set_mailtype('text'); }

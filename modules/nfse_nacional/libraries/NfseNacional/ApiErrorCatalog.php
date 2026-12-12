@@ -88,6 +88,8 @@ final class ApiErrorCatalog
             'E1228' => 'Confira a declaração de namespaces do XML. Este retorno não indica que a numeração está ocupada.',
             'E1229' => 'Confira a codificação UTF-8 do XML. Preserve a numeração enquanto consulta a situação da DPS.',
             'E1200' => 'Confira a validade, a cadeia e o titular do certificado utilizado na transmissão.',
+            'E0718' => 'Confira o titular do A1 e o emitente desta DPS. Para atuar por terceiro, selecione Representante ou procurador e verifique a procuração vigente para NFS-e ou o vínculo legal na Receita Federal. A seleção local não concede poderes. Preserve a DPS e consulte sua situação antes de reenviar.',
+            'E2245' => 'O ADN recusou a procuração para a empresa consultada. Confira o titular do A1, a empresa ativa e a vigência e os serviços da autorização na Receita Federal. Regularize o vínculo e retome a consulta a partir do NSU confirmado.',
             'E1634' => 'Confira se o certificado digital atende ao padrão exigido pelo serviço.',
         ];
         $result = [];

@@ -70,7 +70,7 @@ final class EnvironmentAuth
     /** Pure preparation step; credentials are never inserted into settings_json.
      * $uploads contains byte arrays only after the controller validates multipart uploads.
      */
-    public static function prepareMaterial(array $previous, array $input, array $uploads, string $issuer): array
+    public static function prepareMaterial(array $previous, array $input, array $uploads, string $issuer, array $settings = []): array
     {
         $result = $previous;
         if (self::flag($input, 'auth_clear_login')) { unset($result['shared_login']); foreach (self::ENVIRONMENTS as $env) { unset($result[$env]['login']); } }
@@ -125,7 +125,7 @@ final class EnvironmentAuth
                 if (!is_array($file) || !is_string($file['bytes'] ?? null) || !is_string($file['password'] ?? null)) {
                     throw new \InvalidArgumentException('Arquivo A1 inválido.');
                 }
-                $certificate = Certificate::fromPkcs12($file['bytes'], $file['password'], $issuer);
+                $certificate = CertificateAccess::load($file['bytes'], $file['password'], $issuer, $settings);
                 $row['certificate'] = [
                     'pfx' => base64_encode($file['bytes']),
                     'password' => $file['password'],

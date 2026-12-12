@@ -1,42 +1,54 @@
-# Autenticação da API — versão 0.8.3
+# Autenticação da API — versão 1.4.0
 
-Em **Definições → Configurações → Documentos Fiscais → NFS-e Nacional → Autenticação API**, configure um ambiente ativo e um método. Há um único arquivo A1 local (.pfx/.p12) com senha e um único cadastro protegido de usuário/senha para os dois ambientes. A troca de ambiente não recadastra credenciais.
+Em **Definições → Configurações → Documentos Fiscais → NFS-e Nacional → Autenticação API**, configure o ambiente, o método e a atuação do certificado. O A1 e a atuação selecionada valem para produção e homologação. O leiaute continua sendo escolhido separadamente.
 
-O A1 local configurado tem prioridade. Na ausência dele, a integração aproveita o certificado autorizado da empresa. Os documentos históricos preservam seu ambiente fiscal de origem; trocar o ambiente padrão não reescreve XMLs, DPS ou documentos anteriores.
+## Certificado próprio ou representação
 
-## Métodos efetivamente utilizados
+| Atuação | Comportamento |
+| --- | --- |
+| Certificado do próprio emitente | Padrão preservado na atualização. O módulo continua exigindo correspondência entre o CPF/CNPJ configurado e o certificado. |
+| Representante ou procurador | Aceita A1 e-CPF/e-CNPJ de outro titular, vinculado em memória somente à empresa ativa. A autoridade da representação é conferida pela SEFIN/ADN. |
 
-| Operações implementadas | Produção restrita | Produção |
-| --- | --- | --- |
-| Emissão, consulta da DPS e eventos SEFIN | Certificado na conexão e assinatura quando aplicável | Certificado na conexão e assinatura quando aplicável |
-| Distribuição de documentos ADN | Certificado e autorização do contribuinte | Certificado e autorização do contribuinte |
-| Usuário/senha do portal | Sem fluxo documentado implementado para essas APIs | Sem fluxo documentado implementado para essas APIs |
+O emitente cadastrado continua sendo a empresa representada. O módulo não substitui seu CPF/CNPJ pelo do procurador na DPS, nos eventos ou na consulta de distribuição. O certificado do representante é apresentado na conexão e usado nas assinaturas dos documentos novos. Não se acrescentam campos particulares ao XML fiscal.
 
-Selecionar **Usuário e senha — indisponível na API nacional** informa a limitação e impede as chamadas incompatíveis. O cadastro protegido não é apresentado como uma autenticação funcional. Não há endpoint de login inventado, emissão simulada, obtenção fictícia de token ou troca silenciosa para A1.
+A opção local não concede procuração. O vínculo deve existir nos serviços nacionais, por representação legal/cadastro ou autorização eletrônica vigente. O serviço nacional pode recusar a operação; essa recusa permanece visível. A concessão e a revogação são feitas na Receita Federal.
 
-## Preservação das configurações anteriores
+### Configurar
 
-A migração 083 mantém os certificados e os logins antigos por ambiente no material protegido. Mantém também uma cópia da configuração anterior dos métodos e do A1 local.
+1. Na guia Emitente, mantenha o CPF/CNPJ da empresa que prestou o serviço ou cujos documentos serão consultados.
+2. Na guia Autenticação API, selecione **Certificado digital A1** e **Representante ou procurador**.
+3. Em **Instalar ou substituir certificado A1**, envie o `.pfx`/`.p12` do representante e a senha; salve. Também é possível usar o provedor já autorizado para essa empresa, se ele disponibilizar esse certificado pelo contrato existente.
+4. Use **Verificar acesso ao ADN**. O botão consulta o ambiente salvo, respeita a pausa já registrada pela sincronização e não arquiva documentos, cria fila ou altera o NSU.
+5. Utilize a sincronização e a emissão pelos fluxos existentes. A SEFIN verifica a autorização de emissão ao transmitir; o teste de consulta ao ADN não é uma emissão de teste.
 
-- Certificados idênticos ou um único certificado podem ser aproveitados no cadastro compartilhado.
-- Certificados diferentes exigem escolha explícita na configuração, ou envio de um novo A1. Enquanto houver conflito, a transmissão informa a pendência.
-- Credenciais de login diferentes não são combinadas silenciosamente. A tela permite aproveitar um dos cadastros anteriores.
-- O método do ambiente que estava ativo é preservado como método compartilhado. Se os métodos antigos eram diferentes, a tela explica a decisão e mantém o histórico protegido.
-- Campos vazios preservam senhas existentes. Alterações de usuário exigem a senha correspondente.
-- O algoritmo e o contexto de derivação das chaves existentes permanecem intactos.
+O A1 local tem prioridade no cadastro unificado. Na ausência dele, permanece a resolução pelo provedor autorizado da empresa. Nenhum certificado é buscado em outra empresa. Alterar o modo exige a permissão de configurações; verificar acesso exige também consulta aos documentos nacionais.
 
-## Operações em segundo plano
+## Resultado da verificação
 
-O cron precisa acessar um certificado autorizado sem depender de uma sessão interativa. O A1 local atende a essa condição. Um provedor de certificado da empresa também pode atendê-la pelo contrato opcional existente. O módulo não copia certificados de outro sistema sem autorização nem cria identidades ou bancos para o provisionador.
+O resultado pode informar `InscricaoCertificado`, `CnpjBase` ou `Procuracao`, somente quando esse valor vier de uma resposta aceita do ADN. Valores ausentes ou desconhecidos são mostrados como modalidade não informada. Uma rejeição não é tratada como procuração confirmada. Em resposta de ausência de documentos, a modalidade é apresentada como informação do ADN, sem atestar poderes para emissão.
 
-Caso a integração da empresa disponibilize o A1 somente em sessão, configure o A1 local ou habilite o acesso em segundo plano no provedor. A fila registra falha de disponibilidade; não transmite com outro emitente nem troca o método selecionado.
+O botão efetua uma consulta de leitura a partir do NSU confirmado. Não zera nem avança o cursor. Falhas e limites de consulta não são transformados em sucesso. Os logs registram a modalidade e o modo selecionado, sem novos campos de credenciais ou conteúdo XML.
 
-## Documentação oficial consultada em 13/11/2026
+## Usuário e senha
 
-- [Documentação atual — produção](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual)
+A extensão examinada utiliza a sessão já aberta do Portal Web para navegar por suas páginas. Esse caminho não fornece autenticação por senha nem token de integração para as APIs SEFIN/ADN.
+
+O módulo continua usando certificado para emissão, eventos e distribuição. O cadastro legado de usuário/senha é preservado cifrado; selecionar esse método impede as operações incompatíveis. Abrir o Portal pelo link da tela não transfere a sessão ou a senha para a API.
+
+## Compatibilidade e execução em segundo plano
+
+- Credenciais anteriores, criptografia, prioridade do A1 local e escolha explícita entre certificados legados diferentes são preservadas.
+- Campos vazios preservam as senhas salvas; uma alteração de usuário continua exigindo a senha correspondente.
+- O cron precisa do A1 local ou de um provedor que disponibilize as credenciais ao contexto autorizado de execução. Não depende de uma janela do Chrome.
+- A3 conectado ao computador do usuário não passa a funcionar no servidor PHP por essa atualização. A entrega suporta A1 em PFX/P12.
+- XMLs já assinados e documentos históricos não são reescritos quando o certificado, ambiente ou modo de atuação é alterado.
+
+## Fontes oficiais consultadas em 11/12/2026
+
+- [Representação nas APIs de emissão e distribuição](https://www.gov.br/nfse/pt-br/noticias/nova-funcionalidade-possibilita-representacao-e-alternancia-de-perfis-na-nfs-e)
+- [FAQ oficial, itens 17.7 e 28](https://www.gov.br/nfse/pt-br/perguntas-frequentes/teste-do-perguntas)
+- [Manual dos contribuintes — API ADN v1.1, 03/11/2026](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-api-adn-snnfse-v1-1-20261103.pdf)
+- [Documentação de produção](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/documentacao-atual)
 - [Documentação de produção restrita](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/producao-restrita)
-- [Manual do contribuinte — Emissor Público API](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-emissor-publico-api-sistema-nacional-nfs-e-v1-2-out2025.pdf)
-- [Guia de utilização das APIs ADN](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/manual-contribuintes-apis-adn-sistema-nacional-nfse.pdf)
-- [Catálogo oficial dos ambientes](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/apis-prod-restrita-e-producao)
 
-Os Swaggers dos dois ambientes não puderam ser abertos diretamente nesta execução. As chamadas autenticadas reais também não foram executadas. Os testes locais usam certificados e respostas sintéticos, sem representar homologação fiscal.
+Os testes desta entrega usam certificados e respostas sintéticos. Não foi realizada transmissão autenticada real nem concessão de procuração na Receita Federal. Consulte a análise e o registro de validação da 1.4.0.

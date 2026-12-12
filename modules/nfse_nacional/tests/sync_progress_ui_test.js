@@ -15,7 +15,7 @@ async function create(kind='writer',state={status:'pending',processed:0,batches:
  w.setTimeout=(fn,ms)=>{timers.set(++id,{fn,ms});return id;};w.clearTimeout=id=>timers.delete(id);
  w.fetch=async(url,options={})=>{calls.push({url:String(url),method:options.method||'GET',body:options.body?Object.fromEntries(options.body.entries()):null});return{ok:true,status:200,json:async()=>({ok:true,data:{can_process:kind!=='readonly'&&kind!=='other-owner',run:(options.method==='POST'?{status:'pending',processed:50,batches:1,last_worker_at:'2026-11-17 21:00:00',next_attempt_at:'2020-01-01 00:00:00'}:state)},csrf:{name:'csrf',hash:'two'}})};};
  w.eval(source);w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
- async function tick(){let entry=[...timers].find(([,v])=>v.ms===1000||v.ms===10000);if(!entry)throw Error('no progress timer');timers.delete(entry[0]);await entry[1].fn();await Promise.resolve();}
+ async function tick(){let entry=[...timers].find(([,v])=>v.ms===500||v.ms===1000||v.ms===10000);if(!entry)throw Error('no progress timer');timers.delete(entry[0]);await entry[1].fn();await Promise.resolve();}
  return{dom,w,d:w.document,calls,timers,tick};
 }
 (async()=>{
@@ -24,7 +24,7 @@ async function create(kind='writer',state={status:'pending',processed:0,batches:
  check(p.calls[1].url.endsWith('/national_sync_process')&&p.calls[1].body.environment==='2'&&p.calls[1].body.csrf==='two','continuation posts only environment with native CSRF');
  check(p.d.querySelector('[data-sync-count]').textContent==='50'&&p.d.querySelector('[data-sync-batches]').textContent==='1','first continuation updates actual committed progress');
  check(p.d.querySelector('[data-sync-worker]').textContent!=='Nenhum lote processado nesta execução','last worker activity is visible');
- check([...p.timers.values()].some(t=>t.ms===10000),'next batch continues automatically without another click');
+ check([...p.timers.values()].some(t=>t.ms===500),'next batch continues automatically without another click');
  check(p.d.querySelector('[data-nfse-form="national-sync"] button[type=submit]').disabled===false,'form is released after bounded processing');p.w.close();
  p=await create('writer',{status:'waiting',processed:50,batches:1,next_attempt_at:'2099-01-01 00:00:00'});await p.tick();check(p.calls.length===1&&p.calls[0].method==='GET','authority cooldown never causes an early processing POST');check(p.d.querySelector('[data-sync-status]').textContent==='Aguardando próxima consulta','waiting is distinguished from completion');p.w.close();
  p=await create('other-owner');await p.tick();check(p.calls.length===1,'another authorized user reads progress without repeatedly posting to an execution they have not resumed');p.w.close();

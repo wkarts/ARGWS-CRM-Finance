@@ -36,24 +36,24 @@ $q=new NfseNacional\SyncQueue($model,$makeService());verify($q->state('2')['work
 $cursorBeforeResume=$repo->state('2')['last_nsu'];$jobBeforeResume=$q->state('2');
 $c=syncController('POST',['environment'=>'2','sync_mode'=>'full']);$c->national_sync();$reply=json_decode($c->output->body,true);
 if($c->output->status!==200){echo 'Reprodução do diagnóstico: HTTP '.$c->output->status.' — '.($reply['message']??'')."\n";}
-verify($c->output->status===200&&$reply['ok']&&$apiCalls===['3']&&$repo->state('2')['last_nsu']==='4','real start endpoint imports immediately from confirmed NSU instead of only scheduling');
-verify($q->state('2')['processed']===1&&!empty($q->state('2')['last_worker_at'])&&$contexts===['native'],'interactive processing keeps company authentication and records actual worker activity');
+verify($c->output->status===200&&$reply['ok']&&$apiCalls===['3','4','5','6']&&$repo->state('2')['last_nsu']==='6','real start endpoint imports immediately from confirmed NSU instead of only scheduling');
+verify($q->state('2')['processed']===3&&!empty($q->state('2')['last_worker_at'])&&$contexts===['native','native','native','native'],'interactive processing keeps company authentication and records actual worker activity');
 verify($cursorBeforeResume==='3'&&$q->state('2')['mode']==='full'&&$q->state('2')['date_from']===null&&$q->state('2')['date_to']===null,'active period becomes full history without the reported 409');
 verify($q->state('2')['baseline_processed']===$jobBeforeResume['baseline_processed']&&$q->state('2')['started_at']===$jobBeforeResume['started_at'],'selection changes preserve original run baselines and start time');
-$q->start('2','period','2026-01-01','2026-12-31');verify($q->state('2')['mode']==='period'&&$q->state('2')['date_from']==='2026-01-01'&&$repo->state('2')['last_nsu']==='4','full to period changes selection only, never the confirmed cursor');
-$q->start('2','period','2025-01-01','2025-12-31');verify($q->state('2')['date_to']==='2025-12-31'&&$q->state('2')['processed']===1&&count($apiCalls)===1,'changing active periods retains progress and does not consume a page');
+$q->start('2','period','2026-01-01','2026-12-31');verify($q->state('2')['mode']==='period'&&$q->state('2')['date_from']==='2026-01-01'&&$repo->state('2')['last_nsu']==='6','full to period changes selection only, never the confirmed cursor');
+$q->start('2','period','2025-01-01','2025-12-31');verify($q->state('2')['date_to']==='2025-12-31'&&$q->state('2')['processed']===0&&count($apiCalls)===4,'changing active periods retains progress and does not consume a page');
 $db->where('issuer_tax_id',$tax)->where('environment','2')->update('nfse_nacional_sync_runs',['mode'=>'full','date_from'=>'2024-01-01','date_to'=>'2024-12-31']);
-$q->start('2','full');verify($q->state('2')['date_from']===null&&$q->state('2')['date_to']===null&&$repo->state('2')['last_nsu']==='4','legacy dates attached to full history normalize without blocking');
-$c=syncController('POST',['environment'=>'2','sync_mode'=>'period','sync_date_from'=>'invalid','sync_date_to'=>'2026-12-31']);$c->national_sync();verify($c->output->status===422&&count($apiCalls)===1&&$q->state('2')['mode']==='full','invalid new selection is rejected without damaging the existing run');
-$c=syncController('GET',['environment'=>'2']);$c->national_sync_progress();verify($apiCalls===['3'],'GET progress remains read-only');
-$c=syncController('POST',['environment'=>'2']);$c->national_sync_process();verify($c->output->status===200&&$apiCalls===['3','4']&&$repo->list('received',['environment'=>'2'])['total']===1,'CSRF POST continuation recovers received note after 2024');
+$q->start('2','full');verify($q->state('2')['date_from']===null&&$q->state('2')['date_to']===null&&$repo->state('2')['last_nsu']==='6','legacy dates attached to full history normalize without blocking');
+$c=syncController('POST',['environment'=>'2','sync_mode'=>'period','sync_date_from'=>'invalid','sync_date_to'=>'2026-12-31']);$c->national_sync();verify($c->output->status===422&&count($apiCalls)===4&&$q->state('2')['mode']==='full','invalid new selection is rejected without damaging the existing run');
+$c=syncController('GET',['environment'=>'2']);$c->national_sync_progress();verify($apiCalls===['3','4','5','6'],'GET progress remains read-only');
+$c=syncController('POST',['environment'=>'2']);$c->national_sync_process();verify($c->output->status===200&&$apiCalls===['3','4','5','6']&&$repo->list('received',['environment'=>'2'])['total']===1,'CSRF POST continuation recovers received note after 2024');
 // The new report permissions do not require the deprecated literal national_view grant.
 $db->query('CREATE TABLE IF NOT EXISTS staffpermissions(staff_id INT,feature VARCHAR(100),capability VARCHAR(100))');
 $db->query('DELETE FROM staffpermissions');$db->query('UPDATE staff SET admin=0 WHERE staffid=7');
 $syncGrants=['view','national_sync','report_issued'];foreach($syncGrants as $cap){$db->insert('staffpermissions',['staff_id'=>7,'feature'=>'nfse_nacional','capability'=>$cap]);}
 $syncAdmin=false;$syncLoggedIn=false;
-$q->run(3);$syncLoggedIn=true;verify($q->state('2')['status']==='completed'&&$repo->state('2')['last_nsu']==='6','cron without staff session completes with current synchronization grants');
-verify(array_slice($contexts,2)===['automation','automation']&&$apiCalls===['3','4','5','6'],'screen closure continues through background delegation, without restart or skipped NSU');
+$q->run(3);$syncLoggedIn=true;verify($q->state('2')['status']==='waiting'&&$repo->state('2')['last_nsu']==='6','cron without staff session completes with current synchronization grants');
+verify($contexts===['native','native','native','native']&&$apiCalls===['3','4','5','6'],'cron after screen closure respects the confirmed empty response and does not repeat the interactive batch');
 $syncLoggedIn=true;$syncAdmin=true;
 verify($repo->list('both',['environment'=>'2'])['total']===6&&$repo->list('issued',['environment'=>'2','date_from'=>'2025-01-01','date_to'=>'2025-12-31'])['total']===2,'archive contains prior notes plus 2025/2026 and later-arriving 2024 without duplicates');
 $before=count($apiCalls);$q->start('2','full');$q->run(1,true);$allowed=$q->state('2')['next_attempt_at'];$q->start('2','full');$q->run(1,true);

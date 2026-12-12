@@ -13,6 +13,7 @@ final class Config
                 'created' => ['mode' => 'disabled', 'delay_minutes' => '30', 'staff_id' => '0']],
             'automation' => ['mode' => 'disabled', 'trigger' => 'paid', 'delay_minutes' => '30', 'staff_id' => '0'],
             'ibpt_show_expired_warning' => '1', 'ibpt_allow_older_table' => '0', 'schema_auto_update' => '1',
+            'certificate_role' => 'issuer',
             'auth' => ['1' => ['method' => 'certificate', 'certificate_source' => 'automatic'], '2' => ['method' => 'certificate', 'certificate_source' => 'automatic']],
             'provider' => ['tax_id' => '', 'name' => '', 'municipality_code' => '', 'municipal_registration' => '', 'send_municipal_registration' => '0',
                 'zip' => '', 'street' => '', 'number' => '', 'complement' => '', 'district' => '', 'city' => '', 'state' => '',
@@ -122,6 +123,7 @@ final class Config
             $result['accounting_recipients'] = self::accountingRecipients($input['accounting_recipients'], $previous['accounting_recipients'] ?? []);
         }
         $result['closing_report'] = ClosingReportGroups::type($result['closing_report']);
+        CertificateAccess::mode($result);
         if (array_key_exists('monthly_closing', $input)) { $result['monthly_closing'] = MonthlySchedule::sanitize($input['monthly_closing'], $result['monthly_closing'], $result['accounting_recipients']); }
         foreach (['integration_layout' => ['1.01', '1.02', 'latest'], 'schema_auto_update' => ['0', '1'], 'show_production_environment' => ['0', '1'], 'draft_competence_default' => ['invoice_date', 'emission_date'], 'environment' => ['1', '2'], 'production_enabled' => ['0', '1'], 'use_local_certificate' => ['0', '1'], 'auto_correct_numbering' => ['0', '1'], 'ibpt_show_expired_warning' => ['0', '1'], 'ibpt_allow_older_table' => ['0', '1']] as $key => $allowed) {
             if (!in_array($result[$key], $allowed, true)) {

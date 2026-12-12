@@ -117,6 +117,7 @@
     }
 
     var activeRequests = new WeakSet();
+    var initializedPackagePanels = new WeakSet();
     var initializedRoots = new WeakSet();
     var bridgedValidators = new WeakMap();
     var invoiceRecipientForms = new WeakMap();
@@ -711,7 +712,8 @@
     async function action(button) {
         if (activeRequests.has(button)) { return; }
         var confirmation = button.dataset.nfseConfirm || (button.dataset.nfseEmission === '1' ? 'Emitir NFS-e? Os dados serão validados e a DPS será transmitida ao ambiente configurado.' : 'Confirmar esta operação?');
-        if (!await confirmInModule(button, confirmation) || activeRequests.has(button)) { return; }
+        var accessCheck = button.hasAttribute('data-nfse-access-check') && /\/check_national_access$/.test(button.dataset.nfseUrl || '');
+        if ((!accessCheck && !await confirmInModule(button, confirmation)) || activeRequests.has(button)) { return; }
         if ((button.dataset.nfseUrl || '').indexOf('/delete_recipient/') !== -1) { rememberClientTab(button.closest('.nfse-client-tab'), '#nfse-client-recipients'); }
         var preparation = button.hasAttribute('data-nfse-use-recipient') && button.closest('.nfse-invoice-panel');
         var recipientChoice = preparation && preparation.querySelector('[data-nfse-prepare-recipient]');
@@ -738,7 +740,7 @@
         if (emitting) { notify(button, 'info', 'Preparando, validando e transmitindo a NFS-e. Aguarde o retorno do ambiente nacional.'); }
         try {
             var payload = await request(button, button.dataset.nfseUrl, preparationBody);
-            notify(button, 'success', payload.message || 'Operação concluída.');
+            notify(button, accessCheck && payload.data && payload.data.verified === false ? 'info' : 'success', payload.message || 'Operação concluída.');
             if (button.dataset.nfseResult === 'municipality') {
                 var display = document.getElementById('nfse-municipality-result');
                 if (display) { display.textContent = JSON.stringify(payload.data, null, 2); display.hidden = false; }
@@ -1937,6 +1939,60 @@
         });
         document.querySelectorAll('[data-nfse-email-grid]').forEach(emailGridFilter);
         // Competence rates are rendered and paginated on the server, without DataTables defaults or AJAX.
+        document.querySelectorAll('[data-nfse-package]').forEach(function (panel) {
+            if (initializedPackagePanels.has(panel)) { return; } initializedPackagePanels.add(panel);
+            var jobId = panel.dataset.jobId || '', running = false, timer = null;
+            var startForm = panel.querySelector('.nfse-package-start'), sendForm = panel.querySelector('.nfse-package-send');
+            var labels = {national: 'Conferindo ambiente nacional', local: 'Conferindo notas do CRM', building: 'Gerando arquivos', ready: 'Arquivos prontos', sending: 'Enviando partes', sent: 'Partes aceitas pelo servidor de e-mail', failed: 'Preparação interrompida', blocked: 'Envio interrompido'};
+            function show(job) {
+                jobId = job.id; panel.dataset.jobId = jobId;
+                panel.querySelector('[data-package-progress]').textContent = (labels[job.status] || job.status) + ' · ' + job.documents + ' notas conferidas · ' + job.prepared + ' preparadas · ' + job.sent + '/' + job.parts.length + ' partes enviadas';
+                var error = panel.querySelector('[data-package-error]'); error.textContent = job.error || ''; error.hidden = !job.error;
+                var list = panel.querySelector('[data-package-parts]'); list.textContent = '';
+                if (['ready', 'sending', 'sent', 'blocked'].indexOf(job.status) !== -1) {
+                    job.parts.forEach(function (part) {
+                        var line = document.createElement('div'); line.className = 'mbot10';
+                        var link = document.createElement('a'), url = safeUrl(panel.dataset.downloadUrl);
+                        if (!url) { return; }
+                        link.href = url + '?job_id=' + encodeURIComponent(jobId) + '&part=' + Number(part.part_number);
+                        link.className = 'btn btn-default btn-sm'; link.textContent = 'Baixar parte ' + Number(part.part_number) + '/' + job.parts.length;
+                        link.setAttribute('download', ''); line.appendChild(link);
+                        var detail = document.createElement('span'); detail.className = 'text-muted small';
+                        detail.textContent = '  ' + Number(part.document_count) + ' notas · ' + (Number(part.byte_size) / 1048576).toFixed(2) + ' MB' + (part.status === 'sent' ? ' · E-mail aceito' : '');
+                        line.appendChild(detail); list.appendChild(line);
+                    });
+                }
+                if (sendForm) { sendForm.querySelector('button[type="submit"]').disabled = job.status !== 'ready' || job.documents < 1; }
+                return ['national', 'local', 'building', 'sending'].indexOf(job.status) !== -1;
+            }
+            async function process() {
+                if (!jobId || running || !panel.isConnected) { return; }
+                running = true; window.clearTimeout(timer);
+                try {
+                    var body = new FormData(); body.set('job_id', jobId);
+                    var result = await request(panel, panel.dataset.processUrl, body);
+                    if (show(result.data)) { timer = window.setTimeout(process, 300); }
+                } catch (error) {
+                    displayFailure(panel, error, false);
+                    panel.querySelector('[data-package-progress]').textContent = 'A conexão foi interrompida. Use Preparar / retomar pacote para continuar a partir da etapa salva.';
+                } finally { running = false; }
+            }
+            startForm.addEventListener('submit', async function (event) {
+                event.preventDefault(); if (running) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
+                try { var startBody = new FormData(startForm); if (event.submitter && event.submitter.name === 'new_package') { startBody.set('new_package', '1'); } var result = await request(startForm, startForm.action, startBody); if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                catch (error) { displayFailure(startForm, error, false); }
+                finally { running = false; busy(startForm, false); }
+            });
+            if (sendForm) { sendForm.addEventListener('submit', async function (event) {
+                event.preventDefault(); if (running || !jobId) { return; }
+                if (!await confirmInModule(sendForm, 'Enviar todas as partes deste pacote aos destinatários selecionados? Cada parte será enviada em um e-mail separado.')) { return; }
+                if (running) { return; } running = true; busy(sendForm, true); window.clearTimeout(timer);
+                try { var body = new FormData(sendForm); body.set('job_id', jobId); var result = await request(sendForm, sendForm.action, body); if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                catch (error) { displayFailure(sendForm, error, false); }
+                finally { running = false; busy(sendForm, false); sendForm.querySelector('button[type="submit"]').disabled = true; }
+            }); }
+            if (jobId) { timer = window.setTimeout(process, 300); }
+        });
         document.querySelectorAll('[data-nfse-sync-progress]').forEach(function (panel) {
             var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');
             var selectionEdited = false;
@@ -1964,7 +2020,7 @@
             }
             async function poll() {
                 if (!panel.isConnected || active.indexOf(panel.dataset.status) === -1) { return; }
-                var root = rootOf(panel), form = root.querySelector('[data-nfse-form="national-sync"]');
+                var root = rootOf(panel), form = root.querySelector('[data-nfse-form="national-sync"]'), pollDelay = 10000;
                 try {
                     var progressUrl = safeUrl(panel.dataset.progressUrl);
                     if (!progressUrl) { return; }
@@ -1976,11 +2032,11 @@
                         try {
                             var body = new FormData(); body.set('environment', panel.dataset.environment);
                             var processed = await request(root, panel.dataset.processUrl, body);
-                            if (processed.data && processed.data.run) { show(processed.data.run); }
+                            if (processed.data && processed.data.run) { show(processed.data.run); if (latest.status === 'pending') { pollDelay = 500; } }
                         } finally { activeRequests.delete(form); busy(form, false); }
                     }
                 } catch (ignored) { /* Cursor and queue remain authoritative; cron and the next poll can resume safely. */ }
-                if (panel.isConnected && active.indexOf(panel.dataset.status) !== -1) { window.setTimeout(poll, 10000); }
+                if (panel.isConnected && active.indexOf(panel.dataset.status) !== -1) { window.setTimeout(poll, pollDelay); }
             }
             if (active.indexOf(panel.dataset.status) !== -1) { window.setTimeout(poll, 1000); }
         });
