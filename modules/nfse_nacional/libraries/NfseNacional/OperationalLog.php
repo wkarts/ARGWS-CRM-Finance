@@ -295,13 +295,19 @@ final class OperationalLog
                 if (is_string($value)) {
                     try { $out[$key] = DistributionClient::normalizeNsu($value); } catch (\InvalidArgumentException $ignored) {}
                 }
-            } elseif (in_array($key, ['batch_item_index', 'legacy_zero_sequence_events', 'retry_attempt', 'retry_delay_seconds'], true)) {
+            } elseif (in_array($key, ['batch_item_index', 'legacy_zero_sequence_events', 'recovered_request_identity_events', 'retry_attempt', 'retry_delay_seconds'], true)) {
                 if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
             } elseif ($key === 'recovery_kind') {
                 if (is_string($value) && in_array($value, ['temporary','document','response','credentials','configuration','storage','internal'], true)) { $out[$key] = $value; }
             } elseif ($key === 'recovery_code') {
                 if (is_string($value) && preg_match('/^[A-Z0-9_]{1,64}$/D', $value)) { $out[$key] = $value; }
-            } elseif (in_array($key, ['event_sequence', 'event_id_suffix', 'event_request_number'], true)) {
+            } elseif ($key === 'event_request_id_length') {
+                if (is_int($value) && $value >= 0 && $value <= 513) { $out[$key] = $value; }
+            } elseif ($key === 'event_request_id_shape') {
+                if (is_string($value) && in_array($value, ['missing','opaque','structured'], true)) { $out[$key] = $value; }
+            } elseif ($key === 'event_identity_reason') {
+                if (is_string($value) && in_array($value, ['conflicting_identity','unverified_registered_signature'], true)) { $out[$key] = $value; }
+            } elseif (in_array($key, ['event_sequence', 'event_id_suffix', 'event_request_number', 'event_request_id_suffix'], true)) {
                 if (is_string($value) && (preg_match('/^[0-9]{1,3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }
             } elseif ($key === 'document_status_code') {
                 if (is_string($value) && (preg_match('/^[0-9]{3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }

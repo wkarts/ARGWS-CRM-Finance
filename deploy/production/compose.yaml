@@ -1,7 +1,7 @@
 name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}
 services:
   web:
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.2.9}
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.3.0}
     container_name: ${COMPOSE_PROJECT_NAME:-argws-crm-production}-web
     restart: unless-stopped
     environment:
@@ -57,7 +57,7 @@ services:
       - "./storage/caddy_data:/data"
       - "./storage/caddy_config:/config"
   company-databases:
-    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.2.9}
+    image: ${ARGWS_CRM_IMAGE:-ghcr.io/wkarts/argws-crm-finance:4.3.0}
     restart: unless-stopped
     entrypoint: ["php", "/opt/argws-crm-provisioner/configure-company-databases.php"]
     command: ["--monitor"]
