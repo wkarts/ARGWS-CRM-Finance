@@ -54,7 +54,7 @@ final class Mailer
     }
 
     /** The recipient list was selected from company settings; every address is validated again. */
-    public static function sendPackage(array $emails, string $zip, string $filename, string $month, string $environment): void
+    public static function sendPackage(array $emails, string $zip, string $filename, string $month, string $environment, array $company = []): void
     {
         if (!$emails) { throw new \InvalidArgumentException('Selecione os destinatários para o pacote mensal.'); }
         $recipients = [];
@@ -72,9 +72,9 @@ final class Mailer
             throw new \InvalidArgumentException('Competência ou ambiente do pacote inválido.');
         }
         $from = self::sender(); $mail = self::nativeMailer();
-        $label = str_replace(["\r", "\n"], ' ', trim((string) get_option('companyname')));
-        $subject = ($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . 'Documentos fiscais NFS-e — ' . substr($month, 5, 2) . '/' . substr($month, 0, 4);
-        $message = "Segue o pacote com o relatório de fechamento em PDF e os documentos fiscais da competência " . substr($month, 5, 2) . '/' . substr($month, 0, 4)
+        $company = self::packageCompany($company); $label = $company['name'];
+        $subject = ($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . PackageCompany::subject($company) . ' — Documentos fiscais NFS-e — ' . substr($month, 5, 2) . '/' . substr($month, 0, 4);
+        $message = PackageCompany::body($company, $environment) . "Segue o pacote com o relatório de fechamento em PDF e os documentos fiscais da competência " . substr($month, 5, 2) . '/' . substr($month, 0, 4)
             . ".\n\nO ZIP contém os documentos selecionados e a relação dos arquivos incluídos.\n";
         if ($environment === '2') { $message .= "\nAMBIENTE DE HOMOLOGAÇÃO — documentos sem validade jurídica.\n"; }
         if (preg_match('/_Parte([0-9]+)_de([0-9]+)\.zip$/D', $filename, $part)) {
@@ -105,16 +105,16 @@ final class Mailer
     }
 
     /** Single lightweight message; selected XML, DANFSe and closing report stay on this application's server. */
-    public static function sendPackageLink(array $emails, array $link, string $month, string $environment, int $count): void
+    public static function sendPackageLink(array $emails, array $link, string $month, string $environment, int $count, array $company = []): void
     {
         self::validatePackageLink($link);
         if (!$emails || $count < 1 || !preg_match('/^20[0-9]{2}-(?:0[1-9]|1[0-2])$/D', $month) || !in_array($environment, ['1','2'], true)) { throw new \InvalidArgumentException('Pacote mensal inválido.'); }
         foreach ($emails as $email) { if (!is_string($email) || !filter_var($email, FILTER_VALIDATE_EMAIL) || strpbrk($email, "\r\n") !== false) { throw new \InvalidArgumentException('E-mail inválido.'); } }
         $from = self::sender(); $mail = self::nativeMailer();
-        $label = str_replace(["\r", "\n"], ' ', trim((string) get_option('companyname')));
+        $company = self::packageCompany($company); $label = $company['name'];
         $period = substr($month, 5, 2) . '/' . substr($month, 0, 4);
         $expires = (new \DateTimeImmutable($link['expires_at'], new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('America/Bahia'))->format('d/m/Y H:i');
-        $message = "O pacote mensal de NFS-e de {$period} está pronto para download.\n\n{$count} notas, com os arquivos selecionados e o relatório de fechamento em PDF.\n\nBaixar pacote:\n"
+        $message = PackageCompany::body($company, $environment) . "O pacote mensal de NFS-e de {$period} está pronto para download.\n\n{$count} notas, com os arquivos selecionados e o relatório de fechamento em PDF.\n\nBaixar pacote:\n"
             . $link['url'] . "\n\nDisponível até {$expires} (horário de Brasília). Um único ZIP contém os documentos e o fechamento consolidado.\n"
             . "\nEste link dá acesso aos documentos fiscais do pacote. Compartilhe-o somente com os destinatários autorizados.\n";
         if ($environment === '2') { $message .= "\nHOMOLOGAÇÃO — documentos sem validade jurídica.\n"; }
@@ -123,10 +123,18 @@ final class Mailer
             if (is_callable([$mail, 'set_mailtype'])) { $mail->set_mailtype('text'); }
             if (is_callable([$mail, 'set_newline'])) { $mail->set_newline("\r\n"); }
             $mail->from($from, $label); $mail->to(array_values(array_unique($emails)));
-            $mail->subject(($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . 'Pacote mensal NFS-e — ' . $period);
+            $mail->subject(($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . PackageCompany::subject($company) . ' — Pacote mensal NFS-e — ' . $period);
             $mail->message($message);
             if ($mail->send() !== true) { throw new \RuntimeException('O servidor de e-mail não confirmou o envio do link.'); }
         } finally { $mail->clear(true); }
+    }
+
+    private static function packageCompany(array $company): array
+    {
+        // Legacy direct callers remain supported; the delivery service always supplies
+        // the provider bound to the package, independently of the SMTP sender's name.
+        return PackageCompany::fromSettings(['provider'=>$company ?: [
+            'name'=>get_option('companyname'), 'tax_id'=>get_option('company_vat')]]);
     }
 
     /** Check the bounded, single-disk ZIP format produced by this module's ZipBuilder. */

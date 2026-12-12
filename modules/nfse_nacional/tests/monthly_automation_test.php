@@ -26,12 +26,12 @@ final class MonthlyWorkerMail {public function clear(...$a){}public function fro
 final class MonthlyWorkerLoader {public function library($name){}}
 $workerCi=(object)['email'=>new MonthlyWorkerMail(),'load'=>new MonthlyWorkerLoader()];function &get_instance(){return $GLOBALS['workerCi'];}
 $nationalPrefix='monthly_worker_';$nationalPermissions['accounting_send']=true;$nationalOptions['smtp_email']='sender@example.invalid';
-$db=new NationalFixtureDatabase();$base=new NationalFixtureModel($db,$nationalTaxId,'');$m=new MonthlyWorkerModel($db,$base);$m->configuration['environment']='2';$m->configuration['monthly_closing']=$c;$m->configuration['accounting_recipients']=$recipients;
+$db=new NationalFixtureDatabase();$base=new NationalFixtureModel($db,$nationalTaxId,'');$m=new MonthlyWorkerModel($db,$base);$m->configuration['environment']='2';$m->configuration['provider']['name']='Empresa do fechamento automático';$m->configuration['monthly_closing']=$c;$m->configuration['accounting_recipients']=$recipients;
 $db->tables[db_prefix().'staff']=[['staffid'=>7,'active'=>1,'admin'=>1]];
 $db->tables[db_prefix().'nfse_nacional_national_documents']=[];
 function workerLocal(array $item,int $id):array{$note=new NfseDocument($item['xml']);return ['id'=>$id,'environment'=>'2','status'=>'authorized','access_key'=>$note->accessKey(),'dps_id'=>$note->dpsId(),'draft_json'=>json_encode(['competence'=>$note->dpsText('dCompet')]),'response_enc'=>$GLOBALS['m']->crypto()->encrypt($item['xml']),'fiscal_meta_json'=>'{}'];}
 $db->tables[$m->table('documents')]=[workerLocal(nationalNote(101,$nationalTaxId,'11144477735'),101),workerLocal(nationalNote(102,'11144477735',$nationalTaxId),102)];
-$sent=[];$spy=function($emails,$zip,$filename,$month,$env)use(&$sent){nationalCheck(str_contains($zip,'Fechamento_NFSe_'.$month.'.pdf'),'E-mail inclui relatório no ZIP');$sent[]=[$emails,$filename,$month,$env];};
+$sent=[];$spy=function($emails,$zip,$filename,$month,$env,$company)use(&$sent){nationalCheck($company['name']==='Empresa do fechamento automático'&&$company['tax_id']===$GLOBALS['nationalTaxId'],'Cron mensal fornece identidade fiscal da empresa ao e-mail');nationalCheck(str_contains($zip,'Fechamento_NFSe_'.$month.'.pdf'),'E-mail inclui relatório no ZIP');$sent[]=[$emails,$filename,$month,$env];};
 $capturedFilters=[];$m->configuration['closing_report']='analytical';
 $w=new MonthlyAutomation($m,function()use($m,$spy,&$capturedFilters){return new class($m,$spy,$capturedFilters){
  private $inner;private $captured;

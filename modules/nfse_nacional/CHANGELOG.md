@@ -1,3 +1,12 @@
+## 1.5.0 — 12/12/2026
+
+- O Finance 4.3.2 mantém um único ZIP e um único relatório de fechamento consolidado na tela Documentos, independentemente do tamanho do lote.
+- Corrige o download na tela do pacote mensal com rotas administrativas explícitas, evitando a colisão entre a ação interna e o controller público `Package_download`.
+- Disponibiliza ZIP e relatório salvo assim que a preparação termina; ambos permanecem acessíveis ao reabrir o pacote e após o envio, durante a validade.
+- Identifica a empresa por razão social e CPF/CNPJ no assunto e corpo dos e-mails mensais, tanto por link quanto por anexo, nos envios manuais e agendados. Mantém a competência e a identificação de homologação.
+- Exibe a empresa na página pública de download. URLs já emitidas, prazos, arquivos preparados e reenvio sem recomposição permanecem preservados.
+- Não altera emissão, sincronização ADN, NSU ou cálculos fiscais. Migração sem alteração de tabelas.
+
 ## 1.4.9 — 12/12/2026
 
 - Reutiliza pacote pronto ao reabrir a competência, sem iniciar novamente a preparação ou invalidar por notas posteriores.
