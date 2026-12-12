@@ -25,9 +25,13 @@ final class PackageQueue
                 national_ceiling BIGINT NOT NULL, local_ceiling BIGINT NOT NULL, cursor_id BIGINT NOT NULL DEFAULT 0,
                 document_count INT NOT NULL DEFAULT 0, prepared_count INT NOT NULL DEFAULT 0, part_count INT NOT NULL DEFAULT 0,
                 sent_count INT NOT NULL DEFAULT 0, rendered_count INT NOT NULL DEFAULT 0,
+                mail_request_id CHAR(32) NOT NULL DEFAULT '', summary_json TEXT NULL,
                 delivery_mode VARCHAR(12) NOT NULL DEFAULT 'attachment', retention_days INT NOT NULL DEFAULT 30, recipients_enc LONGTEXT NULL, error_message TEXT NULL,
                 created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, expires_at DATETIME NOT NULL,
                 PRIMARY KEY(id), KEY owner_jobs(scope,issuer_tax_id,staff_id,created_at), KEY expiry(expires_at)",
+            'package_mail_requests' => "id CHAR(32) NOT NULL, job_id CHAR(32) NOT NULL, scope CHAR(64) NOT NULL,
+                issuer_tax_id VARCHAR(14) NOT NULL, staff_id INT NOT NULL, recipients_hash CHAR(64) NOT NULL,
+                created_at DATETIME NOT NULL, PRIMARY KEY(id), KEY package_requests(job_id)",
             'package_items' => "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, job_id CHAR(32) NOT NULL, key_hash CHAR(64) NOT NULL,
                 payload_enc LONGTEXT NOT NULL, part_number INT NOT NULL DEFAULT 0,
                 PRIMARY KEY(id), UNIQUE KEY item_identity(job_id,key_hash), KEY pending_items(job_id,part_number,id)",
@@ -59,15 +63,17 @@ final class PackageQueue
             // A lost POST response resumes the same preparation instead of starting it again.
             $prior = $this->rows($this->owned()->where('filters_json', $encoded)->where('delegation_hash', $delegation)->where('delivery_mode', $mode)->where_in('status', ['national', 'local', 'building', 'ready', 'sending', 'sent', 'blocked'])
                 ->where('expires_at >', gmdate('Y-m-d H:i:s'))->order_by('created_at', 'desc')->limit(1)->get($this->table('jobs')));
-            if ($prior && !$fresh && in_array($prior[0]['status'], ['national', 'local', 'building', 'sending', 'blocked'], true)) { return $this->progress($prior[0]['id']); }
+            // A completed package is a retained snapshot. New notes in any month
+            // do not silently invalidate or regenerate files already prepared.
+            if ($prior && !$fresh) { return $this->progress($prior[0]['id']); }
             $nationalCeiling = $this->repository->packageCeiling($filters['environment']);
             $rows = $this->rows($this->model->db->select('id')->where('environment', $filters['environment'])->order_by('id', 'desc')->limit(1)->get($this->model->table('documents')));
-            if ($prior && !$fresh && (int) $prior[0]['national_ceiling'] === $nationalCeiling && (int) $prior[0]['local_ceiling'] === (int) ($rows[0]['id'] ?? 0)) { return $this->progress($prior[0]['id']); }
             $now = gmdate('Y-m-d H:i:s'); $id = bin2hex(random_bytes(16));
             $row = ['id' => $id, 'scope' => $this->scope, 'issuer_tax_id' => $issuer, 'staff_id' => $this->staff(), 'filters_json' => $encoded,
                 'delegation_hash' => $delegation, 'status' => 'national', 'national_ceiling' => $nationalCeiling, 'local_ceiling' => (int) ($rows[0]['id'] ?? 0),
                 'cursor_id' => 0, 'document_count' => 0, 'prepared_count' => 0, 'part_count' => 0, 'sent_count' => 0,
-                'delivery_mode' => $mode, 'retention_days' => $days, 'rendered_count' => 0, 'recipients_enc' => null, 'error_message' => null, 'created_at' => $now, 'updated_at' => $now, 'expires_at' => gmdate('Y-m-d H:i:s', time() + 7 * 86400)];
+                'delivery_mode' => $mode, 'retention_days' => $days, 'rendered_count' => 0, 'mail_request_id'=>'', 'summary_json'=>null,
+                'recipients_enc' => null, 'error_message' => null, 'created_at' => $now, 'updated_at' => $now, 'expires_at' => gmdate('Y-m-d H:i:s', time() + 7 * 86400)];
             $this->must($this->model->db->insert($this->table('jobs'), $row));
             return $this->progress($id);
         });
@@ -78,30 +84,103 @@ final class PackageQueue
         $parts = $this->rows($this->model->db->select('part_number,byte_size,document_count,status,delivery_id')->where('job_id', $id)->order_by('part_number', 'asc')->get($this->table('parts')));
         $rendered = $this->isLink($job) ? (int) ($job['rendered_count'] ?? 0) : $this->model->db->where('job_id', $id)->where('chunk_number', 1)->count_all_results($this->table('renders'));
         if ($rendered === false) { throw new \RuntimeException('Não foi possível consultar os arquivos preparados.'); }
+        $summary = null;
+        if (in_array($job['status'], ['building', 'ready', 'sending', 'sent', 'blocked'], true) || ($job['status'] === 'failed' && $parts)) {
+            $summary = $this->jobSummary($job);
+            unset($summary['saved_package']);
+        }
         return ['id' => $id, 'delivery_mode' => $job['delivery_mode'] ?? 'attachment', 'retention_days' => (int) ($job['retention_days'] ?? 30), 'status' => $job['status'], 'rendered' => (int) $rendered, 'filters' => json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR),
             'documents' => (int) $job['document_count'], 'prepared' => (int) $job['prepared_count'], 'sent' => (int) $job['sent_count'],
-            'email_requested' => !empty($job['recipients_enc']), 'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts,
-            'summary' => (in_array($job['status'], ['building', 'ready', 'sending', 'sent', 'blocked'], true)
-                || ($job['status'] === 'failed' && $parts)) ? $this->summary($id) : null];
+            'email_requested' => !empty($job['recipients_enc']), 'mail_request_id'=>$job['mail_request_id'] ?? '',
+            'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts,
+            'summary' => $summary];
     }
     public function recent(array $filters): array
     {
         $filters = MonthlyPackage::filters($filters);
-        $rows = $this->rows($this->owned()->where('expires_at >', gmdate('Y-m-d H:i:s'))->order_by('created_at', 'desc')->limit(20)->get($this->table('jobs')));
-        return array_values(array_filter(array_map(function ($row) use ($filters) {
-            return json_decode($row['filters_json'], true) === $filters ? ['id' => $row['id'], 'status' => $row['status']] : null;
-        }, $rows)));
+        if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
+        // settings() executes SQL on the same query builder. Read it before applying job filters.
+        $mode = PackageLinks::mode($this->model->settings());
+        $rows = $this->rows($this->owned()->where('filters_json', json_encode($filters, JSON_THROW_ON_ERROR))
+            ->where('delegation_hash', '')->where('delivery_mode', $mode)
+            ->where('expires_at >', gmdate('Y-m-d H:i:s'))->order_by('created_at', 'desc')->limit(1)->get($this->table('jobs')));
+        return array_map(static fn($row) => ['id'=>$row['id'], 'status'=>$row['status']], $rows);
+    }
+    /** Read the retained composition, without scanning/re-rendering current fiscal archives. */
+    public function summary(string $id): ?array
+    {
+        $job = $this->job($id);
+        if (!in_array($job['status'], ['ready','sending','sent','blocked'], true)) { return null; }
+        return $this->jobSummary($job);
+    }
+    private function jobSummary(array $job): array
+    {
+        return !empty($job['summary_json']) ? json_decode($job['summary_json'], true, 16, JSON_THROW_ON_ERROR) : $this->snapshotSummary($job);
+    }
+    private function snapshotSummary(array $job): array
+    {
+        $summary = ['total'=>0, 'issued'=>0, 'received'=>0, 'cancelled'=>0, 'local'=>0, 'national'=>0, 'saved_package'=>true];
+        $after = '';
+        do {
+            $query = $this->model->db->where('job_id', $job['id']);
+            if ($after !== '') { $query->where('key_hash >', $after); }
+            $rows = $this->rows($query->order_by('key_hash', 'asc')->limit(200)->get($this->table('items')));
+            foreach ($rows as $row) {
+                $doc = $this->decode($row['payload_enc']); $after = $row['key_hash']; ++$summary['total'];
+                if (in_array($doc['direction'], ['issued','both'], true)) { ++$summary['issued']; }
+                if (in_array($doc['direction'], ['received','both'], true)) { ++$summary['received']; }
+                if ($doc['status'] === 'cancelled') { ++$summary['cancelled']; }
+                ++$summary[$doc['source']];
+            }
+        } while (count($rows) === 200);
+        if ($summary['total'] !== (int) $job['document_count']) { throw new \RuntimeException('A composição salva do pacote está incompleta.'); }
+        return $summary;
     }
     /** One user action authorizes preparation and delivery; no API/ADN call is involved. */
-    public function enqueueSend(array $filters, array $recipientIds): array
+    public function enqueueSend(array $filters, array $recipientIds, string $requestId = '', string $jobId = ''): array
     {
         $this->assertSend(); $recipients = $this->delivery->recipients($recipientIds); Mailer::assertReady();
+        if ($requestId !== '') {
+            if (!preg_match('/^[a-f0-9]{32}$/D', $requestId)) { throw new \InvalidArgumentException('Solicitação de envio inválida.'); }
+            if ($jobId === '') { $jobId = $this->start($filters)['id']; }
+            $job = $this->job($jobId); $normalized = MonthlyPackage::filters($filters);
+            if ($normalized['report_type'] === '') { $normalized['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
+            if (json_decode($job['filters_json'], true) !== $normalized) { throw new \RuntimeException('O pacote selecionado pertence a outros filtros. Reabra a competência.'); }
+            return $this->requestSend($jobId, $recipientIds, $requestId);
+        }
         $progress = $this->start($filters); $job = $this->job($progress['id']);
-        // A new recipient selection is a new explicit delivery, never a mutation of an old one.
+        // Compatibility with older callers: changing recipients reuses the retained artifacts.
         if (!empty($job['recipients_enc']) && $this->decode($job['recipients_enc']) !== $recipients) {
-            $progress = $this->start($filters, true);
+            return $this->requestSend($progress['id'], $recipientIds, bin2hex(random_bytes(16)));
         }
         return $this->send($progress['id'], $recipientIds);
+    }
+    /** Explicit send/resend intent. Replaying the same POST never repeats SMTP or rebuilds files. */
+    private function requestSend(string $id, array $recipientIds, string $requestId): array
+    {
+        return $this->model->lock('package:' . $id, function () use ($id, $recipientIds, $requestId) {
+            $job = $this->job($id); $recipients = $this->delivery->recipients($recipientIds);
+            $hash = hash('sha256', json_encode($recipients, JSON_THROW_ON_ERROR));
+            $prior = $this->rows($this->model->db->where('id', $requestId)->get($this->table('mail_requests')));
+            if ($prior) {
+                $r = $prior[0];
+                if ($r['job_id'] !== $id || $r['scope'] !== $this->scope || $r['issuer_tax_id'] !== $job['issuer_tax_id']
+                    || (int) $r['staff_id'] !== $this->staff() || !hash_equals($r['recipients_hash'], $hash)) { throw new \RuntimeException('A solicitação de envio já está vinculada a outra seleção.', 409); }
+                return $this->progress($id);
+            }
+            if (!in_array($job['status'], ['national','local','building','ready','sent'], true)
+                || (!empty($job['recipients_enc']) && $job['status'] !== 'sent')) {
+                throw new \RuntimeException('Já existe um envio em andamento ou sem confirmação. Aguarde e consulte o histórico.', 409);
+            }
+            if (($job['delegation_hash'] ?? '') !== '') { throw new \RuntimeException('Este envio pertence ao fechamento automático. Aguarde a conclusão.', 409); }
+            $this->transaction(function () use (&$job, $id, $requestId, $recipients, $hash) {
+                $this->must($this->model->db->insert($this->table('mail_requests'), ['id'=>$requestId, 'job_id'=>$id,
+                    'scope'=>$this->scope, 'issuer_tax_id'=>$job['issuer_tax_id'], 'staff_id'=>$this->staff(), 'recipients_hash'=>$hash, 'created_at'=>gmdate('Y-m-d H:i:s')]));
+                $this->write($job, ['mail_request_id'=>$requestId, 'recipients_enc'=>$this->encode($recipients), 'sent_count'=>0,
+                    'status'=>in_array($job['status'], ['ready','sent'], true) && (int) $job['document_count'] > 0 ? 'sending' : $job['status'], 'error_message'=>null]);
+            }, $job);
+            return $this->progress($id);
+        });
     }
     /** Short local collection/rendering slices, or one bounded ZIP/SMTP operation. */
     public function process(string $id): array
@@ -169,8 +248,16 @@ final class PackageQueue
             if ($reportOnly) { $allowed[] = 'building'; }
             if (!in_array($job['status'], $allowed, true)) { throw new \RuntimeException('Aguarde a conferência completa da seleção.'); }
             if (!$reportOnly && (int) $job['prepared_count'] !== (int) $job['document_count']) { throw new \RuntimeException('Aguarde a preparação completa do pacote.'); }
-            $documents = $this->snapshotDocuments($job);
             $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
+            if ($reportOnly && $job['status'] !== 'building') {
+                if ((int) $job['part_count'] === 1) { return $this->savedReport($id, 1); }
+                if ($this->isLink($job)) {
+                    $name = 'Fechamento_NFSe_' . $filters['month'] . '.pdf';
+                    $files = new PackageFiles($this->model, $id);
+                    return ['bytes' => $files->consolidatedReport($this->linkParts($job), $name), 'filename' => $name];
+                }
+            }
+            $documents = $this->snapshotDocuments($job);
             if ($reportOnly) { return $this->package->closingSnapshot($filters, $documents); }
             if ($this->isLink($job)) {
                 $this->package->verifySnapshot($documents);
@@ -229,26 +316,6 @@ final class PackageQueue
         }
     }
 
-    /** Count the immutable, deduplicated selection without reloading XML or rendering PDFs. */
-    private function summary(string $id): array
-    {
-        $summary = ['total' => 0, 'issued' => 0, 'received' => 0, 'cancelled' => 0, 'local' => 0, 'national' => 0];
-        $after = '';
-        do {
-            $query = $this->model->db->where('job_id', $id);
-            if ($after !== '') { $query->where('key_hash >', $after); }
-            $rows = $this->rows($query->order_by('key_hash', 'asc')->limit(100)->get($this->table('items')));
-            foreach ($rows as $row) {
-                $after = $row['key_hash']; $document = $this->decode($row['payload_enc']);
-                ++$summary['total'];
-                if (in_array($document['direction'], ['issued', 'both'], true)) { ++$summary['issued']; }
-                if (in_array($document['direction'], ['received', 'both'], true)) { ++$summary['received']; }
-                if ($document['status'] === 'cancelled') { ++$summary['cancelled']; }
-                ++$summary[$document['source']];
-            }
-        } while (count($rows) === 100);
-        return $summary;
-    }
     /** Native cron may resume only jobs initiated by a still-authorized staff member. */
     public function cron(): void
     {
@@ -297,7 +364,7 @@ final class PackageQueue
                 if ($this->isLink($job)) { (new PackageFiles($this->model, $job['id']))->remove(); }
                 $this->transaction(function () use ($job) {
                     if ($this->isLink($job)) { $this->must($this->model->db->where('job_id', $job['id'])->where('scope', $this->scope)->delete($this->table('links'))); }
-                    foreach (['items', 'parts', 'chunks', 'renders'] as $suffix) { $this->must($this->model->db->where('job_id', $job['id'])->delete($this->table($suffix))); }
+                    foreach (['items', 'parts', 'chunks', 'renders', 'mail_requests'] as $suffix) { $this->must($this->model->db->where('job_id', $job['id'])->delete($this->table($suffix))); }
                     $this->must($this->model->db->where('id', $job['id'])->where('scope', $this->scope)->where('issuer_tax_id', $job['issuer_tax_id'])->delete($this->table('jobs')));
                 }, $job);
             });
@@ -390,7 +457,11 @@ final class PackageQueue
             if ($documents && $bytes + $docBytes > $partLimit) { break; }
             $documents[] = $doc; $chosen[] = (int) $row['id']; $bytes += $docBytes;
         }
-        if (!$documents) { $this->write($job, ['status' => 'ready']); return; }
+        if (!$documents) {
+            $this->write($job, ['status'=>'ready', 'summary_json'=>json_encode($this->snapshotSummary($job), JSON_THROW_ON_ERROR),
+                'expires_at'=>gmdate('Y-m-d H:i:s', time() + (int) ($job['retention_days'] ?? 30) * 86400)]);
+            return;
+        }
         // Reduce a part by actual bytes, never by an arbitrary document count.
         while (true) {
             try { $package = $this->package->buildSnapshot($filters, $documents, fn($doc) => $files ? $this->filePdf($files, $doc) : $this->renderPayload($job['id'], $doc), compression: $linked ? 1 : 6, indexed: $linked); }
@@ -427,7 +498,13 @@ final class PackageQueue
             }
             $this->must($this->model->db->where('job_id', $job['id'])->where_in('id', $chosen)->where('part_number', 0)->update($this->table('items'), ['part_number' => $number]));
             $prepared = (int) $job['prepared_count'] + count($chosen);
-            $this->write($job, ['part_count' => $number, 'prepared_count' => $prepared, 'status' => $prepared === (int) $job['document_count'] ? 'ready' : 'building']);
+            $complete = $prepared === (int) $job['document_count'];
+            $changes = ['part_count'=>$number, 'prepared_count'=>$prepared, 'status'=>$complete ? 'ready' : 'building'];
+            if ($complete) {
+                $changes['summary_json'] = json_encode($this->snapshotSummary($job), JSON_THROW_ON_ERROR);
+                $changes['expires_at'] = gmdate('Y-m-d H:i:s', time() + (int) ($job['retention_days'] ?? 30) * 86400);
+            }
+            $this->write($job, $changes);
         }, $job);
         if ($files && $filters['format'] !== 'xml') {
             // The committed ZIP is now authoritative for this preparation. A failed cache
@@ -469,11 +546,12 @@ final class PackageQueue
         if ($number > (int) $job['part_count']) { $this->write($job, ['status' => 'sent']); return; }
         $part = $this->part($job['id'], $number); $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
         // Recover an accepted SMTP delivery even if a worker died before updating the job.
-        $result = $this->delivery->resultFor($filters, $part['fingerprint'], $ids);
+        $fingerprint = $this->mailFingerprint($job, $part['fingerprint']);
+        $result = $this->delivery->resultFor($filters, $fingerprint, $ids);
         if ($result && $result['status'] !== 'sent') { throw new \RuntimeException('A parte ' . $number . ' possui tentativa SMTP sem confirmação. As partes já aceitas não serão reenviadas. Confira o histórico SMTP.'); }
         if (!$result) {
             $documents = $this->partDocuments($job['id'], $number); $payload = $this->partPayload($job, $part);
-            $result = $this->delivery->deliverPrepared($filters, $part['fingerprint'], $ids, $payload, fn() => $this->package->verifySnapshot($documents));
+            $result = $this->delivery->deliverPrepared($filters, $fingerprint, $ids, $payload, fn() => $this->package->verifySnapshot($documents));
         }
         $this->transaction(function () use (&$job, $number, $result) {
             $this->must($this->model->db->where('job_id', $job['id'])->where('part_number', $number)->update($this->table('parts'), ['status' => 'sent', 'delivery_id' => $result['id']]));
@@ -526,7 +604,7 @@ final class PackageQueue
         if ($this->delivery->recipients($ids) !== $recipients) { throw new \RuntimeException('Os destinatários mudaram. Confira o envio.'); }
         $parts = $this->linkParts($job);
         $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
-        $fingerprint = hash('sha256', 'monthly-link-v1:' . json_encode([$job['id'], $filters, array_column($parts, 'fingerprint')], JSON_THROW_ON_ERROR));
+        $fingerprint = $this->mailFingerprint($job, hash('sha256', 'monthly-link-v1:' . json_encode([$job['id'], $filters, array_column($parts, 'fingerprint')], JSON_THROW_ON_ERROR)));
         $result = $this->delivery->resultFor($filters, $fingerprint, $ids);
         if ($result && $result['status'] !== 'sent') { throw new \RuntimeException('O envio anterior está sem confirmação SMTP. Confira o histórico antes de reenviar.'); }
         if (!$result) {
@@ -554,7 +632,6 @@ final class PackageQueue
         $job = $this->job($id); $part = $this->part($id, $number);
         if (($part['storage'] ?? '') !== 'file') { return $this->download($id, $number); }
         if (!in_array($job['status'], ['ready','sending','sent','blocked'], true)) { throw new \RuntimeException('Aguarde a conferência completa do pacote.'); }
-        $this->package->verifySnapshot($this->partDocuments($id, $number));
         $files = new PackageFiles($this->model, $id); $name = 'part-' . $number;
         $lease = $files->lease();
         try { $files->verify($name, (int) $part['byte_size'], $part['sha256']); }
@@ -568,6 +645,23 @@ final class PackageQueue
         $rows = $this->rows($this->owned()->where('id', $id)->get($this->table('jobs')));
         if (!$rows || $rows[0]['expires_at'] <= gmdate('Y-m-d H:i:s')) { throw new \RuntimeException('Pacote indisponível ou expirado. Prepare novamente os arquivos.', 404); }
         return $rows[0];
+    }
+    private function mailFingerprint(array $job, string $original): string
+    {
+        return empty($job['mail_request_id']) ? $original : hash('sha256', 'monthly-explicit-v1:' . $job['id'] . ':' . $job['mail_request_id'] . ':' . $original);
+    }
+    public function savedReport(string $id, int $number): array
+    {
+        $this->assertAccess();
+        if (!nfse_nacional_can('report_export')) { throw new \RuntimeException('Sem permissão para baixar arquivos.', 403); }
+        $job = $this->job($id);
+        if (!in_array($job['status'], ['ready','sending','sent','blocked'], true)) { throw new \RuntimeException('Aguarde a preparação do pacote.'); }
+        $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
+        $name = 'Fechamento_NFSe_' . $filters['month'] . '.pdf';
+        $payload = $this->partPayload($job, $this->part($id, $number));
+        $bytes = ZipBuilder::storedEntry($payload['bytes'], $name);
+        if (!str_starts_with($bytes, '%PDF-')) { throw new \RuntimeException('Relatório inválido.'); }
+        return ['bytes'=>$bytes, 'filename'=>substr($name, 0, -4) . ((int) $job['part_count'] > 1 ? '_Parte' . $number : '') . '.pdf'];
     }
     private function owned()
     {

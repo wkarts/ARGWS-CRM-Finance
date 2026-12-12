@@ -23,7 +23,7 @@ class Package_download extends App_Controller
                 \NfseNacional\PackageDownload::send($payload); exit;
             }
             $manifest = $links->resolve((string) $token);
-            $this->load->view('nfse_nacional/package_download', ['package'=>$manifest]);
+            $this->load->view('nfse_nacional/package_download', ['package'=>$manifest, 'download_token'=>(string) $token]);
         } catch (Throwable $error) {
             // Never expose token, filesystem paths, SQL, document contents or company configuration.
             show_error('Link indisponível ou expirado. Solicite um novo pacote ao remetente.', $error->getCode() === 416 ? 416 : 404);

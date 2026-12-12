@@ -29,6 +29,20 @@ try {
  publicCheck147(publicGet147($url,'POST')['status']===405,'public endpoint cannot mutate with POST');
  publicCheck147(publicGet147($url.'?part[]=1')['status']===404,'non scalar part rejected');
  publicCheck147(publicGet147(str_replace($token,str_repeat('0',64),$url))['status']===404,'wrong token cannot access the package');
+ // Follow the rendered download button with one or multiple encrypted blocks.
+ $testRoutes = static function (array $data147, string $expected) use ($config147, $address, $token): void {
+    foreach (['/tenant-a/index.php/','/entry?__pme_route=/tenant-a/'] as $routeBase) {
+     $data147['route_base']=$routeBase;file_put_contents($config147,json_encode($data147));
+     $entry='http://'.$address.$routeBase.'nfse_nacional/package_download/index/'.$token;
+     $page=publicGet147($entry);publicCheck147($page['status']===200,'public company page without a login: '.$routeBase);
+     $dom=new DOMDocument();@$dom->loadHTML($page['body']);$anchor=$dom->getElementsByTagName('a')->item(0);
+     publicCheck147($anchor!==null,'download link rendered');
+     $target=str_replace('https://'.$address,'http://'.$address,$anchor->getAttribute('href'));
+     $download=publicGet147($target);publicCheck147($download['status']===200&&$download['body']===$expected,'rendered company link downloads exact ZIP: '.$routeBase);
+     $partial=publicGet147($target,'GET','Range: bytes=10-29');publicCheck147($partial['status']===206&&$partial['body']===substr($expected,10,20),'company route supports resumed download');
+    }
+ };
+ $testRoutes($data147, $bytes);
 
  // Two independently encrypted parts must behave as one ordinary ZIP, including cross-part Range.
  $full = new ZipBuilder(); $end = new ZipBuilder(); $layout = []; $parts = [];
@@ -59,6 +73,7 @@ try {
  $r = publicGet147($url . '?part=all', 'GET', 'Range: bytes=' . $from . '-' . ($from + 10));
  publicCheck147($r['status'] === 206 && $r['body'] === substr($combined, $from, 11), 'HTTP range across two encrypted blocks');
  publicCheck147(publicGet147($url . '?part=2')['status'] === 404, 'internal blocks not selectable by the recipient');
+ $testRoutes($data147, $combined);
  $data147['tables']['public147_nfse_nacional_package_links'][0]['expires_at']='2000-01-01 00:00:00';file_put_contents($config147,json_encode($data147));
  publicCheck147(publicGet147($url)['status']===404&&publicGet147($url.'?part=1')['status']===404,'expired token denies page and download before cron cleanup');
  echo "OK: $checks verificações HTTP reais do controller público, streaming, HEAD, Range e expiração.\n";

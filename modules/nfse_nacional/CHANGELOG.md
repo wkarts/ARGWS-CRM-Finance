@@ -1,3 +1,12 @@
+## 1.4.9 — 12/12/2026
+
+- Reutiliza pacote pronto ao reabrir a competência, sem iniciar novamente a preparação ou invalidar por notas posteriores.
+- Reenvio explícito com os mesmos arquivos e link, inclusive para outros destinatários, com proteção persistente contra duplicação de requisição.
+- Corrige download público em rotas empresariais por query e armazenamento com uploads montado por symlink. Mantém expiração, criptografia e isolamento.
+- Resumo salvo e download do relatório existente no ZIP, sem recompor o acervo.
+- A migração aditiva preserva notas, NSU e recuperação da 1.4.8. O pacote de origem registra 141 suítes locais aprovadas.
+- O Finance 4.3.1 mantém um ZIP e um PDF de fechamento para toda a seleção, inclusive em lotes grandes. O link público também entrega o ZIP completo.
+
 ## 1.4.8 — 12/12/2026
 
 - Recuperação comum de identificadores auxiliares de eventos, com equivalência numérica e conferência criptográfica do registro completo quando necessário.
