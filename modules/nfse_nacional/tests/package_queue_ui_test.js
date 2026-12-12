@@ -42,7 +42,7 @@ async function tick(ms=300){const entry=[...timers].find(([,v])=>v.ms===ms&&v.fn
  assert.equal(calls.length,failedCount+1);assert.equal(calls.at(-1).method,'GET','lê confirmação persistida antes de repetir POST');
  assert(d.querySelector('[data-package-progress]').textContent.includes('2/2 e-mails aceitos'));
  assert(![...timers.values()].some(t=>t.fn.name==='process'),'envio concluído para o processamento');
- const links=[...d.querySelectorAll('[data-package-parts] a')];assert.equal(links.length,2);assert(links.every(a=>a.href.includes('/package_download?job_id='+id)&&a.hasAttribute('download')));
+ const links=[...d.querySelectorAll('[data-package-parts] a')];assert.equal(links.length,1);assert.equal(links[0].textContent,'Baixar pacote');assert(!links[0].href.includes('part='));assert(links.every(a=>a.href.includes('/package_download?job_id='+id)&&a.hasAttribute('download')));
  const fresh=start.querySelector('[name="new_package"]');phase='ready';start.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:fresh}));await settle();assert.equal(calls.at(-1).body.get('new_package'),'1');assert.equal(calls.at(-1).body.get('fixture_csrf'),'recovered-token');
  await tick();assert(![...timers.values()].some(t=>t.fn.name==='process'),'download não inicia e-mail');
  assert(calls.every(c=>!c.url.includes('national_sync')&&!c.url.includes('adn.')),'composição usa acervo local');

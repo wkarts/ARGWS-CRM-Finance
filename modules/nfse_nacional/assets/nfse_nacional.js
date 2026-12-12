@@ -1964,30 +1964,25 @@
                 }
                 var summaryStatus = summaryPanel && summaryPanel.querySelector('[data-package-summary-status]');
                 if (summaryStatus) {
-                    summaryStatus.textContent = complete
-                        ? (job.parts.length > 1 ? 'Cada relatório corresponde aos documentos da respectiva parte do pacote.' : (job.documents === 0 ? 'Nenhum documento encontrado para esta seleção.' : ''))
-                        : (job.status === 'failed' ? 'Preparação interrompida.' : 'Preparação em andamento.')
-                            + (job.parts.length ? ' As partes concluídas já estão disponíveis; o pacote completo ainda não está pronto.' : ' Os downloads aparecem conforme os arquivos ficam prontos.');
+                    summaryStatus.textContent = complete ? (job.documents === 0 ? 'Nenhum documento encontrado para esta seleção.' : '')
+                        : (job.status === 'failed' ? 'Preparação interrompida. Retome ou refaça o pacote.' : 'Preparação do pacote completo em andamento.');
                 }
-                if (['building', 'ready', 'sending', 'sent', 'blocked', 'failed'].indexOf(job.status) !== -1 && panel.dataset.canDownload !== '0') {
-                    job.parts.forEach(function (part) {
-                        var line = document.createElement('div'); line.className = 'mbot10';
-                        var link = document.createElement('a'), url = safeUrl(panel.dataset.downloadUrl);
-                        if (!url) { return; }
-                        link.href = url + '?job_id=' + encodeURIComponent(jobId) + '&part=' + Number(part.part_number);
-                        link.className = 'btn btn-default btn-sm'; link.textContent = complete && job.parts.length === 1 ? 'Baixar pacote' : 'Baixar parte ' + Number(part.part_number) + (complete ? '/' + job.parts.length : '');
-                        link.setAttribute('download', ''); line.appendChild(link);
+                var url = safeUrl(panel.dataset.downloadUrl);
+                var canDownload = panel.dataset.canDownload !== '0';
+                if (url && canDownload && job.documents > 0) {
+                    var downloadUrl = url + '?job_id=' + encodeURIComponent(jobId);
+                    if (complete) {
+                        var link = document.createElement('a'); link.className = 'btn btn-default btn-sm';
+                        link.href = downloadUrl; link.textContent = 'Baixar pacote'; link.setAttribute('download', '');
+                        list.appendChild(link);
                         var detail = document.createElement('span'); detail.className = 'text-muted small';
-                        detail.textContent = '  ' + Number(part.document_count) + ' notas · ' + (Number(part.byte_size) / 1048576).toFixed(2) + ' MB' + (part.status === 'sent' ? ' · E-mail aceito' : '');
-                        line.appendChild(detail); list.appendChild(line);
-                        if (reports) {
-                            var reportLine = document.createElement('div'); reportLine.className = 'mbot10';
-                            var reportLink = document.createElement('a'); reportLink.className = 'btn btn-default';
-                            reportLink.href = link.href + '&kind=pdf'; reportLink.setAttribute('download', '');
-                            reportLink.textContent = complete && job.parts.length === 1 ? 'Baixar relatório de fechamento' : 'Baixar relatório de fechamento — parte ' + Number(part.part_number) + (complete ? '/' + job.parts.length : '');
-                            reportLine.appendChild(reportLink); reports.appendChild(reportLine);
-                        }
-                    });
+                        detail.textContent = ' ' + Number(job.documents) + ' notas'; list.appendChild(detail);
+                    }
+                    if (reports && (complete || job.status === 'building')) {
+                        var reportLink = document.createElement('a'); reportLink.className = 'btn btn-default';
+                        reportLink.href = downloadUrl + '&kind=pdf'; reportLink.textContent = 'Baixar relatório de fechamento';
+                        reportLink.setAttribute('download', ''); reports.appendChild(reportLink);
+                    }
                 }
                 var originalReport = summaryPanel && summaryPanel.querySelector('[data-package-original-report]');
                 if (originalReport) { originalReport.hidden = !!(reports && reports.childElementCount); }

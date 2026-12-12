@@ -53,7 +53,7 @@ const pages=[];
  env=await page({noSend:true,large:true});pages.push(env);assert.equal(env.calls.length,1);assert(env.calls[0].url.endsWith('/package_start'));
  assert(!env.d.querySelector('.nfse-package-email'));await env.tick();assert(env.d.querySelector('[data-package-parts] a'));localOnly(env);
 
- // The original four cards remain visible for large selections; completed parts are usable during preparation.
+ // The original four cards remain visible for large selections; one complete download replaces every internal e-mail part.
  env=await page({large:true,noRecipients:true});pages.push(env);
  assert.deepEqual([...env.d.querySelectorAll('.panel-body > h5')].map(el=>el.textContent.trim()),['Selecionar documentos','Pacote mensal — 11/2026','Conferência do pacote — 11/2026','Histórico de envio']);
  assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'—');
@@ -62,23 +62,24 @@ const pages=[];
  const summary={total:164,issued:160,received:4,cancelled:2,local:10,national:154};
  env.handler=()=>reply(job('building',{documents:164,prepared:125,rendered:164,parts:[part],summary}));await env.tick();
  for(const [key,value] of Object.entries(summary))assert.equal(env.d.querySelector('[data-package-count="'+key+'"]').textContent,String(value));
- link=env.d.querySelector('[data-package-parts] a');assert.equal(link.textContent,'Baixar parte 1');assert(link.href.includes('part=1'));
- let reportLink=env.d.querySelector('[data-package-reports] a');assert.equal(reportLink.textContent,'Baixar relatório de fechamento — parte 1');assert(reportLink.href.endsWith('&kind=pdf'));
- assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('pacote completo ainda não está pronto'));
+ assert(!env.d.querySelector('[data-package-parts] a'),'não oferece ZIP parcial como pacote completo');
+ let reportLink=env.d.querySelector('[data-package-reports] a');assert.equal(reportLink.textContent,'Baixar relatório de fechamento');assert(reportLink.href.endsWith('&kind=pdf'));assert(!reportLink.href.includes('part='),'relatório cobre toda a seleção');
+ assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('pacote completo em andamento'));
  const parts=[part,{...part,part_number:2,document_count:39}];
  env.handler=()=>reply(job('ready',{documents:164,prepared:164,parts,summary}));await env.tick();
- assert.deepEqual([...env.d.querySelectorAll('[data-package-parts] a')].map(el=>el.textContent),['Baixar parte 1/2','Baixar parte 2/2']);
- assert.equal(env.d.querySelectorAll('[data-package-reports] a').length,2);
- assert(env.d.querySelector('[data-package-summary-status]').textContent.includes('respectiva parte'));
+ assert.deepEqual([...env.d.querySelectorAll('[data-package-parts] a')].map(el=>el.textContent),['Baixar pacote']);
+ assert.equal(env.d.querySelectorAll('[data-package-reports] a').length,1);
+ assert(!env.d.querySelector('[data-package-summary]').textContent.includes('parte 1'));
+ assert(!env.d.querySelector('[data-package-parts] a').href.includes('part='));
  localOnly(env);
  // Refreshing progress does not retain totals from an older selection.
  env.handler=()=>reply(job('national'));
  env.submit(env.d.querySelector('.nfse-package-start'),env.d.querySelector('[name="new_package"]'));await settle();
  assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'—');
  assert(!env.d.querySelector('[data-package-reports] a'));
- // Failed preparation retains completed parts; export permission is also respected by the interface.
+ // Failed preparation never presents partial files as a complete package; export permission is also respected by the interface.
  env=await page({large:true,handler:()=>reply(job('failed',{error:'Preparação interrompida',parts:[part],summary}))});pages.push(env);
- assert(env.d.querySelector('[data-package-parts] a'));assert(env.d.querySelector('[data-package-reports] a'));
+ assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('[data-package-reports] a'));
  env=await page({large:true,noExport:true,handler:()=>reply(job('ready',{parts,summary}))});pages.push(env);
  assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('[data-package-reports] a'));
  assert.equal(env.d.querySelector('[data-package-count="total"]').textContent,'164');
@@ -115,5 +116,5 @@ const pages=[];
  env=await page({noRecipients:true,handler:()=>reply(null,'failed-token',403)});pages.push(env);
  assert.equal(env.calls.length,1);assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('.nfse-package-start button').disabled);
  assert(![...env.timers.values()].some(t=>t.fn.name==='process'));
- console.log('OK: ZIP automático após conferir, sem destinatário/sem envio, grandes seleções, reutilização, download visível, envio durante preparação, cancelamento e estados vazios/falhos.');
+ console.log('OK: ZIP automático após conferir, sem destinatário/sem envio, grandes seleções, reutilização, download único e fechamento completo, envio durante preparação, cancelamento e estados vazios/falhos.');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>pages.forEach(env=>env.dom.window.close()));

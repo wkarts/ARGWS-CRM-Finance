@@ -108,12 +108,23 @@ verify(!$other->table_exists($renders), '143 does not touch another company data
 // The 144 parser compatibility update is also a version-only migration.
 $before144 = $completeSnapshot();
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(144);
 verify($marker() === '1.4.3' && $completeSnapshot() === $before144, 'failed 144 marker write preserves data and schema');
-verify((string) $runner->to_latest() === '144' && $marker() === '1.4.4', 'native runner persists version 144 after retry');
-verify($runner->to_latest() === true, '144 upgrade is idempotent');
+verify((string) $runner->version(144) === '144' && $marker() === '1.4.4', 'native runner persists version 144 after retry');
+verify($runner->version(144) === true, '144 upgrade is idempotent');
 (new Migration_Version_144())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $before144, '144 upgrade, replay and reactivation preserve every business table');
 verify(!$other->table_exists($renders), '144 leaves another company database untouched');
-echo "OK: $case — upgrades 141→142→143→144, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+// Restore complete downloads without changing stored jobs or fiscal records.
+$before145 = $completeSnapshot();
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($marker() === '1.4.4' && $completeSnapshot() === $before145, 'failed 145 tracking preserves all data');
+verify((string) $runner->to_latest() === '145' && $marker() === '1.4.5', 'native runner persists 145 after retry');
+verify($runner->to_latest() === true, '145 is idempotent');
+(new Migration_Version_145())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $before145, '145 replay preserves fiscal records and existing packages');
+verify(!$other->table_exists($renders), '145 preserves the other company');
+echo "OK: $case — upgrades 141→142→143→144→145, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
