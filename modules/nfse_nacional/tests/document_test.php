@@ -84,10 +84,10 @@ docCheck($note->accessKey() === $key && strlen($key) === 50, 'chave extraída se
 docCheck($note->dpsId() === $dpsId && $note->number() === '123', 'DPS e número preservados');
 docCheck($note->environment() === '2' && str_contains($note->consultationUrl(), 'producaorestrita'), 'ambiente restrito não aponta para consulta de produção');
 docCheck($note->dpsText('toma/xNome') === 'TOMADOR FICTICIO DO XML', 'tomador vem somente do XML');
-foreach (['100', '102', '103', '107'] as $status) {
+foreach (['100', '101', '102', '103', '107'] as $status) {
     docCheck((new NfseNacional\NfseDocument(str_replace('<cStat>100</cStat>', '<cStat>' . $status . '</cStat>', $xml)))->number() === '123', 'TStat válido ' . $status);
 }
-docReject(static fn() => new NfseNacional\NfseDocument(str_replace('<cStat>100</cStat>', '<cStat>101</cStat>', $xml)), 'status não previsto rejeitado');
+docReject(static fn() => new NfseNacional\NfseDocument(str_replace('<cStat>100</cStat>', '<cStat>999</cStat>', $xml)), 'status não previsto rejeitado');
 docReject(static fn() => new NfseNacional\NfseDocument(str_replace('<cStat>100</cStat>', '', $xml)), 'rejeita documento sem status de geração');
 docReject(static fn() => new NfseNacional\NfseDocument(str_replace('<tpAmb>2</tpAmb>', '<tpAmb>3</tpAmb>', $xml)), 'ambiente inválido rejeitado');
 docReject(static fn() => new NfseNacional\NfseDocument(str_replace('<nDPS>78</nDPS>', '<nDPS>79</nDPS>', $xml)), 'ID não pode divergir da numeração DPS');

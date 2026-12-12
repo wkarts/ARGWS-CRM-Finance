@@ -1,27 +1,20 @@
-# Certificados A1 — integração e compatibilidade da versão 0.4.5
+# Certificados A1 — integração e compatibilidade da versão 1.4.0
 
 ## Comportamento na aplicação
 
-Em **Definições → Configurações → Documentos Fiscais → NFS-e Nacional → Certificado A1**, as configurações mostram disponibilidade, titular e validade do A1. O bloco **Certificado A1 local** mantém os campos de arquivo e senha sempre acessíveis para instalar ou substituir o certificado do emitente dentro do módulo. A opção **Usar certificado A1 local** controla somente sua prioridade. Não existe seletor de origem nem configuração de banco, provedor, URL ou token de certificado.
+Em **Definições → Configurações → Documentos Fiscais → NFS-e Nacional → Autenticação API**, a tela mostra titular e validade do A1. O cadastro unificado dá prioridade ao A1 local e é compartilhado entre os dois ambientes. Na ausência dele, usa o provedor já autorizado da empresa. Instalações legadas preservam a seleção anterior até sua conversão pelo fluxo existente.
 
-Para importar, configure o CPF/CNPJ do emitente, selecione o arquivo `.pfx`/`.p12` e sua senha, e salve as configurações. O arquivo é opcional quando não há substituição; senhas vazias são aceitas para arquivos que assim foram exportados. Alterar a opção de prioridade não limpa o arquivo selecionado nem torna seus campos obrigatórios. A senha nunca é reapresentada.
+Para importar, configure o CPF/CNPJ do emitente, selecione o modo de atuação, o arquivo `.pfx`/`.p12` e sua senha, e salve. O arquivo é opcional quando não há substituição; senhas vazias são aceitas para arquivos exportados dessa forma. A senha nunca é reapresentada.
 
-| Situação | Resultado |
-|---|---|
-| Prioridade local habilitada e arquivo cadastrado | Usa o A1 local da empresa. |
-| Sem prioridade local | Consulta a integração da empresa e, quando aplicável, o serviço autorizado do Multiempresa. |
-| Integrações ausentes e A1 local já cadastrado | Usa esse A1 como alternativa. |
-| Integração nega acesso, devolve identidade divergente ou certificado inválido | Interrompe a operação; não ignora o problema para procurar outro certificado. |
-| Prioridade local habilitada, mas sem arquivo | A resolução automática ainda pode localizar o certificado da empresa; a tela orienta cadastrar o arquivo ao habilitar a opção. |
-| Nenhum A1 disponível | Informa a pendência antes de transmitir. |
+O modo **Certificado do próprio emitente** mantém a verificação estrita anterior. **Representante ou procurador** permite outro titular e vincula a instância resolvida somente ao emitente atual. A conexão e a assinatura usam o certificado real; os documentos e consultas continuam identificando a empresa representada. O módulo não concede nem presume poderes: a SEFIN/ADN confere o vínculo em cada operação. Consulte [AUTENTICACAO_API.md](AUTENTICACAO_API.md).
 
-A prioridade do A1 local não dispensa a conferência da sessão, da empresa ativa e do CPF/CNPJ. A mudança de configurações exige a permissão fiscal correspondente. O arquivo e sua senha são cifrados; o módulo nunca devolve senha, PFX ou chave privada em respostas JSON ou HTML.
+A resolução mantém a conferência da sessão, da empresa ativa e do CPF/CNPJ do cadastro. Uma recusa do provedor ou um contexto divergente interrompem a operação, sem procurar credenciais de outra empresa. A mudança de configurações exige a permissão fiscal correspondente. O arquivo e sua senha são cifrados; o módulo nunca devolve senha, PFX ou chave privada em respostas JSON ou HTML.
 
 ## Compatibilidade dos arquivos PKCS#12
 
 O módulo tenta primeiro `openssl_pkcs12_read()` do PHP. Se essa leitura falhar, utiliza a classe interna `Pkcs12Reader`, que chama uma instalação confiável do OpenSSL 3 em processo separado. O provider legado fica limitado a esse processo; o módulo não modifica `openssl.cnf`, variáveis de ambiente do processo PHP ou a lista de cifras da aplicação. O parâmetro `-legacy` é documentado pelo [OpenSSL](https://docs.openssl.org/3.5/man1/openssl-pkcs12/) para formatos como RC2.
 
-A matriz local exercitou AES-128/192/256-CBC com PBES2, 3DES, RC2-40/128 e AES-256 com PBMAC1/PBKDF2, senhas Unicode, senha de 460 bytes e senha vazia. São certificados sintéticos de teste, não uma homologação de todas as autoridades certificadoras. A importação conserva a verificação de correspondência entre chave e certificado, RSA de pelo menos 2.048 bits, validade, rejeição de certificado de autoridade e identidade do emitente.
+A matriz local exercitou AES-128/192/256-CBC com PBES2, 3DES, RC2-40/128 e AES-256 com PBMAC1/PBKDF2, senhas Unicode, senha de 460 bytes e senha vazia. São certificados sintéticos de teste, não uma homologação de todas as autoridades certificadoras. A importação conserva a verificação de correspondência entre chave e certificado, RSA de pelo menos 2.048 bits, validade e rejeição de certificado de autoridade. A identidade do emitente é exigida no modo próprio; no modo representante, são exigidas identidades válidas e vínculo local exclusivo com a empresa configurada, sujeito à autorização nacional.
 
 ### Limites da leitura adicional
 
@@ -81,7 +74,7 @@ O retorno deve ser:
 - Uma exceção quando houver acesso negado, erro de leitura ou outra falha. Não converta esses casos em `null`.
 - Um array contendo `company_id`, `scope`, `tax_id`, `pkcs12` e `password` quando houver um certificado autorizado.
 
-`pkcs12` deve conter os bytes do PFX/P12 em memória. Não são aceitos caminhos locais ou URLs. `password` deve ser uma string, inclusive quando vazia. `company_id`, `scope` e `tax_id` precisam coincidir exatamente com o contexto; o certificado é aberto e seu titular é validado novamente pelo módulo.
+`pkcs12` deve conter os bytes do PFX/P12 em memória. Não são aceitos caminhos locais ou URLs. `password` deve ser uma string, inclusive quando vazia. `company_id`, `scope` e `tax_id` precisam coincidir exatamente com o contexto; o certificado é aberto e conferido conforme o modo de atuação. `tax_id` neste contrato identifica a empresa representada, nunca substitui a identidade real extraída do certificado.
 
 **Responsabilidade do provedor:** a identidade do certificado deve ser comprovada pelo serviço de origem. Não basta copiar as chaves recebidas no contexto para rotular um arquivo obtido sem isolamento. O provedor precisa autorizar o funcionário, selecionar a empresa correta e usar o mecanismo de proteção já existente no núcleo.
 

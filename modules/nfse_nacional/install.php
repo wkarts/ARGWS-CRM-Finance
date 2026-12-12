@@ -92,6 +92,7 @@ $nfseTables += \NfseNacional\MonthlyDelivery::schema();
 $nfseTables += \NfseNacional\Automation::schema();
 $nfseTables += \NfseNacional\SyncQueue::schema();
 $nfseTables += \NfseNacional\MonthlyAutomation::schema();
+$nfseTables += \NfseNacional\PackageQueue::schema();
 
 $nfseOriginalDebug = $CI->db->db_debug;
 $CI->db->db_debug = false;

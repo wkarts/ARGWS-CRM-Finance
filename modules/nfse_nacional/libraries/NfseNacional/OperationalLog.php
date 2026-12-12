@@ -297,6 +297,8 @@ final class OperationalLog
                 }
             } elseif ($key === 'batch_item_index') {
                 if (is_int($value) && $value >= 0 && $value <= 2147483647) { $out[$key] = $value; }
+            } elseif ($key === 'document_status_code') {
+                if (is_string($value) && (preg_match('/^[0-9]{3}$/D', $value) || in_array($value, ['missing', 'invalid'], true))) { $out[$key] = $value; }
             } elseif ($key === 'document_type') {
                 if (is_string($value) && in_array($value, ['nfse', 'event', 'other'], true)) { $out[$key] = $value; }
             } elseif (in_array($key, ['request_sha256', 'response_sha256', 'response_dps_id_sha256', 'document_xml_sha256'], true)) {
@@ -309,6 +311,10 @@ final class OperationalLog
                 if (is_string($value)) { $out[$key] = self::endpoint($value); }
             } elseif ($key === 'processing_status') {
                 if (is_string($value) && in_array($value, ['REJEICAO', 'NENHUM_DOCUMENTO_LOCALIZADO', 'DOCUMENTOS_LOCALIZADOS'], true)) { $out[$key] = $value; }
+            } elseif ($key === 'query_type') {
+                if (is_string($value) && in_array($value, ['InscricaoCertificado', 'CnpjBase', 'Procuracao'], true)) { $out[$key] = $value; }
+            } elseif ($key === 'certificate_role') {
+                if (is_string($value) && in_array($value, ['issuer', 'representative'], true)) { $out[$key] = $value; }
             } elseif ($key === 'transport_category') {
                 if (is_string($value) && in_array($value, ['dns', 'connect', 'timeout', 'tls_handshake', 'tls_verification', 'certificate', 'empty_reply', 'send_failure', 'receive_failure', 'response_limit', 'transport'], true)) { $out[$key] = $value; }
             } elseif ($key === 'error_category') {

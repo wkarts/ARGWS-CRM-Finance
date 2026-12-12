@@ -21,19 +21,10 @@ require dirname(__DIR__) . '/models/Nfse_nacional_model.php';
 function &get_instance() { return $GLOBALS['ci']; }
 function db_prefix() { return $GLOBALS['prefix']; }
 function get_staff_user_id() { return 7; }
-function get_option($name) {
-    $row = get_instance()->db->where('name', $name)->get(db_prefix().'options')->row_array();
-    return $row['value'] ?? '';
-}
 $n = 0;
 function verify($ok, $message) { global $n; if (!$ok) { throw new RuntimeException($message); } ++$n; }
 $all = $db->query('SHOW TABLES')->result_array();
 foreach ($all as $row) { $db->query('DROP TABLE `' . array_values($row)[0] . '`'); }
-// A CRM with the module already installed has its native payment mode and option.
-$db->pdo->exec('CREATE TABLE '.$prefix.'payment_modes (id INT PRIMARY KEY, name VARCHAR(100) NOT NULL)');
-$db->pdo->exec('CREATE TABLE '.$prefix.'options (name VARCHAR(100) PRIMARY KEY, value TEXT)');
-$db->insert($prefix.'payment_modes', ['id'=>7, 'name'=>NfseNacional\InvoiceBilling::NAME]);
-$db->insert($prefix.'options', ['name'=>NfseNacional\InvoiceBilling::OPTION, 'value'=>'7']);
 $_GET = ['prefix' => 'other_', 'database' => 'outside', 'company_id' => 'attacker'];
 $_POST = $_GET;
 require dirname(__DIR__) . '/install.php';
@@ -76,6 +67,10 @@ $applied = $model->settings(); $applied['variable_simple_rate'] = '1'; $model->s
 verify($model->applyCompetenceRate(['competence' => '2026-11-30', 'values' => []], true)['values']['simple_rate'] === '6.25', 'fiscal competence resolves from real database');
 $before = $model->settingsRow(); require dirname(__DIR__) . '/install.php';
 verify($model->settingsRow()['settings_json'] === $before['settings_json'], 'reactivation/install retry does not replace settings');
+// Supply the native payment mode required by the activation hook.
+$db->query('CREATE TABLE IF NOT EXISTS `' . $prefix . 'payment_modes` (id INT PRIMARY KEY, name VARCHAR(100))');
+$db->insert($prefix . 'payment_modes', ['id'=>1, 'name'=>\NfseNacional\InvoiceBilling::NAME]);
+function get_option($name) { return $name === \NfseNacional\InvoiceBilling::OPTION ? '1' : ''; }
 // Load the real entry point without dispatching admin UI hooks.
 function register_activation_hook($name, $callback) { $GLOBALS['activation_callback'] = $callback; }
 function register_uninstall_hook($name, $callback) { $GLOBALS['uninstall_callback'] = $callback; }

@@ -122,7 +122,7 @@ final class SyncQueue
             fn() => $this->start($settings['environment'], 'full', '', '', true));
     }
 
-    public function run(int $maxBatches = 3, bool $interactive = false): void
+    public function run(int $maxBatches = 10, bool $interactive = false): void
     {
         if ($interactive && (!nfse_nacional_can('national_sync') || !nfse_nacional_can('national_view'))) { throw new \RuntimeException('Sem permissão para sincronizar.', 403); }
         $settings = $this->model->settings();
@@ -178,7 +178,7 @@ final class SyncQueue
                             } else { $run['status'] = 'completed'; }
                             $this->write($run, $run);
                             if ($run['status'] !== 'pending' || microtime(true) - $started > 20) { break; }
-                            if ($i + 1 < max(1, min(10, $maxBatches))) { usleep(1000000); }
+                            // Sequential, bounded batches; ADN Retry-After still stops the worker above.
                         } catch (\Throwable $error) {
                             $failures = (int) $run['failures'] + 1;
                             $message = $error instanceof ApiException

@@ -160,7 +160,7 @@ nationalReject(fn() => $delivery->history(), 'history object cannot cross compan
 $otherDelivery = new MonthlyDelivery($otherModel); nationalCheck($otherDelivery->history() === [], 'other company cannot see delivery history');
 $nationalPrefix = 'national_a_';
 
-// Six individually valid, high-entropy XMLs exercise delivery above the former 20 MiB email cap.
+// High-entropy XMLs must route to parts before any oversized SMTP attempt.
 // The stream-backed ZIP keeps this regression below the production 128 MiB PHP limit.
 $savedLocal = $database->tables[$model->table('documents')]; $savedNational = $database->tables[$nationalTable];
 $sendCountBeforeLimit = count($sent); $historyBeforeLimit = $delivery->history();
@@ -172,11 +172,11 @@ try {
         $database->tables[$model->table('documents')][] = monthlyLocalRow($largeItem, 3000 + $i);
         unset($largeItem);
     }
-    $largeReport = $package->report($deliveryFilters); $sizeError = '';
+    $largeReport = $package->report($deliveryFilters); $sizeError = ''; $requiresParts = false;
     try { $delivery->send($deliveryFilters, $largeReport['fingerprint'], ['3333333333333333']); }
-    catch (RuntimeException $error) { $sizeError = $error->getMessage(); }
-    nationalCheck($sizeError === '', 'compressed package above 20 MiB reaches the configured mail sender');
-    nationalCheck(count($sent) === $sendCountBeforeLimit + 1 && $delivery->history()[0]['status'] === 'sent' && $delivery->history()[0]['package_size'] > 20971520, 'large attachment has a durable SMTP result without an artificial size rejection');
+    catch (RuntimeException $error) { $sizeError = $error->getMessage(); $requiresParts = $error instanceof \NfseNacional\PackageRequiresParts; }
+    nationalCheck($requiresParts && str_contains($sizeError, 'partes'), 'large single-file send routes explicitly to resumable parts');
+    nationalCheck(count($sent) === $sendCountBeforeLimit && $delivery->history() === $historyBeforeLimit, 'oversized legacy delivery creates no SMTP attempt or misleading history');
 } finally {
     $database->tables[$model->table('documents')] = $savedLocal; $database->tables[$nationalTable] = $savedNational;
     unset($savedLocal, $savedNational, $largeReport);

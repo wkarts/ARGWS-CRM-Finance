@@ -144,6 +144,27 @@ final class NationalRepository
     }
 
     /** Lightweight references prevent loading a month of encrypted XML into PHP memory at once. */
+    /** Keyset pagination of lightweight IDs, with an immutable ID ceiling. */
+    public function packagePage(array $selection, int $after, int $ceiling, int $limit = 100): array
+    {
+        $issuer = $this->contextTaxId();
+        $direction = $selection['direction'] ?? 'both';
+        $filters = $this->filters($direction, $selection);
+        if (!in_array($direction, ['issued', 'received', 'both'], true)) { throw new \InvalidArgumentException('Direção inválida.'); }
+        $this->applyFilters($issuer, $direction, $filters);
+        $query = $this->db->select('id')->where('id >', $after)->where('id <=', $ceiling)->order_by('id', 'asc')->limit(max(1, min(100, $limit)))->get($this->table('documents'));
+        if (!$query) { throw new \RuntimeException('Não foi possível ler os documentos do pacote.'); }
+        return $query->result_array();
+    }
+
+    public function packageCeiling(string $environment): int
+    {
+        $issuer = $this->contextTaxId();
+        $query = $this->db->select('id')->where('issuer_tax_id', $issuer)->where('environment', self::environment($environment))->order_by('id', 'desc')->limit(1)->get($this->table('documents'));
+        if (!$query) { throw new \RuntimeException('Não foi possível delimitar o acervo.'); }
+        return (int) ($query->row_array()['id'] ?? 0);
+    }
+
     public function exportReferences(string $environment, string $month, string $direction): array
     {
         $issuer = $this->contextTaxId(); $filters = $this->filters($direction, ['environment' => $environment, 'month' => $month]);

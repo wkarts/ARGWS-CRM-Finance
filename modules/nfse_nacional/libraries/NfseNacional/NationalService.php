@@ -23,6 +23,40 @@ final class NationalService
         $this->clock = $clock ? \Closure::fromCallable($clock) : static fn(): int => time();
     }
 
+    /** One read-only access check: no archive, queue, cursor or sync-state writes. */
+    public function checkAccess(string $environment): array
+    {
+        NationalRepository::environment($environment);
+        if (!nfse_nacional_can('settings') || !nfse_nacional_can('national_view')) {
+            throw new \RuntimeException('Você não tem permissão para verificar o acesso nacional desta empresa.', 403);
+        }
+        $issuer = $this->repository->contextTaxId();
+        return $this->model->lock('national:' . $issuer . ':' . $environment, function () use ($issuer, $environment): array {
+            if (!hash_equals($issuer, $this->repository->contextTaxId())) { throw new \RuntimeException('O emitente foi alterado. Atualize a página.'); }
+            $state = $this->repository->state($environment);
+            $certificate = (new CertificateResolver($this->model))->resolve($issuer, $environment);
+            $nextAt = $state['next_sync_at'] ? strtotime($state['next_sync_at'] . ' UTC') : false;
+            if ($nextAt !== false && $nextAt > (int) ($this->clock)()) {
+                $when = (new \DateTimeImmutable('@' . $nextAt))->setTimezone(new \DateTimeZone('America/Bahia'))->format('d/m/Y H:i:s');
+                return ['environment' => $environment, 'query_type' => null, 'verified' => false, 'status' => 'waiting',
+                    'next_check_at' => gmdate('c', $nextAt),
+                    'message' => 'Certificado A1 validado localmente. Verificação aguardando o intervalo de consulta ao ADN. Disponível a partir de ' . $when
+                        . ' (Brasília). Nenhuma nova autenticação foi testada; o NSU e os documentos permanecem preservados.'];
+            }
+            $api = ($this->apiFactory)($environment, $certificate);
+            $batch = $api->distribute(DistributionClient::normalizeNsu((string) $state['last_nsu']), $issuer);
+            if (!$batch['items'] && !$batch['empty']) {
+                throw new ApiException('O ADN solicitou uma pausa. O teste de acesso permanece inconclusivo; tente novamente após o intervalo do serviço.', 429, true);
+            }
+            $type = $api->queryType();
+            $label = ['InscricaoCertificado' => 'inscrição do certificado', 'CnpjBase' => 'mesma raiz de CNPJ', 'Procuracao' => 'procuração'][$type ?? ''] ?? 'não informada';
+            return ['environment' => $environment, 'query_type' => $type, 'verified' => true, 'status' => 'verified',
+                'message' => 'Consulta ao ADN concluída. Modalidade informada pelo ADN: ' . $label . '. '
+                    . ($batch['empty'] ? 'Nenhum documento disponível a partir do NSU confirmado.' : 'Lote recebido e conferido para consulta.')
+                    . ' O teste não arquiva documentos nem altera o NSU. A autorização de emissão é verificada pela SEFIN ao transmitir.'];
+        });
+    }
+
     public function sync(string $environment): array
     {
         NationalRepository::environment($environment);

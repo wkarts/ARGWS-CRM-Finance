@@ -52,7 +52,7 @@ foreach(NfseNacional\Automation::schema()as $name=>$ddl){if(!$db->query('CREATE 
 foreach([
  'config'=>'settings_json LONGTEXT NOT NULL',
  'staff'=>'staffid INT PRIMARY KEY, active INT, admin INT',
- 'clients'=>'userid INT PRIMARY KEY, company VARCHAR(80), active TINYINT NOT NULL DEFAULT 1',
+ 'clients'=>'userid INT PRIMARY KEY, company VARCHAR(80), active INT DEFAULT 1',
  'profiles'=>'client_id INT PRIMARY KEY,profile_json TEXT',
  'invoices'=>'id INT PRIMARY KEY,clientid INT,date DATE,datecreated DATETIME,currency INT,subtotal DECIMAL(12,2),discount_total DECIMAL(12,2),total DECIMAL(12,2),status INT,is_recurring_from INT NULL,recurring INT DEFAULT 0',
  'invoice_preferences'=>'invoice_id INT PRIMARY KEY,client_id INT,recipient_selection VARCHAR(64),automation_json TEXT NULL,updated_by INT,updated_at DATETIME',
