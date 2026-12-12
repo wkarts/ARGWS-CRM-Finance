@@ -1,0 +1,86 @@
+'use strict';
+require('./ui_confirmation_autoaccept');
+const fs=require('fs'),path=require('path'),cp=require('child_process'),assert=require('assert'),{JSDOM}=require('jsdom');
+const root=path.resolve(__dirname,'..'),source=fs.readFileSync(path.join(root,'assets/nfse_nacional.js'),'utf8');
+const fixture=fs.readFileSync(path.join(__dirname,'accounting_ui_test.js'),'utf8').match(/const phpFixture = String.raw`([\s\S]*?)`;/)[1];
+const baseUrl='https://crm.example.invalid/empresa-a/admin/nfse_nacional/';
+const settle=async()=>{for(let n=0;n<50;n++)await Promise.resolve();};
+const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {resolve,promise};};
+const jobId='b'.repeat(32);
+function job(status,options={}) {
+ return {id:jobId,status,documents:23,prepared:status==='ready'?23:0,rendered:23,sent:0,email_requested:false,error:null,
+  filters:{format:'both'},parts:status==='ready'?[{part_number:1,byte_size:4500000,document_count:23,status:'ready'}]:[],...options};
+}
+function reply(data,hash='next-token',status=200) {return {ok:status===200,status,json:async()=>({ok:status===200,data,csrf:{name:'fixture_csrf',hash},message:status===200?'':'Falha de teste'})};}
+async function page(options={}) {
+ const extra='$prepare_available = '+(options.initial?'false':'true')+'; $use_resumable = true; $package_jobs = '+(options.existing?'[["id"=>"'+jobId+'"]]':'[]')+';'
+  +(options.noRecipients?'$recipients=[];':'')+(options.noSend?'$can_send=false;':'')+(options.large?'$report=null;':'');
+ const html=cp.execFileSync(process.env.PHP_BIN||'php',['-r',fixture.replace('$can_send = true; $history = [];','$can_send = true; $history = []; '+extra),root],{encoding:'utf8'});
+ assert(!/Warning:|Fatal error:/.test(html));
+ const dom=new JSDOM(html,{url:baseUrl+'accounting',runScripts:'outside-only'}),w=dom.window,d=w.document;
+ w.HTMLElement.prototype.scrollIntoView=function(){};w.confirm=()=>true;
+ const timers=new Map(),calls=[];let seq=0;
+ w.setTimeout=(fn,ms)=>{timers.set(++seq,{fn,ms});return seq;};w.clearTimeout=id=>timers.delete(id);
+ const env={dom,w,d,timers,calls,handler:options.handler||((url)=>reply(job(url.endsWith('/package_start')?'national':'ready')))};
+ w.fetch=async(url,opts)=>{calls.push({url:String(url),method:opts.method,body:opts.body});return env.handler(String(url),opts);};
+ w.eval(source);d.dispatchEvent(new w.Event('DOMContentLoaded'));await settle();
+ env.tick=async()=>{const item=[...timers].find(([,v])=>v.fn.name==='process');assert(item,'continuação agendada');timers.delete(item[0]);const running=item[1].fn();await settle();return running;};
+ env.submit=(form,button)=>form.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true,submitter:button}));
+ return env;
+}
+function localOnly(env) {assert(env.calls.every(c=>/\/package_(start|process|progress|email)(\?|$)/.test(c.url)),'nenhuma consulta ao ADN/sincronização');}
+const pages=[];
+(async()=>{
+ // Reproduces the reported screen: a report exists, but no e-mail recipients.
+ let env=await page({noRecipients:true});pages.push(env);
+ assert(!env.d.querySelector('.nfse-package-email'));
+ assert.equal(env.calls.length,1);let call=env.calls[0];assert(call.url.endsWith('/package_start'));assert.equal(call.method,'POST');
+ for(const [name,value] of Object.entries({month:'2026-11',environment:'1',direction:'both',format:'both',report_type:'analytical',fixture_csrf:'fixture-token'}))assert.equal(call.body.get(name),value,name);
+ assert.equal(call.body.get('new_package'),null);assert.equal(call.body.getAll('recipient_ids[]').length,0);
+ env.handler=()=>reply(job('building'),'build-token');await env.tick();
+ assert(env.d.querySelector('[data-package-progress]').textContent.includes('23 DANFSe prontos'));
+ env.handler=()=>reply(job('ready'));await env.tick();
+ let link=env.d.querySelector('[data-package-parts] a');assert(link);assert.equal(link.textContent,'Baixar pacote');assert(!link.closest('details'),'download visível sem abrir preparação manual');
+ assert(![...env.timers.values()].some(t=>t.fn.name==='process'),'para ao concluir o ZIP');
+ assert(!env.calls.some(c=>c.url.endsWith('/package_email')),'conferir não autoriza e-mail');localOnly(env);
+ const form=env.d.querySelector('.nfse-package-start'),fresh=form.querySelector('[name="new_package"]');
+ env.submit(form,fresh);await settle();assert.equal(env.calls.at(-1).body.get('new_package'),'1','refazer manual continua disponível');
+
+ // Large selection has no eager report, but automatically starts the same package worker.
+ env=await page({noSend:true,large:true});pages.push(env);assert.equal(env.calls.length,1);assert(env.calls[0].url.endsWith('/package_start'));
+ assert(!env.d.querySelector('.nfse-package-email'));await env.tick();assert(env.d.querySelector('[data-package-parts] a'));localOnly(env);
+
+ // Opening the initial filters does not produce a package before choosing a competence.
+ env=await page({initial:true,large:true});pages.push(env);assert.equal(env.calls.length,0);assert(!env.d.querySelector('[data-nfse-package]'));
+
+ // A conferred page reuses the current job through the idempotent start endpoint.
+ env=await page({existing:true,handler:()=>reply(job('ready'))});pages.push(env);
+ assert.equal(env.calls.length,1);assert(env.calls[0].url.endsWith('/package_start'));assert.equal(env.calls[0].body.get('new_package'),null);
+ assert(env.d.querySelector('[data-package-parts] a'));assert(![...env.timers.values()].some(t=>t.fn.name==='process'));
+ env.d.dispatchEvent(new env.w.Event('DOMContentLoaded'));await settle();assert.equal(env.calls.length,1,'inicialização repetida não duplica preparação');
+
+ // A send click while a preparation POST is pending waits for it and uses its fresh CSRF.
+ const pending=deferred();
+ env=await page();pages.push(env);env.handler=(url)=>url.endsWith('/package_process')?pending.promise:reply(job('sending',{email_requested:true}),'email-token');
+ const active=env.tick();await settle();assert.equal(env.calls.length,2);
+ let email=env.d.querySelector('.nfse-package-email');email.querySelector('[name="recipient_ids[]"]').checked=true;
+ env.submit(email);await settle();assert.equal(env.calls.length,2,'envio aguarda POST anterior');
+ pending.resolve(reply(job('building'),'after-preparation'));await active;await settle();
+ assert.equal(env.calls.length,3,'clique de envio não foi descartado');assert(env.calls[2].url.endsWith('/package_email'));
+ assert.equal(env.calls[2].body.get('fixture_csrf'),'after-preparation');
+ assert.equal(env.calls[2].body.getAll('recipient_ids[]').length,1);localOnly(env);
+
+ // Cancelling the confirmation resumes preparation; it never adds e-mail intent.
+ env=await page();pages.push(env);env.w.confirm=()=>false;
+ email=env.d.querySelector('.nfse-package-email');email.querySelector('[name="recipient_ids[]"]').checked=true;env.submit(email);await settle();
+ assert.equal(env.calls.length,1);await env.tick();assert(env.d.querySelector('[data-package-parts] a'));
+ assert(!env.calls.some(c=>c.url.endsWith('/package_email')));
+
+ // Empty and failed selections never claim a ZIP is ready or repeatedly create jobs.
+ env=await page({noRecipients:true,handler:()=>reply(job('ready',{documents:0,prepared:0,parts:[]}))});pages.push(env);
+ assert(!env.d.querySelector('[data-package-parts] a'));assert(env.d.querySelector('[data-package-progress]').textContent.includes('Nenhuma nota local'));
+ env=await page({noRecipients:true,handler:()=>reply(null,'failed-token',403)});pages.push(env);
+ assert.equal(env.calls.length,1);assert(!env.d.querySelector('[data-package-parts] a'));assert(!env.d.querySelector('.nfse-package-start button').disabled);
+ assert(![...env.timers.values()].some(t=>t.fn.name==='process'));
+ console.log('OK: ZIP automático após conferir, sem destinatário/sem envio, grandes seleções, reutilização, download visível, envio durante preparação, cancelamento e estados vazios/falhos.');
+})().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>pages.forEach(env=>env.dom.window.close()));

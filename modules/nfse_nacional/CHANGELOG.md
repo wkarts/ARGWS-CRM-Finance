@@ -1,3 +1,11 @@
+## 1.4.3 — 12/12/2026
+
+- Conferir documentos passa a iniciar automaticamente o pacote completo, independentemente de destinatários de e-mail ou de permissão para envio.
+- Download visível assim que o pacote fica pronto; Preparar pacote e Refazer pacote permanecem opcionais. Preparação existente é reutilizada pelo fluxo idempotente.
+- Solicitação de envio durante uma etapa de preparação aguarda a chamada em andamento, preservando CSRF e a confirmação do usuário.
+- Migração de continuidade sem operações SQL. Acervo, NSU, sincronização e composição fiscal preservados.
+- 130 suítes locais aprovadas; detalhes em docs/ATUALIZACAO_143.md.
+
 ## 1.4.2 — 11/12/2026
 
 - Enviar pacote prepara e envia automaticamente a partir do acervo local. Preparar pacote e Refazer pacote são opcionais; a composição não consulta o ADN nem altera NSU.

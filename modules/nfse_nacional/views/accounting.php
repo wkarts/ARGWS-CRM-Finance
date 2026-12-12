@@ -66,12 +66,14 @@ init_head();
 
     <?php if (!empty($prepare_available)): ?>
     <div class="panel_s"><div class="panel-body" data-nfse-package
+        data-auto-prepare="1"
         data-process-url="<?php echo $e(admin_url('nfse_nacional/package_process')); ?>"
         data-progress-url="<?php echo $e(admin_url('nfse_nacional/package_progress')); ?>"
         data-download-url="<?php echo $e(admin_url('nfse_nacional/package_download')); ?>"
         data-job-id="<?php echo $e($package_jobs[0]['id'] ?? ''); ?>">
+        <h5 class="no-mtop">Pacote mensal — <?php echo $e($monthLabel($month)); ?></h5>
+        <p class="help-block small">O pacote completo é preparado automaticamente após a conferência, com os arquivos selecionados e o relatório.</p>
         <?php if ($canSend): ?>
-        <h5 class="no-mtop">Enviar à contabilidade — <?php echo $e($monthLabel($month)); ?></h5>
         <?php if ($recipients): ?>
         <?php echo form_open(admin_url('nfse_nacional/package_email'), ['class' => 'nfse-package-email', 'aria-label' => 'Enviar pacote mensal à contabilidade', 'data-confirm' => $confirmation]); ?>
             <?php $hiddenPackageFields(); ?>
@@ -90,14 +92,14 @@ init_head();
         <?php endif; ?>
         <p class="mtop15 no-mbot" data-package-progress role="status" aria-live="polite"></p>
         <p class="text-warning mtop10" data-package-error hidden></p>
-        <details class="mtop15"<?php echo !$canSend ? ' open' : ''; ?>><summary>Arquivos para download</summary>
-            <p class="help-block small mtop10">Prepare somente para baixar. Para enviar por e-mail, basta usar Enviar pacote acima.</p>
+        <div data-package-parts class="mtop10"></div>
+        <details class="mtop15"><summary>Preparação manual (opcional)</summary>
+            <p class="help-block small mtop10">Use Preparar pacote para retomar a preparação ou Refazer pacote para gerar os arquivos novamente.</p>
             <?php echo form_open(admin_url('nfse_nacional/package_start'), ['class' => 'nfse-package-start']); ?>
                 <?php $hiddenPackageFields(); ?>
                 <button class="btn btn-default" type="submit">Preparar pacote</button>
                 <button class="btn btn-default" type="submit" name="new_package" value="1">Refazer pacote</button>
             <?php echo form_close(); ?>
-            <div data-package-parts class="mtop10"></div>
         </details>
     </div></div>
     <?php endif; ?>

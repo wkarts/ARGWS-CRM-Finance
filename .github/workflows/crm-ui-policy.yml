@@ -98,7 +98,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/nfse-tests" --no-save --ignore-scripts --no-audit --no-fund jsdom@24.1.3
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/accounting_ui_test.js
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
-      - name: Validar upgrade NFS-e 141 para 142 com dados existentes
+          NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_auto_prepare_test.js
+      - name: Validar upgrades NFS-e 141 para 142 e 143 com dados existentes
         env:
           NFSE_TEST_MYSQL_PORT: '3306'
         run: |
