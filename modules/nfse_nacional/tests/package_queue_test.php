@@ -54,6 +54,19 @@ $sent=[];$delivery=new MonthlyDelivery($model,function($emails,$bytes,$name)use(
 $queue=new PackageQueue($model,null,$delivery);$initial=$queue->start($filters);$id=$initial['id'];
 nationalCheck($queue->start($filters)['id']===$id,'POST repetido retoma preparação existente');
 nationalReject(fn()=>$queue->download($id,1),'nenhum pacote incompleto é disponibilizado');
+// A complete part becomes downloadable while later parts are still being built.
+$partial=null;
+for($step=0;$step<100;++$step){$partial=$queue->process($id);if($partial['parts']){break;}}
+nationalCheck($partial['status']==='building'&&$partial['prepared']<1101,'primeira parte pronta antes do fim da preparação');
+nationalCheck($partial['summary']===['total'=>1101,'issued'=>1101,'received'=>0,'cancelled'=>0,'local'=>0,'national'=>1101],'conferência usa a seleção inteira, não apenas as notas empacotadas');
+$partialZip=$queue->download($id,1);$partialFiles=monthlyReadZip($partialZip['bytes']);
+nationalCheck(!str_contains($partialZip['filename'],'_de'),'parte pronta não anuncia total final durante preparação');
+nationalCheck($queue->closing($id,1)['bytes']===$partialFiles['Fechamento_NFSe_2026-11.pdf'],'PDF é exatamente o fechamento contido na parte pronta');
+nationalReject(fn()=>$queue->download($id,999),'parte não preparada permanece indisponível');
+$db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['status']='failed';
+nationalCheck($queue->closing($id,1)['bytes']===$partialFiles['Fechamento_NFSe_2026-11.pdf'],'falha posterior preserva relatório da parte concluída');
+$db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['status']='building';
+unset($partialZip,$partialFiles);
 $ready=packageComplete($queue,$id);
 nationalCheck($ready['status']==='ready'&&$ready['documents']===1101&&$ready['prepared']===1101,'mais de mil notas preparadas sem truncamento: '.json_encode($ready));
 nationalCheck($uncompressed>104857600&&count($ready['parts'])>1,'mais de 100 MB originais divididos em partes');
@@ -75,9 +88,10 @@ nationalCheck($db->inner->tables[$sync]===$syncBefore&&packageArchiveHash($db->i
 // Ownership and company checks happen before returning any bytes.
 $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['staff_id']=999;
 nationalReject(fn()=>$queue->download($id,1),'outro proprietário não baixa pacote');
+nationalReject(fn()=>$queue->closing($id,1),'outro proprietário não baixa fechamento');
 $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['staff_id']=7;
-$nationalPermissions['report_export']=false;nationalReject(fn()=>$queue->download($id,1),'permissão de exportação revalidada');$nationalPermissions['report_export']=true;
-$oldPrefix=$nationalPrefix;$nationalPrefix='other_company_';nationalReject(fn()=>$queue->download($id,1),'troca de empresa bloqueia instância antiga');$nationalPrefix=$oldPrefix;
+$nationalPermissions['report_export']=false;nationalReject(fn()=>$queue->closing($id,1),'fechamento exige permissão de exportação');nationalReject(fn()=>$queue->download($id,1),'permissão de exportação revalidada');$nationalPermissions['report_export']=true;
+$oldPrefix=$nationalPrefix;$nationalPrefix='other_company_';nationalReject(fn()=>$queue->download($id,1),'troca de empresa bloqueia instância antiga');nationalReject(fn()=>$queue->closing($id,1),'troca de empresa também bloqueia fechamento');$nationalPrefix=$oldPrefix;
 // Preparation transaction failure cannot create a silent partial package.
 $other=$queue->start(array_replace($filters,['direction'=>'both']));$db->inner->failWriteAfter=0;$failed=$queue->process($other['id']);
 nationalCheck($failed['status']==='failed'&&$failed['documents']===0&&$failed['parts']===[],'falha de gravação faz rollback da etapa');
@@ -118,6 +132,7 @@ foreach($pdfDb->inner->tables[$chunksTable] as $chunk){nationalCheck(strlen($chu
 $downloaded=$pdfQueue->download($pdfJob['id'],1);nationalCheck(strlen($downloaded['bytes'])>3000000,'download reconstitui parte grande dos blocos cifrados');
 $originalChunk=$pdfDb->inner->tables[$chunksTable][0];array_shift($pdfDb->inner->tables[$chunksTable]);
 nationalReject(fn()=>$pdfQueue->download($pdfJob['id'],1),'bloco ausente nunca vira ZIP parcial');
+nationalReject(fn()=>$pdfQueue->closing($pdfJob['id'],1),'bloco ausente impede extração de relatório');
 array_unshift($pdfDb->inner->tables[$chunksTable],$originalChunk);
 // Scheduled large competence switches to the same durable queue before any SMTP attempt.
 $autoDb = new PackageTestDb(); $auto = new PackageTestModel($autoDb); $auto->configuration = $model->configuration;
@@ -134,4 +149,44 @@ nationalCheck(!empty($plan[0]['package_job_id'])&&$campaign['status']==='pending
 $auto->configuration['monthly_closing']['enabled']='0';
 $autoQueue = new PackageQueue($auto); $stopped=$autoQueue->process($plan[0]['package_job_id']);
 nationalCheck(in_array($stopped['status'],['failed','blocked'],true)&&empty($autoDb->inner->tables[db_prefix().'nfse_nacional_accounting_deliveries']),'revogar delegação impede novos envios da fila');
+// Exercise the actual GET controller with the prepared archive and its embedded report.
+class AdminController { public $input; public $output; }
+function access_denied($name) { throw new RuntimeException('DENIED',403); }
+function show_error($message,$status) { throw new RuntimeException($message,$status); }
+function html_escape($value) { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
+// National fixtures already provide the CRM permission/scope helpers. Load the production
+// controller unchanged except for its two bootstrap includes, avoiding duplicate globals.
+$controllerSource=file_get_contents(dirname(__DIR__).'/controllers/Nfse_nacional.php');
+$controllerSource=str_replace(["require_once __DIR__ . '/../autoload.php';","require_once __DIR__ . '/../helpers/nfse_nacional_helper.php';"],'',$controllerSource);
+eval('?>'.$controllerSource);
+function packageDownloadController($model,array $fields,string $method='GET') {
+    $controller=(new ReflectionClass(Nfse_nacional::class))->newInstanceWithoutConstructor();
+    (new ReflectionProperty(Nfse_nacional::class,'fiscal'))->setValue($controller,$model);
+    $controller->input=new class($fields,$method) {
+        public function __construct(private array $fields,private string $verb) {}
+        public function get($key) { return $this->fields[$key]??null; }
+        public function method() { return $this->verb; }
+    };
+    $controller->output=new class {
+        public string $type='';public string $bytes='';public array $headers=[];
+        public function set_content_type($type) {$this->type=$type;return $this;}
+        public function set_header($header) {$this->headers[]=$header;return $this;}
+        public function set_output($bytes) {$this->bytes=$bytes;return $this;}
+    };
+    $controller->package_download();return $controller->output;
+}
+$fields=['job_id'=>$pdfJob['id'],'part'=>'1'];
+foreach([''=>'application/zip','zip'=>'application/zip','pdf'=>'application/pdf'] as $kind=>$mime){
+    $response=packageDownloadController($pdfModel,$fields+['kind'=>$kind]);
+    $expected=$kind==='pdf'?$pdfQueue->closing($pdfJob['id'],1):$pdfQueue->download($pdfJob['id'],1);
+    nationalCheck($response->type===$mime&&$response->bytes===$expected['bytes'],'controller entrega o formato solicitado byte a byte');
+    nationalCheck(in_array('Cache-Control: private, no-store',$response->headers,true)&&in_array('X-Content-Type-Options: nosniff',$response->headers,true)&&in_array('Content-Length: '.strlen($expected['bytes']),$response->headers,true),'download privado com tamanho e tipo corretos');
+}
+foreach([['kind'=>'html'],['kind'=>['pdf']],['part'=>'0'],['part'=>'1/../../secret']] as $invalid){
+    nationalReject(fn()=>packageDownloadController($pdfModel,array_replace($fields,$invalid)),'parâmetro inválido não gera download');
+}
+nationalReject(fn()=>packageDownloadController($pdfModel,$fields,'POST'),'rota de download aceita apenas GET');
+$nationalPermissions['report_export']=false;
+nationalReject(fn()=>packageDownloadController($pdfModel,$fields+['kind'=>'pdf']),'controller também exige exportação para PDF');
+$nationalPermissions['report_export']=true;
 echo "OK: $checks verificações; 1101 notas, $uncompressed bytes originais, ".count($ready['parts'])." partes, XML íntegro e NSU preservado.\n";

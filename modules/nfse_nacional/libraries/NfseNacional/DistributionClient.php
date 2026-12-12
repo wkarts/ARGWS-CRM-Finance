@@ -186,6 +186,7 @@ final class DistributionClient
                         [['code' => 'SYNC_EVENT_IDENTITY', 'message' => $error->getMessage()]]);
                 }
                 if ($generationDateFallback) { ++$event['generation_date_fallbacks']; }
+                if (!empty($document['legacy_zero_sequence'])) { $event['legacy_zero_sequence_events'] = ($event['legacy_zero_sequence_events'] ?? 0) + 1; }
                 $totalXml += strlen($document['xml']);
                 if ($totalXml > self::MAX_TOTAL_XML) { throw new ApiException('Os documentos nacionais ultrapassam o limite seguro de leitura.', $status, true); }
                 $document['nsu'] = $nsu;
@@ -303,7 +304,7 @@ final class DistributionClient
                 throw new ApiException('O XML nacional contém um ambiente diferente do consultado.', 200, true);
             }
         }
-        $eventType = '';
+        $eventType = ''; $legacyZeroSequence = false;
         if ($kind === 'NFSE') {
             foreach (['NFSe', 'infNFSe', 'DPS', 'infDPS'] as $group) {
                 if ($xpath->query('//*[local-name()="' . $group . '"]')->length !== 1) {
@@ -319,6 +320,7 @@ final class DistributionClient
             catch (FiscalEventException $error) { throw $error; }
             catch (\Throwable $error) { throw new ApiException('O XML recebido não confirma um evento registrado para a NFS-e e o ambiente consultados.', 200, true); }
             $eventType = $event['type'];
+            $legacyZeroSequence = $event['legacy_zero_sequence'];
         } elseif (in_array($kind, ['DPS', 'PEDIDO_REGISTRO_EVENTO'], true)) {
             $path = $kind === 'DPS' ? '/n:DPS/n:infDPS' : '/n:pedRegEvento/n:infPedReg';
             if ($xpath->query($path)->length !== 1 || $xpath->query($path . '/n:tpAmb')->length !== 1 || $environments->length !== 1
@@ -335,7 +337,7 @@ final class DistributionClient
         // The numeric event type comes from the correlated registered XML, never
         // from the descriptive TipoEvento label (which is not fiscal proof).
         return ['nsu' => '', 'access_key' => $key, 'type' => $kind === 'NFSE' ? 'nfse' : ($kind === 'EVENTO' ? 'event' : 'other'),
-            'xml' => $xml, 'event_type' => $eventType, 'generated_at' => $generated];
+            'xml' => $xml, 'event_type' => $eventType, 'generated_at' => $generated, 'legacy_zero_sequence' => $legacyZeroSequence];
     }
 
     /** Envelope timestamp is optional metadata; only the correlated XML can supply a fallback. */
