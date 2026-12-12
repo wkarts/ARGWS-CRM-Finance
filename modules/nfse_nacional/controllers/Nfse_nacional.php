@@ -320,14 +320,40 @@ class Nfse_nacional extends AdminController
         if (!$this->pagePermission('report_package') || !$this->pagePermission('report_export')) { return; }
         try {
             $fields = $this->requestFields(['job_id', 'part', 'kind'], false);
-            if (!preg_match('/^[1-9][0-9]{0,7}$/D', $fields['part'])) { throw new InvalidArgumentException('Parte inválida.'); }
+            if ($fields['part'] !== '' && !preg_match('/^[1-9][0-9]{0,7}$/D', $fields['part'])) { throw new InvalidArgumentException('Parte inválida.'); }
             if (!in_array($fields['kind'], ['', 'zip', 'pdf'], true)) { throw new InvalidArgumentException('Formato inválido.'); }
             $queue = new \NfseNacional\PackageQueue($this->fiscal);
-            $package = $fields['kind'] === 'pdf' ? $queue->closing($fields['job_id'], (int) $fields['part']) : $queue->download($fields['job_id'], (int) $fields['part']);
+            $package = $fields['part'] === '' ? $queue->downloadComplete($fields['job_id'], $fields['kind'] === 'pdf')
+                : ($fields['kind'] === 'pdf' ? $queue->closing($fields['job_id'], (int) $fields['part']) : $queue->download($fields['job_id'], (int) $fields['part']));
+            if (isset($package['path'])) { $this->streamPackageDownload($package); return; }
             $this->output->set_content_type($fields['kind'] === 'pdf' ? 'application/pdf' : 'application/zip')->set_header('Cache-Control: private, no-store')
                 ->set_header('X-Content-Type-Options: nosniff')->set_header('Content-Length: ' . strlen($package['bytes']))
                 ->set_header('Content-Disposition: attachment; filename="' . $package['filename'] . '"')->set_output($package['bytes']);
         } catch (Throwable $error) { show_error(html_escape($error->getMessage()), 422); }
+    }
+
+    /** Stream the complete ZIP from private temporary storage without buffering its body in PHP. */
+    private function streamPackageDownload(array $package): void
+    {
+        $path = $package['path'];
+        register_shutdown_function(static function () use ($path) { if (is_file($path)) { unlink($path); } });
+        ignore_user_abort(true);
+        try {
+            $stream = fopen($path, 'rb');
+            if ($stream === false) { throw new RuntimeException('Não foi possível abrir o pacote completo.'); }
+            try {
+                // A binary download bypasses view rendering, profiler and response compression.
+                while (ob_get_level() > 0) { ob_end_clean(); }
+                ini_set('zlib.output_compression', '0');
+                header('Content-Type: application/zip');
+                header('Cache-Control: private, no-store');
+                header('X-Content-Type-Options: nosniff');
+                header('Content-Length: ' . filesize($path));
+                header('Content-Disposition: attachment; filename="' . $package['filename'] . '"');
+                fpassthru($stream);
+            } finally { fclose($stream); }
+        } finally { unlink($path); }
+        exit;
     }
 
     public function accounting_download(): void

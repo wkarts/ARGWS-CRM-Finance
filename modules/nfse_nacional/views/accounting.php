@@ -115,7 +115,7 @@ init_head();
             <?php endforeach; ?>
         </div>
         <p class="text-muted small">Documentos do CRM: <span data-package-count="local"><?php echo $hasReport ? max(0, (int) ($report['local'] ?? 0)) : '—'; ?></span> · Documentos do ambiente nacional: <span data-package-count="national"><?php echo $hasReport ? max(0, (int) ($report['national'] ?? 0)) : '—'; ?></span></p>
-        <?php if (!empty($use_resumable)): ?><p class="text-muted small" data-package-summary-status>Conferindo a seleção. Os downloads aparecem conforme os arquivos ficam prontos.</p><div data-package-reports></div><?php endif; ?>
+        <?php if (!empty($use_resumable)): ?><p class="text-muted small" data-package-summary-status>Conferindo os documentos da seleção.</p><div data-package-reports></div><?php endif; ?>
         <?php if ((int) ($report['missing_competence'] ?? 0) > 0): ?><div class="alert alert-warning" role="status"><?php echo max(0, (int) $report['missing_competence']); ?> <?php echo (int) $report['missing_competence'] === 1 ? 'documento sem competência registrada não foi incluído' : 'documentos sem competência registrada não foram incluídos'; ?>. Confira os documentos antes de encaminhar à contabilidade.</div><?php endif; ?>
         <?php if ($hasReport && $total === 0): ?><p class="text-muted">Nenhum documento encontrado no histórico disponível para esta competência e estes filtros.</p><?php elseif ($hasReport && !$packageReady): ?><div class="alert alert-warning" role="status">Confira novamente os documentos para preparar o pacote.</div><?php endif; ?>
         <?php if (empty($use_resumable)): ?>

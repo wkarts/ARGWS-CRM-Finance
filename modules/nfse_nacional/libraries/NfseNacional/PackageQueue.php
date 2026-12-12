@@ -156,6 +156,31 @@ final class PackageQueue
         $this->package->verifySnapshot($this->partDocuments($id, $number));
         return $this->partPayload($job, $part);
     }
+    /** One download for the entire selection; e-mail parts remain an internal delivery detail. */
+    public function downloadComplete(string $id, bool $reportOnly = false): array
+    {
+        $this->assertAccess();
+        if (!nfse_nacional_can('report_export')) { throw new \RuntimeException('Sem permissão para baixar arquivos.', 403); }
+        return $this->model->lock('package:' . $id, function () use ($id, $reportOnly) {
+            $job = $this->job($id);
+            $allowed = ['ready', 'sending', 'sent', 'blocked'];
+            if ($reportOnly) { $allowed[] = 'building'; }
+            if (!in_array($job['status'], $allowed, true)) { throw new \RuntimeException('Aguarde a conferência completa da seleção.'); }
+            if (!$reportOnly && (int) $job['prepared_count'] !== (int) $job['document_count']) { throw new \RuntimeException('Aguarde a preparação completa do pacote.'); }
+            $documents = []; $after = '';
+            do {
+                $query = $this->model->db->where('job_id', $id);
+                if ($after !== '') { $query->where('key_hash >', $after); }
+                $rows = $this->rows($query->order_by('key_hash', 'asc')->limit(100)->get($this->table('items')));
+                foreach ($rows as $row) { $after = $row['key_hash']; $documents[] = $this->decode($row['payload_enc']); }
+            } while (count($rows) === 100);
+            if (!$documents || count($documents) !== (int) $job['document_count']) { throw new \RuntimeException('A seleção do pacote está incompleta. Confira novamente os documentos.'); }
+            $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
+            if ($reportOnly) { return $this->package->closingSnapshot($filters, $documents); }
+            return $this->package->buildSnapshot($filters, $documents, fn($doc) => $this->renderPayload($id, $doc), true);
+        });
+    }
+
     /** Download the exact report already included in a validated, completed ZIP part. */
     public function closing(string $id, int $number): array
     {

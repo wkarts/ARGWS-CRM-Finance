@@ -67,9 +67,30 @@ $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['status']='faile
 nationalCheck($queue->closing($id,1)['bytes']===$partialFiles['Fechamento_NFSe_2026-11.pdf'],'falha posterior preserva relatório da parte concluída');
 $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['status']='building';
 unset($partialZip,$partialFiles);
+nationalReject(fn()=>$queue->downloadComplete($id),'download completo não entrega parte durante preparação');
 $ready=packageComplete($queue,$id);
 nationalCheck($ready['status']==='ready'&&$ready['documents']===1101&&$ready['prepared']===1101,'mais de mil notas preparadas sem truncamento: '.json_encode($ready));
 nationalCheck($uncompressed>104857600&&count($ready['parts'])>1,'mais de 100 MB originais divididos em partes');
+// One ZIP, one manifest and one closing for all 1101 notes, even above 100 MB raw.
+$whole=$queue->downloadComplete($id);
+try {
+ nationalCheck(isset($whole['path'])&&!isset($whole['bytes']),'pacote completo usa arquivo privado para streaming');
+ nationalCheck((fileperms($whole['path'])&0777)===0600,'arquivo temporário restrito ao processo');
+ nationalCheck(!str_contains($whole['filename'],'_Parte'),'nome do download único sem numeração de parte');
+ $allFiles=monthlyReadZip(file_get_contents($whole['path']));$allKeys=[];
+ foreach($allFiles as $name=>$bytes){if(preg_match('/NFSe-([0-9A-Z]{50})\.xml$/D',$name,$m)){nationalCheck(hash('sha256',$bytes)===$hashes[$m[1]],'download único preserva XML original');$allKeys[]=$m[1];}}
+ nationalCheck(count($allKeys)===1101&&count(array_unique($allKeys))===1101,'pacote único contém todas as notas sem duplicação');
+ nationalCheck(count(array_filter(array_keys($allFiles),fn($name)=>str_ends_with($name,'.zip')))===0,'nenhum ZIP de partes dentro do pacote');
+ nationalCheck(count(array_filter(array_keys($allFiles),fn($name)=>str_starts_with($name,'Fechamento_')))===1,'um fechamento dentro do ZIP');
+ $completeReport=$queue->downloadComplete($id,true);
+ $pdfPath=tempnam(sys_get_temp_dir(),'nfse_complete_pdf_');
+ try {
+  file_put_contents($pdfPath,$completeReport['bytes']);
+  exec('pdftotext -layout '.escapeshellarg($pdfPath).' -',$pdfLines,$pdfExit);
+  nationalCheck($pdfExit===0&&str_contains(implode("\n",$pdfLines),'1101 documentos únicos'),'PDF completo totaliza todas as 1101 notas');
+ } finally {unlink($pdfPath);}
+ unset($allFiles,$completeReport);
+} finally {unlink($whole['path']);}
 $seen=[];
 foreach($ready['parts'] as $part){
  $payload=$queue->download($id,(int)$part['part_number']);nationalCheck(strlen($payload['bytes'])<=5242880,'parte limitada a 5 MB');
@@ -89,8 +110,10 @@ nationalCheck($db->inner->tables[$sync]===$syncBefore&&packageArchiveHash($db->i
 $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['staff_id']=999;
 nationalReject(fn()=>$queue->download($id,1),'outro proprietário não baixa pacote');
 nationalReject(fn()=>$queue->closing($id,1),'outro proprietário não baixa fechamento');
+nationalReject(fn()=>$queue->downloadComplete($id),'outro proprietário não baixa pacote completo');
+nationalReject(fn()=>$queue->downloadComplete($id,true),'outro proprietário não baixa fechamento completo');
 $db->inner->tables[db_prefix().'nfse_nacional_package_jobs'][0]['staff_id']=7;
-$nationalPermissions['report_export']=false;nationalReject(fn()=>$queue->closing($id,1),'fechamento exige permissão de exportação');nationalReject(fn()=>$queue->download($id,1),'permissão de exportação revalidada');$nationalPermissions['report_export']=true;
+$nationalPermissions['report_export']=false;nationalReject(fn()=>$queue->downloadComplete($id,true),'relatório completo exige exportação');nationalReject(fn()=>$queue->closing($id,1),'fechamento exige permissão de exportação');nationalReject(fn()=>$queue->download($id,1),'permissão de exportação revalidada');$nationalPermissions['report_export']=true;
 $oldPrefix=$nationalPrefix;$nationalPrefix='other_company_';nationalReject(fn()=>$queue->download($id,1),'troca de empresa bloqueia instância antiga');nationalReject(fn()=>$queue->closing($id,1),'troca de empresa também bloqueia fechamento');$nationalPrefix=$oldPrefix;
 // Preparation transaction failure cannot create a silent partial package.
 $other=$queue->start(array_replace($filters,['direction'=>'both']));$db->inner->failWriteAfter=0;$failed=$queue->process($other['id']);
@@ -123,10 +146,20 @@ $smallQueue->cron();nationalCheck($smallDb->inner->tables[$jobsTable]===[]&&pack
 // Verify actual compressed size splitting before any attempt, with a bounded PDF renderer spy.
 $pdfDb = new PackageTestDb(); $pdfModel = new PackageTestModel($pdfDb); $pdfModel->configuration=$model->configuration;
 $pdfDb->inner->tables[$table]=array_slice($db->inner->tables[$table],0,8);$pdfDb->inner->tables[$local]=[];
-$pdfPackage=new MonthlyPackage($pdfModel,null,static fn()=>'%PDF-1.4\n'.random_bytes(1048576));
+$pdfRenderCount=0;
+$pdfPackage=new MonthlyPackage($pdfModel,null,static function()use(&$pdfRenderCount){++$pdfRenderCount;return '%PDF-1.4\n'.random_bytes(1048576);});
 $pdfQueue=new PackageQueue($pdfModel,$pdfPackage);$pdfJob=$pdfQueue->start(array_replace($filters,['format'=>'both']));$pdfJob=packageComplete($pdfQueue,$pdfJob['id']);
 nationalCheck($pdfJob['status']==='ready'&&count($pdfJob['parts'])===2&&array_sum(array_column($pdfJob['parts'],'document_count'))===8,'partes com PDF são reduzidas pelo tamanho real sem perder notas');
 foreach($pdfJob['parts'] as $part){nationalCheck($part['byte_size']<=5242880,'limite comprimido de 5 MB efetivo');}
+$renderCountBeforeDownload=$pdfRenderCount;
+$pdfWhole=$pdfQueue->downloadComplete($pdfJob['id']);
+nationalCheck($pdfRenderCount===$renderCountBeforeDownload&&$pdfRenderCount===8,'download único reutiliza todos os DANFSe preparados sem renderizar novamente');
+try {
+ $pdfFiles=monthlyReadZip(file_get_contents($pdfWhole['path']));
+ nationalCheck(filesize($pdfWhole['path'])>5242880,'ZIP único ultrapassa 5 MB sem fragmentar download');
+ nationalCheck(count(array_filter(array_keys($pdfFiles),fn($name)=>str_contains($name,'/NFSe-')&&str_ends_with($name,'.pdf')))===8,'todos os DANFSe no mesmo ZIP');
+ unset($pdfFiles);
+} finally {unlink($pdfWhole['path']);}
 $chunksTable=db_prefix().'nfse_nacional_package_chunks';
 foreach($pdfDb->inner->tables[$chunksTable] as $chunk){nationalCheck(strlen($chunk['payload_enc'])<1048576,'gravação SQL individual abaixo de 1 MB');}
 $downloaded=$pdfQueue->download($pdfJob['id'],1);nationalCheck(strlen($downloaded['bytes'])>3000000,'download reconstitui parte grande dos blocos cifrados');
@@ -175,6 +208,8 @@ function packageDownloadController($model,array $fields,string $method='GET') {
     };
     $controller->package_download();return $controller->output;
 }
+$completeResponse=packageDownloadController($pdfModel,['job_id'=>$pdfJob['id'],'kind'=>'pdf']);
+nationalCheck($completeResponse->type==='application/pdf'&&str_starts_with($completeResponse->bytes,'%PDF-'),'controller entrega fechamento completo sem parâmetro de parte');
 $fields=['job_id'=>$pdfJob['id'],'part'=>'1'];
 foreach([''=>'application/zip','zip'=>'application/zip','pdf'=>'application/pdf'] as $kind=>$mime){
     $response=packageDownloadController($pdfModel,$fields+['kind'=>$kind]);

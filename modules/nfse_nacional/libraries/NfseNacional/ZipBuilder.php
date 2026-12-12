@@ -26,7 +26,7 @@ final class ZipBuilder
             throw new \InvalidArgumentException('Nome de arquivo inválido ou repetido no pacote fiscal.');
         }
         if (count($this->names) >= 65534 || strlen($bytes) > $this->maxUncompressed - $this->uncompressed) {
-            throw new \RuntimeException('O pacote excede o limite de 100 MB descompactado. Reduza o período ou a seleção.');
+            throw new \RuntimeException('O pacote excede a capacidade de armazenamento permitida.');
         }
         $compressed = gzdeflate($bytes, 6);
         if ($compressed === false) { throw new \RuntimeException('Não foi possível compactar o pacote fiscal.'); }
@@ -40,14 +40,37 @@ final class ZipBuilder
         $this->offset += strlen($header) + $packed; $this->uncompressed += $size; $this->names[$path] = true;
     }
 
-    public function finish(): string
+    private function complete(): void
     {
         $directory = implode('', $this->central); $count = count($this->central);
         fseek($this->stream, $this->offset);
         $this->write($directory); $this->write(pack('VvvvvVVv', 0x06054b50, 0, 0, $count, $count, strlen($directory), $this->offset, 0));
+    }
+
+    public function finish(): string
+    {
+        $this->complete();
         rewind($this->stream); $bytes = stream_get_contents($this->stream);
         if (!is_string($bytes)) { throw new \RuntimeException('Não foi possível concluir o pacote fiscal.'); }
         return $bytes;
+    }
+
+    /** The caller owns the private file and removes it after streaming the download. */
+    public function finishFile(): string
+    {
+        $this->complete();
+        $path = tempnam(sys_get_temp_dir(), 'nfse_download_');
+        if ($path === false) { throw new \RuntimeException('Não foi possível preparar o download.'); }
+        $target = false;
+        try {
+            if (!chmod($path, 0600) || ($target = fopen($path, 'w+b')) === false) { throw new \RuntimeException('Não foi possível abrir o download.'); }
+            $size = ftell($this->stream); rewind($this->stream);
+            if (stream_copy_to_stream($this->stream, $target) !== $size || !fflush($target)) { throw new \RuntimeException('Não foi possível concluir o download.'); }
+            fclose($target); return $path;
+        } catch (\Throwable $error) {
+            if (is_resource($target)) { fclose($target); }
+            unlink($path); throw $error;
+        }
     }
 
     public function uncompressedSize(): int { return $this->uncompressed; }

@@ -1,3 +1,10 @@
+## 1.4.5 — 12/12/2026
+
+- Restaura um único download do pacote mensal completo e um único relatório de fechamento consolidado, mantendo a aparência original de Documentos.
+- Downloads deixam de usar as partes limitadas para e-mail. ZIP completo contém diretamente todos os XMLs/DANFSe selecionados, eventos, manifesto e fechamento, sem ZIPs intermediários.
+- Reutiliza DANFSe já preparados; gera o arquivo em armazenamento temporário privado e transmite por streaming. Relatório consolidado pode ser baixado após a coleta completa, enquanto os DANFSe terminam de ser preparados.
+- Preserva envio e retomada existentes, acervo, NSU, configurações e trabalhos já preparados. Migração 145 de continuidade sem SQL.
+
 ## 1.4.4 — 12/12/2026
 
 - Preserva o padrão visual de Documentos e mostra a conferência também em seleções grandes. Partes concluídas e seus relatórios de fechamento ficam disponíveis durante a preparação ou após falha, com identificação explícita de pacote incompleto e verificação de integridade/permissões.
