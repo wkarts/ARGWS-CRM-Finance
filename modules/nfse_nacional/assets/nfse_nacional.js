@@ -2057,8 +2057,9 @@
             var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');
             var selectionEdited = false;
             if (syncForm) { syncForm.addEventListener('input', function () { selectionEdited = true; }); syncForm.addEventListener('change', function () { selectionEdited = true; }); }
-            var labels = {pending: 'Agendada', running: 'Em andamento', waiting: 'Aguardando próxima consulta', completed: 'Concluída', failed: 'Falha — retomar'};
+            var labels = {pending: 'Agendada', running: 'Em andamento', waiting: 'Aguardando próxima consulta', completed: 'Concluída', failed: 'Pausada para revisão'};
             var active = ['pending', 'running', 'waiting']; var latest = {}, mayProcess = false;
+            function shouldContinue(status, recovery) { return active.indexOf(status) !== -1 || recovery === true; }
             function timestamp(value) { return typeof value === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? Date.parse(value.replace(' ', 'T') + 'Z') : NaN; }
             function displayDate(value) { var time = timestamp(value); return Number.isFinite(time) ? new Date(time).toLocaleString('pt-BR') : '—'; }
             function show(run) {
@@ -2069,17 +2070,18 @@
                 }
                 var previousStatus = panel.dataset.status;
                 latest = run; panel.dataset.status = run.status || '';
-                panel.querySelector('[data-sync-status]').textContent = labels[run.status] || 'Não iniciada';
+                panel.dataset.autoRecovery = run.automatic_recovery === true ? '1' : '0';
+                panel.querySelector('[data-sync-status]').textContent = run.automatic_recovery ? 'Retomada após atualização' : (run.status === 'waiting' && run.recovery_kind === 'temporary' ? 'Recuperação automática' : labels[run.status] || 'Não iniciada');
                 panel.querySelector('[data-sync-count]').textContent = String(run.processed || 0);
                 panel.querySelector('[data-sync-batches]').textContent = String(run.batches || 0);
-                panel.querySelector('[data-sync-message]').textContent = run.last_error || (run.status === 'completed' ? 'Todos os lotes disponibilizados nesta execução foram consultados. Atualize a listagem para ver os documentos.' : run.worker_stalled ? 'A fila aguarda execução. Use Retomar para processar agora e verifique o cron do CRM para continuar com a tela fechada.' : 'Busca em andamento. O cron do CRM continua com a tela fechada; esta tela também processa lotes adicionais automaticamente.');
+                panel.querySelector('[data-sync-message]').textContent = run.automatic_recovery ? 'O lote preservado será reavaliado automaticamente com as correções desta versão.' : run.last_error || (run.status === 'completed' ? 'Todos os lotes disponibilizados nesta execução foram consultados. Atualize a listagem para ver os documentos.' : run.worker_stalled ? 'A fila aguarda execução. Use Retomar para processar agora e verifique o cron do CRM para continuar com a tela fechada.' : 'Busca em andamento. O cron do CRM continua com a tela fechada; esta tela também processa lotes adicionais automaticamente.');
                 var worker = panel.querySelector('[data-sync-worker]'), next = panel.querySelector('[data-sync-next]');
                 if (worker) { worker.textContent = run.last_worker_at ? displayDate(run.last_worker_at) : 'Nenhum lote processado nesta execução'; }
-                if (next) { next.textContent = displayDate(run.next_attempt_at || run.next_run_at); }
+                if (next) { next.textContent = run.status === 'failed' && !run.automatic_recovery ? 'Após revisão' : displayDate(run.next_attempt_at || run.next_run_at); }
                 if (run.status === 'completed' && active.indexOf(previousStatus) !== -1 && !panel.dataset.resultsRefreshed) { panel.dataset.resultsRefreshed = '1'; window.setTimeout(function () { window.location.reload(); }, 800); }
             }
             async function poll() {
-                if (!panel.isConnected || active.indexOf(panel.dataset.status) === -1) { return; }
+                if (!panel.isConnected || !shouldContinue(panel.dataset.status, panel.dataset.autoRecovery === '1')) { return; }
                 var root = rootOf(panel), form = root.querySelector('[data-nfse-form="national-sync"]'), pollDelay = 10000;
                 try {
                     var progressUrl = safeUrl(panel.dataset.progressUrl);
@@ -2087,7 +2089,7 @@
                     var response = await window.fetch(progressUrl, {credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}});
                     if (response.ok) { var payload = await response.json(); updateCsrf(payload.csrf); if (payload.ok && payload.data) { mayProcess = payload.data.can_process === true; show(payload.data.run || {}); } }
                     var due = timestamp(latest.next_attempt_at || latest.next_run_at);
-                    if (panel.dataset.canProcess === '1' && mayProcess && active.indexOf(latest.status) !== -1 && Number.isFinite(due) && due <= Date.now() && form && !activeRequests.has(form)) {
+                    if (panel.dataset.canProcess === '1' && mayProcess && shouldContinue(latest.status, latest.automatic_recovery === true) && Number.isFinite(due) && due <= Date.now() && form && !activeRequests.has(form)) {
                         activeRequests.add(form); busy(form, true);
                         try {
                             var body = new FormData(); body.set('environment', panel.dataset.environment);
@@ -2096,9 +2098,9 @@
                         } finally { activeRequests.delete(form); busy(form, false); }
                     }
                 } catch (ignored) { /* Cursor and queue remain authoritative; cron and the next poll can resume safely. */ }
-                if (panel.isConnected && active.indexOf(panel.dataset.status) !== -1) { window.setTimeout(poll, pollDelay); }
+                if (panel.isConnected && shouldContinue(panel.dataset.status, panel.dataset.autoRecovery === '1')) { window.setTimeout(poll, pollDelay); }
             }
-            if (active.indexOf(panel.dataset.status) !== -1) { window.setTimeout(poll, 1000); }
+            if (shouldContinue(panel.dataset.status, panel.dataset.autoRecovery === '1')) { window.setTimeout(poll, 1000); }
         });
     }
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initializeExtraGrids); } else { initializeExtraGrids(); }

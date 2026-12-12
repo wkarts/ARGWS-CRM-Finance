@@ -1,4 +1,22 @@
-## 1.4.5 — 12/12/2026
+## 1.4.6 — 12/12/2026
+
+- Recuperação automática por empresa e ambiente para falhas temporárias, com intervalos progressivos e respeito ao Retry-After.
+- Mantém a fila ativa após cinco falhas temporárias; limita repetição de respostas ilegíveis e falhas de gravação.
+- Reavalia uma vez por atualização as execuções elegíveis bloqueadas; preserva revisão para credenciais, configuração e documentos inconsistentes.
+- Mantém locks, delegação, XMLs originais e confirmação integral do NSU. Cron e tela autorizada retomam do cursor persistido.
+- Interface e logs distinguem recuperação automática de pausa para revisão. Migração aditiva sem alteração de registros fiscais.
+- 134 suítes aprovadas, incluindo 158 verificações de recuperação e 8 da migração. Consulte docs/ATUALIZACAO_146.md.
+- No Finance, incorpora também a correção de leitura de substituições da 1.4.5 de origem e preserva o ZIP único e o fechamento consolidado da 4.2.7.
+
+## 1.4.5 do módulo de origem — 12/12/2026
+
+- Corrige o bloqueio do primeiro lote no evento 105102 do NSU 17: sequência zero, pedido explícito zero e EVT terminado em 001.
+- Compatibilidade limitada à leitura desse formato de substituição; preserva os valores recebidos e valida chave, ambiente, tipo e estrutura do evento.
+- Preserva o tratamento de sequência zero/pedido 1 da 1.4.4. Nenhum evento é pulado; o NSU só avança após gravar integralmente o lote.
+- Mantém XML, DANFSe, relatórios, pacotes locais e automações de e-mail. Migração sem operações SQL.
+- 132 suítes locais aprovadas, incluindo 84 verificações novas e as 78 da correção anterior. Consulte docs/ATUALIZACAO_145.md.
+
+## 1.4.5 do Finance — 12/12/2026
 
 - Restaura um único download do pacote mensal completo e um único relatório de fechamento consolidado, mantendo a aparência original de Documentos.
 - Downloads deixam de usar as partes limitadas para e-mail. ZIP completo contém diretamente todos os XMLs/DANFSe selecionados, eventos, manifesto e fechamento, sem ZIPs intermediários.

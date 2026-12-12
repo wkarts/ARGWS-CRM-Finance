@@ -10,7 +10,11 @@
 
 # NFS-e Nacional para Perfex CRM
 
-**Versão 1.4.5:** restaura um único ZIP completo e um único relatório consolidado em Documentos. A divisão dos anexos de e-mail não fragmenta o download. Mantém a aparência e os recursos existentes. Consulte [a correção e a validação](docs/ATUALIZACAO_145.md).
+**Versão 1.4.6:** recuperação automática da sincronização por empresa, com tentativas progressivas para falhas temporárias, reavaliação após atualização e pausa explícita para documentos inconsistentes. Preserva XMLs, NSU confirmado, pacotes e correções anteriores. Consulte [a atualização e a validação](docs/ATUALIZACAO_146.md).
+
+**1.4.5 do módulo de origem, incluída no Finance 4.2.8.** corrige o evento histórico de substituição 105102 com sequência e pedido zero que bloqueava o primeiro lote no NSU 17. Mantém os XMLs originais, a confirmação integral dos lotes e todas as correções da 1.4.4. Consulte [a atualização e a validação](docs/ATUALIZACAO_145.md).
+
+**1.4.5 do Finance.** restaura um único ZIP completo e um único relatório consolidado em Documentos. A divisão dos anexos de e-mail não fragmenta o download. Mantém a aparência e os recursos existentes. Consulte [a correção e a validação](docs/ATUALIZACAO_145.md).
 
 **Versão 1.4.4:** corrige a sincronização de cancelamentos históricos com nSeqEvento zero, pedido explícito 1 e identificador 001. Preserva o XML original, a validação integral do lote e o NSU confirmado em falhas; mantém a preparação automática dos pacotes da 1.4.3. Consulte [o diagnóstico, a correção e os testes](docs/ATUALIZACAO_144.md).
 

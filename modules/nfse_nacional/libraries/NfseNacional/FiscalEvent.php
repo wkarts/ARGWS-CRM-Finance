@@ -56,16 +56,22 @@ final class FiscalEvent
         // Current requests omit this field and identify EVT with nSeqEvento.
         $requestNumbers = $xpath->query('/n:evento/n:infEvento/n:pedRegEvento/n:infPedReg/n:nPedRegEvento');
         $requestNumber = $requestNumbers->length ? $value($prefix . 'nPedRegEvento') : $sequence;
+        // Historical substitutions distributed by ADN can have both numeric
+        // fields zero despite a registered EVT occurrence 001. Preserve them;
+        // this received-document exception is limited to event 105102.
+        $legacyZeroRequest = $type === '105102' && $parts[3] === '001'
+            && preg_match('/^0{1,3}$/D', $sequence) === 1
+            && $requestNumbers->length === 1 && preg_match('/^0{1,3}$/D', $requestNumber) === 1;
         // Historical ADN cancellations can carry nSeqEvento=0 while the
         // explicit request number and EVT identity both identify request 001.
         // Keep the source sequence/XML unchanged. This compatibility is limited
         // to a single cancellation with an independently correlated request.
-        $legacyZeroSequence = preg_match('/^0{1,3}$/D', $sequence) === 1
+        $legacyZeroSequence = $legacyZeroRequest || (preg_match('/^0{1,3}$/D', $sequence) === 1
             && $requestNumbers->length === 1 && preg_match('/^0{0,2}1$/D', $requestNumber) === 1
-            && $parts[3] === '001' && in_array($type, self::CANCELLATION_TYPES, true);
+            && $parts[3] === '001' && in_array($type, self::CANCELLATION_TYPES, true));
         if (!preg_match('/^[0-9]{1,3}$/D', $sequence) || ((int) $sequence < 1 && !$legacyZeroSequence)
-            || !preg_match('/^[0-9]{1,3}$/D', $requestNumber) || (int) $requestNumber < 1
-            || str_pad($requestNumber, 3, '0', STR_PAD_LEFT) !== $parts[3]) {
+            || !preg_match('/^[0-9]{1,3}$/D', $requestNumber) || ((int) $requestNumber < 1 && !$legacyZeroRequest)
+            || (str_pad($requestNumber, 3, '0', STR_PAD_LEFT) !== $parts[3] && !$legacyZeroRequest)) {
             throw new FiscalEventException('O número do evento ou do pedido não corresponde ao identificador registrado.', [
                 'event_sequence' => self::safeNumber($sequence), 'event_id_suffix' => $parts[3],
                 'event_request_number' => $requestNumbers->length ? self::safeNumber($requestNumber) : 'missing',
@@ -75,7 +81,9 @@ final class FiscalEvent
             throw new FiscalEventException('O evento não corresponde à chave ou ao ambiente consultado.');
         }
         $requestId = $request->item(0)->getAttribute('Id');
-        if (!in_array($requestId, ['PRE' . $accessKey . $type, 'PRE' . $accessKey . $type . $parts[3]], true)) {
+        $requestIds = ['PRE' . $accessKey . $type, 'PRE' . $accessKey . $type . $parts[3]];
+        if ($legacyZeroRequest) { $requestIds[] = 'PRE' . $accessKey . $type . '000'; }
+        if (!in_array($requestId, $requestIds, true)) {
             throw new FiscalEventException('O pedido de registro não corresponde ao evento retornado.');
         }
         $payloads = [];
@@ -108,7 +116,7 @@ final class FiscalEvent
         }
         return [
             'id' => $id, 'type' => $type, 'sequence' => (int) $sequence, 'request_number' => (int) $requestNumber,
-            'legacy_zero_sequence' => $legacyZeroSequence,
+            'legacy_zero_sequence' => $legacyZeroSequence, 'legacy_zero_request' => $legacyZeroRequest,
             'access_key' => $accessKey, 'environment' => $environment,
             'processed_at' => $processed, 'record_number' => $recordNumber,
             'cancellation' => in_array($type, self::CANCELLATION_TYPES, true),
@@ -123,7 +131,10 @@ final class FiscalEvent
         if ($expected < 1 || $expected > 999) { return false; }
         return ($event['sequence'] ?? null) === $expected
             || ($expected === 1 && ($event['legacy_zero_sequence'] ?? false) === true
-                && ($event['sequence'] ?? null) === 0 && ($event['request_number'] ?? null) === 1
+                && ($event['sequence'] ?? null) === 0
+                && (($event['request_number'] ?? null) === 1
+                    || (($event['legacy_zero_request'] ?? false) === true && ($event['request_number'] ?? null) === 0
+                        && ($event['type'] ?? '') === '105102'))
                 && ($event['cancellation'] ?? false) === true);
     }
 
