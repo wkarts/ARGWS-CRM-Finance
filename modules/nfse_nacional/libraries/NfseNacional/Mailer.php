@@ -95,6 +95,40 @@ final class Mailer
         } finally { $mail->clear(true); }
     }
 
+    public static function validatePackageLink(array $link): void
+    {
+        $url = $link['url'] ?? ''; $parts = is_string($url) ? parse_url($url) : false;
+        $expiry = $link['expires_at'] ?? '';
+        if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+            || strpbrk($url, "\r\n") !== false || !is_string($expiry) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/D', $expiry)
+            || $expiry <= gmdate('Y-m-d H:i:s')) { throw new \InvalidArgumentException('Link do pacote inválido ou expirado.'); }
+    }
+
+    /** Single lightweight message; selected XML, DANFSe and closing report stay on this application's server. */
+    public static function sendPackageLink(array $emails, array $link, string $month, string $environment, int $count): void
+    {
+        self::validatePackageLink($link);
+        if (!$emails || $count < 1 || !preg_match('/^20[0-9]{2}-(?:0[1-9]|1[0-2])$/D', $month) || !in_array($environment, ['1','2'], true)) { throw new \InvalidArgumentException('Pacote mensal inválido.'); }
+        foreach ($emails as $email) { if (!is_string($email) || !filter_var($email, FILTER_VALIDATE_EMAIL) || strpbrk($email, "\r\n") !== false) { throw new \InvalidArgumentException('E-mail inválido.'); } }
+        $from = self::sender(); $mail = self::nativeMailer();
+        $label = str_replace(["\r", "\n"], ' ', trim((string) get_option('companyname')));
+        $period = substr($month, 5, 2) . '/' . substr($month, 0, 4);
+        $expires = (new \DateTimeImmutable($link['expires_at'], new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('America/Bahia'))->format('d/m/Y H:i');
+        $message = "O pacote mensal de NFS-e de {$period} está pronto para download.\n\n{$count} notas, com os arquivos selecionados e o relatório de fechamento em PDF.\n\nBaixar pacote:\n"
+            . $link['url'] . "\n\nDisponível até {$expires} (horário de Brasília). Um único ZIP contém os documentos e o fechamento consolidado.\n"
+            . "\nEste link dá acesso aos documentos fiscais do pacote. Compartilhe-o somente com os destinatários autorizados.\n";
+        if ($environment === '2') { $message .= "\nHOMOLOGAÇÃO — documentos sem validade jurídica.\n"; }
+        $mail->clear(true);
+        try {
+            if (is_callable([$mail, 'set_mailtype'])) { $mail->set_mailtype('text'); }
+            if (is_callable([$mail, 'set_newline'])) { $mail->set_newline("\r\n"); }
+            $mail->from($from, $label); $mail->to(array_values(array_unique($emails)));
+            $mail->subject(($environment === '2' ? '[HOMOLOGAÇÃO] ' : '') . 'Pacote mensal NFS-e — ' . $period);
+            $mail->message($message);
+            if ($mail->send() !== true) { throw new \RuntimeException('O servidor de e-mail não confirmou o envio do link.'); }
+        } finally { $mail->clear(true); }
+    }
+
     /** Check the bounded, single-disk ZIP format produced by this module's ZipBuilder. */
     private static function packageZipStructure(string $zip): bool
     {

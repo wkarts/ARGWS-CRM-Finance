@@ -87,7 +87,7 @@ final class NationalFixtureDatabase {
 final class NationalFixtureModel {
     public array $configuration; public array $row = []; public array $locks = []; public bool $locked = false;
     public function __construct(public NationalFixtureDatabase $db, string $taxId, string $pfx) {
-        $this->configuration = Config::defaults(); $this->configuration['provider']['tax_id'] = $taxId;
+        $this->configuration = Config::defaults(); $this->configuration['package_delivery'] = 'attachment'; $this->configuration['provider']['tax_id'] = $taxId;
         $this->configuration['use_local_certificate'] = '1';
         $this->row = ['certificate_enc' => $this->crypto()->encrypt(json_encode(['pfx' => base64_encode($pfx), 'password' => 'offline']))];
     }

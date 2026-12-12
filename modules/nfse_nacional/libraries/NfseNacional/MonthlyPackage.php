@@ -54,14 +54,14 @@ final class MonthlyPackage
     }
 
     /** Bounded, server-owned snapshot used by the resumable package queue. */
-    public function buildSnapshot(array $filters, array $documents, ?callable $cachedPdf = null, bool $fileDownload = false): array
+    public function buildSnapshot(array $filters, array $documents, ?callable $cachedPdf = null, bool $fileDownload = false, int $compression = 6, bool $indexed = false): array
     {
         Permissions::assertReport('accounting');
         $filters = self::filters($filters);
         if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
         $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
         if ($report['total'] === 0) { throw new \RuntimeException('Não há notas autorizadas ou canceladas para o período selecionado.'); }
-        $zip = new ZipBuilder($fileDownload ? 2147483648 : 104857600);
+        $zip = new ZipBuilder($fileDownload ? 2147483648 : 104857600, $compression);
         $manifest = [['Origem', 'Papel', 'Situação', 'Número NFS-e', 'Chave de acesso', 'Competência', 'Emissão', 'Valor dos serviços',
             'Prestador', 'CPF/CNPJ prestador', 'Tomador', 'CPF/CNPJ tomador', 'XML', 'DANFSe', 'Evento de cancelamento', 'SHA-256 XML original', 'SHA-256 DANFSe', 'SHA-256 evento']];
         foreach ($documents as &$document) {
@@ -85,6 +85,41 @@ final class MonthlyPackage
             unset($xml, $eventXml);
         }
         unset($document);
+        $index = $indexed ? ['entries' => $zip->documentIndex(), 'manifest' => $manifest] : [];
+        $this->addClosing($zip, $manifest, $report, $documents, $filters);
+        $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
+            . '_' . ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_Recebidas'][$filters['direction']]
+            . '_' . ['xml' => 'XML', 'pdf' => 'PDF', 'both' => 'XML_PDF'][$filters['format']]
+            . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.zip';
+        $payload = $fileDownload ? ['path' => $zip->finishFile()] : ['bytes' => $zip->finish()];
+        return $payload + ($indexed ? ['index' => $index] : []) + ['filename' => $name, 'count' => $report['total'],
+            'sha256' => $fileDownload ? hash_file('sha256', $payload['path']) : hash('sha256', $payload['bytes']),
+            'report' => $report, 'uncompressed_bytes' => $zip->uncompressedSize()];
+    }
+
+    /** Join the document prefixes once. Reuse every DANFSe and store only a new ZIP suffix. */
+    public function prepareConsolidated(PackageFiles $files, array $filters, array $documents, int $count): void
+    {
+        Permissions::assertReport('accounting');
+        $zip = new ZipBuilder(104857600, 1);
+        $manifest = []; $segments = [];
+        for ($n = 1; $n <= $count; ++$n) {
+            $index = json_decode($files->get('index-' . $n), true, 16, JSON_THROW_ON_ERROR);
+            $length = $zip->appendPrefix($index['entries']);
+            $segments[] = ['length' => $length, 'sha256' => $index['sha256']];
+            foreach ($index['manifest'] as $row => $cells) {
+                if ($row !== 0 || $n === 1) { $manifest[] = $cells; }
+            }
+        }
+        if (count($manifest) !== count($documents) + 1) { throw new \RuntimeException('Manifesto incompleto.'); }
+        $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
+        $this->addClosing($zip, $manifest, $report, $documents, $filters);
+        $tail = $files->put('closing', $zip->finish());
+        $files->put('layout', json_encode(['segments' => $segments, 'size' => $tail['size'], 'sha256' => $tail['sha256']], JSON_THROW_ON_ERROR));
+    }
+
+    private function addClosing(ZipBuilder $zip, array $manifest, array $report, array $documents, array $filters): void
+    {
         $zip->add('manifesto.csv', self::csv($manifest));
         $zip->add('LEIA-ME.txt', "PACOTE DE NFS-e - COMPETÊNCIA " . $filters['month'] . "\r\n"
             . ($filters['environment'] === '1' ? 'Produção' : 'Homologação') . " | " . $report['total'] . " notas únicas neste ZIP.\r\n"
@@ -93,17 +128,9 @@ final class MonthlyPackage
             . "Emitidas e recebidas ficam em pastas próprias; eventos confirmados ficam em Eventos.\r\n"
             . "O manifesto relaciona cada nota e os hashes SHA-256 dos arquivos, para conferir integridade.\r\n"
             . "O fechamento totaliza somente as notas deste ZIP. Canceladas são identificadas e separadas dos totais autorizados.\r\n"
-            . "Se o envio tiver várias partes, confira todos os e-mails numerados para reunir a seleção completa.\r\n");
+            . "Consulte o relatório de fechamento para conferir os totais.\r\n");
         $report['scope_label'] = 'Documentos deste ZIP';
         $zip->add('Fechamento_NFSe_' . $filters['month'] . '.pdf', ClosingReport::render($report, $documents, $this->model->settings()));
-        $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
-            . '_' . ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_Recebidas'][$filters['direction']]
-            . '_' . ['xml' => 'XML', 'pdf' => 'PDF', 'both' => 'XML_PDF'][$filters['format']]
-            . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.zip';
-        $payload = $fileDownload ? ['path' => $zip->finishFile()] : ['bytes' => $zip->finish()];
-        return $payload + ['filename' => $name, 'count' => $report['total'],
-            'sha256' => $fileDownload ? hash_file('sha256', $payload['path']) : hash('sha256', $payload['bytes']),
-            'report' => $report, 'uncompressed_bytes' => $zip->uncompressedSize()];
     }
 
     /** Complete closing for an already collected selection, independent of e-mail parts. */

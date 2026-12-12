@@ -1,3 +1,5 @@
+**Versão 1.4.7:** pacote mensal por link temporário, validade configurável e preparação local mais rápida. A automação prepara XMLs, DANFSe e relatório antes do e-mail. No Finance 4.2.9, o CRM e o destinatário baixam um único ZIP com o fechamento consolidado. [Atualização e validação](docs/ATUALIZACAO_147.md).
+
 > Versão 1.0.9: [compatibilidade nativa conferida no portal](docs/ATUALIZACAO_109.md), incluindo Somente NFS-e, relatórios e refinamento de 1.0.8.
 
 > Versão 1.0.8: [Somente NFS-e, padrão por cliente, relatórios e refinamento das telas](docs/ATUALIZACAO_108.md).

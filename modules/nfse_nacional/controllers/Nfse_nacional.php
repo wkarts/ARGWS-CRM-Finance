@@ -264,7 +264,7 @@ class Nfse_nacional extends AdminController
         } catch (Throwable $error) { $pageError = $error->getMessage(); }
         $this->load->view('nfse_nacional/accounting', ['title' => 'Pacote mensal de NFS-e', 'filters' => $filters ?? [],
             'report' => $report, 'history' => $history, 'recipients' => $settings['accounting_recipients'] ?? [],
-            'can_send' => nfse_nacional_can('accounting_send'), 'page_error' => $pageError, 'prepare_available' => $confer && $pageError === '', 'package_jobs' => $jobs, 'use_resumable' => true]);
+            'can_send' => nfse_nacional_can('accounting_send'), 'page_error' => $pageError, 'prepare_available' => $confer && $pageError === '', 'package_jobs' => $jobs, 'use_resumable' => true, 'package_delivery' => $settings['package_delivery'], 'package_link_days' => $settings['package_link_days']]);
     }
 
     public function package_start(): void
@@ -311,7 +311,7 @@ class Nfse_nacional extends AdminController
         $this->mutation('accounting_send', function () {
             $id = $this->requestFields(['job_id'], true)['job_id']; $recipients = $this->input->post('recipient_ids', false);
             if (!is_array($recipients)) { throw new InvalidArgumentException('Selecione os destinatários.'); }
-            return ['message' => 'Envio por partes iniciado.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->send($id, $recipients)];
+            return ['message' => 'Envio do pacote iniciado.', 'data' => (new \NfseNacional\PackageQueue($this->fiscal))->send($id, $recipients)];
         }, 'accounting.send');
     }
 
@@ -324,12 +324,13 @@ class Nfse_nacional extends AdminController
             if (!in_array($fields['kind'], ['', 'zip', 'pdf'], true)) { throw new InvalidArgumentException('Formato inválido.'); }
             $queue = new \NfseNacional\PackageQueue($this->fiscal);
             $package = $fields['part'] === '' ? $queue->downloadComplete($fields['job_id'], $fields['kind'] === 'pdf')
-                : ($fields['kind'] === 'pdf' ? $queue->closing($fields['job_id'], (int) $fields['part']) : $queue->download($fields['job_id'], (int) $fields['part']));
+                : ($fields['kind'] === 'pdf' ? $queue->closing($fields['job_id'], (int) $fields['part']) : $queue->downloadStream($fields['job_id'], (int) $fields['part']));
+            if (isset($package['chunks'])) { \NfseNacional\PackageDownload::send($package); exit; }
             if (isset($package['path'])) { $this->streamPackageDownload($package); return; }
             $this->output->set_content_type($fields['kind'] === 'pdf' ? 'application/pdf' : 'application/zip')->set_header('Cache-Control: private, no-store')
                 ->set_header('X-Content-Type-Options: nosniff')->set_header('Content-Length: ' . strlen($package['bytes']))
                 ->set_header('Content-Disposition: attachment; filename="' . $package['filename'] . '"')->set_output($package['bytes']);
-        } catch (Throwable $error) { show_error(html_escape($error->getMessage()), 422); }
+        } catch (Throwable $error) { show_error(html_escape($error->getMessage()), $error->getCode() === 416 ? 416 : 422); }
     }
 
     /** Stream the complete ZIP from private temporary storage without buffering its body in PHP. */
@@ -394,6 +395,10 @@ class Nfse_nacional extends AdminController
             $fields = $this->requestFields(['environment', 'month', 'direction', 'format', 'report_type', 'fingerprint'], true);
             $recipientIds = $this->input->post('recipient_ids', false);
             if (!is_array($recipientIds)) { throw new InvalidArgumentException('Selecione os destinatários cadastrados para receber os documentos.'); }
+            if (\NfseNacional\PackageLinks::mode($this->fiscal->settings()) === 'link') {
+                $data = (new \NfseNacional\PackageQueue($this->fiscal))->enqueueSend($fields, $recipientIds);
+                return ['message'=>'Preparação e envio por link solicitados.', 'data'=>['reload'=>true,'job_id'=>$data['id']]];
+            }
             $result = (new MonthlyDelivery($this->fiscal))->send($fields, $fields['fingerprint'], $recipientIds);
             $this->operationContext += ['environment' => $fields['environment'], 'delivery_id' => $result['id'], 'recipient_count' => count($recipientIds)];
             return ['message' => $result['message'], 'data' => ['reload' => true, 'delivery_id' => $result['id'], 'status' => $result['status']]];

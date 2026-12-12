@@ -7,12 +7,13 @@ final class ZipBuilder
 {
     private $stream;
     private array $central = [];
-    private array $names = [];
+    private int $prefixSize = 0;
     private int $offset = 0;
     private int $uncompressed = 0;
 
-    public function __construct(private int $maxUncompressed = 104857600)
+    public function __construct(private int $maxUncompressed = 104857600, private int $compression = 6)
     {
+        if ($compression < 0 || $compression > 9) { throw new \InvalidArgumentException('Compactação inválida.'); }
         $this->stream = fopen('php://temp/maxmemory:2097152', 'w+b');
         if ($this->stream === false) { throw new \RuntimeException('Não foi possível preparar o pacote fiscal.'); }
     }
@@ -22,29 +23,63 @@ final class ZipBuilder
     public function add(string $path, string $bytes): void
     {
         if ($path === '' || strlen($path) > 512 || !preg_match('//u', $path) || preg_match('~(?:^/|\\\\|[\x00-\x1f\x7f]|(?:^|/)\.\.?(/|$))~', $path)
-            || str_contains($path, ':') || str_ends_with($path, '/') || isset($this->names[$path])) {
+            || str_contains($path, ':') || str_ends_with($path, '/') || isset($this->central[$path])) {
             throw new \InvalidArgumentException('Nome de arquivo inválido ou repetido no pacote fiscal.');
         }
-        if (count($this->names) >= 65534 || strlen($bytes) > $this->maxUncompressed - $this->uncompressed) {
+        if (($this->prefixSize === 0 && count($this->central) >= 65534) || strlen($bytes) > $this->maxUncompressed - $this->uncompressed) {
             throw new \RuntimeException('O pacote excede a capacidade de armazenamento permitida.');
         }
-        $compressed = gzdeflate($bytes, 6);
+        $compressed = gzdeflate($bytes, $this->compression);
         if ($compressed === false) { throw new \RuntimeException('Não foi possível compactar o pacote fiscal.'); }
         $method = strlen($compressed) < strlen($bytes) ? 8 : 0;
         $payload = $method === 8 ? $compressed : $bytes;
         $crc = crc32($bytes); $flags = 0x0800; $date = 0x0021; $size = strlen($bytes); $packed = strlen($payload);
         $header = pack('VvvvvvVVVvv', 0x04034b50, 20, $flags, $method, 0, $date, $crc, $packed, $size, strlen($path), 0) . $path;
-        $this->central[] = pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 0x0314, 20, $flags, $method, 0, $date,
-            $crc, $packed, $size, strlen($path), 0, 0, 0, 0, 0x81A40000, $this->offset) . $path;
+        $this->central[$path] = [$method, $crc, $packed, $size];
         $this->write($header); $this->write($payload);
-        $this->offset += strlen($header) + $packed; $this->uncompressed += $size; $this->names[$path] = true;
+        $this->offset += strlen($header) + $packed; $this->uncompressed += $size;
+    }
+
+    /** Only the module's own entries, captured before the per-part report and manifest. */
+    public function documentIndex(): array { return $this->central; }
+
+    /** Reference existing compressed local records. Only the final ZIP suffix is written here. */
+    public function appendPrefix(array $entries): int
+    {
+        if ($this->offset !== $this->prefixSize || !$entries) { throw new \RuntimeException('Índice de documentos inválido.'); }
+        $start = $this->offset;
+        foreach ($entries as $path => $entry) {
+            if (isset($this->central[$path]) || count($entry) !== 4 || $entry[2] < 0) {
+                throw new \RuntimeException('Documento repetido ou inválido no pacote.');
+            }
+            $this->central[$path] = $entry;
+            $this->offset += 30 + strlen($path) + $entry[2];
+        }
+        $this->prefixSize = $this->offset;
+        return $this->offset - $start;
     }
 
     private function complete(): void
     {
-        $directory = implode('', $this->central); $count = count($this->central);
-        fseek($this->stream, $this->offset);
-        $this->write($directory); $this->write(pack('VvvvvVVv', 0x06054b50, 0, 0, $count, $count, strlen($directory), $this->offset, 0));
+        $count = count($this->central); $position = 0; $directorySize = 0;
+        fseek($this->stream, $this->offset - $this->prefixSize);
+        foreach ($this->central as $path => [$method, $crc, $packed, $size]) {
+            // Each entry is bounded. Only the aggregate count and offsets can need ZIP64.
+            $extra = $position >= 0xffffffff ? pack('vvP', 1, 8, $position) : '';
+            $record = pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 0x0314, $extra === '' ? 20 : 45,
+                0x0800, $method, 0, 0x0021, $crc, $packed, $size, strlen($path), strlen($extra),
+                0, 0, 0, 0x81A40000, min($position, 0xffffffff)) . $path . $extra;
+            $this->write($record);
+            $directorySize += strlen($record);
+            $position += 30 + strlen($path) + $packed;
+        }
+        if ($position !== $this->offset) { throw new \RuntimeException('Índice do pacote inconsistente.'); }
+        if ($count >= 65535 || $this->offset >= 0xffffffff || $directorySize >= 0xffffffff) {
+            $this->write(pack('VPvvVVPPPP', 0x06064b50, 44, 45, 45, 0, 0, $count, $count, $directorySize, $this->offset));
+            $this->write(pack('VVPV', 0x07064b50, 0, $this->offset + $directorySize, 1));
+        }
+        $this->write(pack('VvvvvVVv', 0x06054b50, 0, 0, min($count, 65535), min($count, 65535),
+            min($directorySize, 0xffffffff), min($this->offset, 0xffffffff), 0));
     }
 
     public function finish(): string

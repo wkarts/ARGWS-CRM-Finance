@@ -70,7 +70,7 @@ verify($model->settingsRow()['settings_json'] === $before['settings_json'], 'rea
 // Supply the native payment mode required by the activation hook.
 $db->query('CREATE TABLE IF NOT EXISTS `' . $prefix . 'payment_modes` (id INT PRIMARY KEY, name VARCHAR(100))');
 $db->insert($prefix . 'payment_modes', ['id'=>1, 'name'=>\NfseNacional\InvoiceBilling::NAME]);
-function get_option($name) { return $name === \NfseNacional\InvoiceBilling::OPTION ? '1' : ''; }
+function get_option($name) { return $name === \NfseNacional\InvoiceBilling::OPTION ? '1' : ($GLOBALS['nfseFixtureOptions'][$name] ?? ''); }
 // Load the real entry point without dispatching admin UI hooks.
 function register_activation_hook($name, $callback) { $GLOBALS['activation_callback'] = $callback; }
 function register_uninstall_hook($name, $callback) { $GLOBALS['uninstall_callback'] = $callback; }

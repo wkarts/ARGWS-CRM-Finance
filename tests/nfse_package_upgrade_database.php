@@ -146,21 +146,79 @@ $oldRuns = $before146[$runs]['rows'];
 unset($before146[$runs]);
 $db->failOn = 'ADD COLUMN `recovery_code`';
 $failed = false;
-try { $runner->to_latest(); } catch (RuntimeException $error) { $failed = true; }
+try { $runner->version(146); } catch (RuntimeException $error) { $failed = true; }
 verify($failed && $db->failOn === null && $marker() === '1.4.5', 'interrupted 146 leaves previous marker');
 verify($db->field_exists('recovery_kind', $runs) && !$db->field_exists('recovery_code', $runs)
     && !$db->field_exists('recovery_version', $runs), 'only the first column was added');
 $db->failOn = 'UPDATE `' . $modules . '`';
-$runner->to_latest();
+$runner->version(146);
 verify($db->failOn === null && $marker() === '1.4.5', 'tracking failure after successful DDL can be retried');
 $after146 = $completeSnapshot();
 verify($after146[$runs]['rows'] === array_map(static fn($row) => $row + $defaults, $oldRuns),
     '146 preserves every run including period, failure count and progress with empty recovery fields');
 verify(array_diff_key($after146, [$runs => true]) === $before146, '146 preserves all other schemas and rows including NSU and encrypted work');
-verify((string) $runner->to_latest() === '146' && $marker() === '1.4.6', 'native runner records 146 after retry');
-verify($runner->to_latest() === true, '146 is idempotent');
+verify((string) $runner->version(146) === '146' && $marker() === '1.4.6', 'native runner records 146 after retry');
+verify($runner->version(146) === true, '146 is idempotent');
 (new Migration_Version_146())->up();
 require __DIR__ . '/../modules/nfse_nacional/install.php';
 verify($completeSnapshot() === $after146, '146 replay and reactivation preserve data and schema');
 verify(!$other->table_exists($runs), '146 leaves the other company untouched');
-echo "OK: $case — upgrades 141→142→143→144→145→146, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
+
+// Recreate a 146 database with an old delivery, an unfinished job and an encrypted part.
+$jobs = $prefix . 'nfse_nacional_package_jobs';
+$parts = $prefix . 'nfse_nacional_package_parts';
+$links = $prefix . 'nfse_nacional_package_links';
+$deliveries = $prefix . 'nfse_nacional_accounting_deliveries';
+$chunks = $prefix . 'nfse_nacional_package_chunks';
+$columns = [
+    $jobs => ['delivery_mode' => 'attachment', 'retention_days' => 30, 'rendered_count' => 0],
+    $parts => ['storage' => 'db'],
+    $deliveries => ['delivery_mode' => 'attachment', 'link_expires_at' => null],
+];
+verify($db->table_exists($links), 'fresh installation includes package links');
+$db->pdo->exec("DROP TABLE `$links`");
+foreach ($columns as $table => $fields) {
+    foreach (array_keys($fields) as $field) {
+        verify($db->field_exists($field, $table), 'fresh installation includes ' . $field);
+        $db->pdo->exec("ALTER TABLE `$table` DROP COLUMN `$field`");
+    }
+}
+$db->pdo->exec("ALTER TABLE `$deliveries` MODIFY COLUMN `package_size` INT UNSIGNED NOT NULL");
+$legacyZip = 'synthetic archive';
+$legacyHash = hash('sha256', $legacyZip);
+verify($db->insert($parts, ['job_id' => $jobId, 'part_number' => 1, 'sha256' => $legacyHash,
+    'fingerprint' => $legacyHash, 'file_name' => 'legacy.zip', 'document_count' => 1, 'byte_size' => strlen($legacyZip)]), 'seed legacy part');
+verify($db->insert($chunks, ['job_id' => $jobId, 'part_number' => 1, 'chunk_number' => 1,
+    'payload_enc' => $model->crypto()->encrypt($legacyZip)]), 'seed encrypted chunk');
+verify($db->insert($deliveries, ['issuer_tax_id' => '11222333000181', 'environment' => '2', 'month' => '2026-11',
+    'direction' => 'issued', 'format' => 'both', 'fingerprint' => $legacyHash, 'recipients_hash' => $legacyHash,
+    'recipients_enc' => $model->crypto()->encrypt('[]'), 'package_sha256' => $legacyHash, 'package_size' => strlen($legacyZip),
+    'file_name' => 'legacy.zip', 'document_count' => 1, 'status' => 'sent', 'created_by' => 7,
+    'created_at' => $now, 'updated_at' => $now, 'sent_at' => $now]), 'seed delivery history');
+$before147 = $completeSnapshot();
+foreach (['ADD COLUMN `storage`', 'CREATE TABLE IF NOT EXISTS `' . $links . '`', 'MODIFY COLUMN `package_size`'] as $failure) {
+    $db->failOn = $failure;
+    $failed = false;
+    try { $runner->to_latest(); } catch (RuntimeException $e) { $failed = true; }
+    verify($failed && $db->failOn === null && $marker() === '1.4.6', 'failed 147 DDL preserves marker at ' . $failure);
+}
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($db->failOn === null && $marker() === '1.4.6' && $db->table_exists($links), '147 tracking failure after DDL');
+$after147 = $completeSnapshot();
+verify(array_diff_key($after147, $columns, [$links => true]) === array_diff_key($before147, $columns),
+    'all unrelated tables including NSU, recovery, encrypted XML, renders and chunks survive 147');
+foreach ($columns as $table => $defaults) {
+    verify($after147[$table]['rows'] === array_map(static fn($row) => $row + $defaults, $before147[$table]['rows']),
+        '147 preserves old data and attachment defaults for ' . $table);
+}
+verify($model->crypto()->decrypt($db->get($chunks)->row_array()['payload_enc']) === $legacyZip, 'old chunk readable after 147');
+verify((string) $runner->to_latest() === '147' && $marker() === '1.4.7', 'native runner records 147 after retry');
+verify($runner->to_latest() === true, '147 is idempotent');
+(new Migration_Version_147())->up();
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($completeSnapshot() === $after147, '147 replay and reactivation preserve all data and schema');
+verify(!$other->table_exists($links), '147 does not touch another tenant');
+verify($db->where('package_sha256', $legacyHash)->update($deliveries, ['package_size' => 4294967297])
+    && (int) $db->where('package_sha256', $legacyHash)->get($deliveries)->row_array()['package_size'] === 4294967297, 'history supports over 4 GiB');
+echo "OK: $case — upgrades 141→142→143→144→145→146→147, DDL and tracking failure/retry, replay, encryption, uniqueness and schema/data preservation verified in real MariaDB.\n";
