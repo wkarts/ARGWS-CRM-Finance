@@ -1,3 +1,12 @@
+## 1.4.2 — 11/12/2026
+
+- Enviar pacote prepara e envia automaticamente a partir do acervo local. Preparar pacote e Refazer pacote são opcionais; a composição não consulta o ADN nem altera NSU.
+- Remove limite de 1.000 documentos por ZIP no processamento retomável; divide por tamanho compactado e reutiliza PDFs cifrados, gerados uma vez por preparação.
+- Manifesto com hashes SHA-256 dos arquivos e indicação dos documentos de cada ZIP no relatório. Recuperação do progresso após resposta HTTP perdida e proteção de respostas JSON do processamento.
+- Corrige a correlação do identificador de evento histórico com nPedRegEvento, mantendo validações e transação integral do lote. Acrescenta diagnóstico SYNC_EVENT_IDENTITY com campos numéricos seguros.
+- Migração 142 cria apenas armazenamento auxiliar de DANFSe. Preserva acervo, configurações, credenciais e NSU confirmado.
+- 129 suítes locais aprovadas; envio direto e fechamento mensal com 1.101 XMLs, 37 DANFSe reais sem renderização repetida. Detalhes e limites em docs/ATUALIZACAO_142.md.
+
 ## 1.4.1 — 11/12/2026
 
 - Leitura de NFS-e histórica cStat 101, preservando XML e sem interpretar substituição como cancelamento. Diagnóstico seguro do valor cStat rejeitado.

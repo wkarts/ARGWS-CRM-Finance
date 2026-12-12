@@ -14,6 +14,7 @@ on:
       - tests/payment_gateway_catalog.php
       - tests/ideal_management_forms.php
       - tests/ideal_module_migrations.php
+      - tests/nfse_package_upgrade_database.php
       - tests/brand_assets_smoke.php
       - .github/workflows/crm-ui-policy.yml
   push:
@@ -28,6 +29,7 @@ on:
       - tests/payment_gateway_catalog.php
       - tests/ideal_management_forms.php
       - tests/ideal_module_migrations.php
+      - tests/nfse_package_upgrade_database.php
       - .github/workflows/crm-ui-policy.yml
 permissions:
   contents: read
@@ -64,12 +66,23 @@ jobs:
   manual-modules:
     name: Instalar ZIP de recurso no PHP
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+          MARIADB_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v5
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: zip, dom, mbstring, gd, curl, openssl, simplexml
+          extensions: zip, dom, mbstring, gd, curl, openssl, simplexml, pdo_mysql
           coverage: none
       - run: php tests/manual_module_install.php
       - name: Validar fechamento, automação e atualização da NFS-e Nacional
@@ -79,5 +92,16 @@ jobs:
           php modules/nfse_nacional/tests/closing_grouping_test.php
           php modules/nfse_nacional/tests/monthly_automation_test.php
           php modules/nfse_nacional/tests/accounting_views_test.php
+          php modules/nfse_nacional/tests/package_request_guard_test.php
+          php modules/nfse_nacional/tests/package_send_142_test.php
+          php modules/nfse_nacional/tests/sync_event_identity_142_test.php
           npm install --prefix "$RUNNER_TEMP/nfse-tests" --no-save --ignore-scripts --no-audit --no-fund jsdom@24.1.3
           NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/accounting_ui_test.js
+          NODE_PATH="$RUNNER_TEMP/nfse-tests/node_modules" node modules/nfse_nacional/tests/package_queue_ui_test.js
+      - name: Validar upgrade NFS-e 141 para 142 com dados existentes
+        env:
+          NFSE_TEST_MYSQL_PORT: '3306'
+        run: |
+          for mode in native_prefix native_empty multi_database multi_prefix; do
+            php tests/nfse_package_upgrade_database.php "$mode"
+          done

@@ -61,34 +61,44 @@ init_head();
             <div class="text-right"><button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search" aria-hidden="true"></i> Conferir documentos</button></div>
         </form>
         <p class="help-block small mtop10 no-mbot">A competência seleciona os documentos do pacote e não bloqueia lançamentos. Rascunhos não entram no pacote. Todo pacote inclui o relatório de fechamento em PDF, junto aos arquivos selecionados.</p>
-        <p class="help-block small no-mbot">Sincronize as notas nacionais antes de preparar o pacote para incluir os documentos disponíveis. <a href="<?php echo $e(admin_url('nfse_nacional/national/issued') . '?environment=' . $environment); ?>">Consultar sincronização</a>.</p>
+        <p class="help-block small no-mbot">O pacote usa os XMLs já arquivados no CRM, inclusive os sincronizados anteriormente. Não consulta o ADN nem inicia sincronização.</p>
     </div></div>
 
     <?php if (!empty($prepare_available)): ?>
     <div class="panel_s"><div class="panel-body" data-nfse-package
         data-process-url="<?php echo $e(admin_url('nfse_nacional/package_process')); ?>"
+        data-progress-url="<?php echo $e(admin_url('nfse_nacional/package_progress')); ?>"
         data-download-url="<?php echo $e(admin_url('nfse_nacional/package_download')); ?>"
         data-job-id="<?php echo $e($package_jobs[0]['id'] ?? ''); ?>">
-        <h5 class="no-mtop">Preparar arquivos — <?php echo $e($monthLabel($month)); ?></h5>
-        <p class="help-block">O pacote é conferido e preparado em etapas, sem limite de 1.000 notas por competência. Cada parte tem até 5 MB e inclui seu manifesto e relatório de fechamento. Os totais de cada relatório correspondem somente àquela parte.</p>
-        <?php echo form_open(admin_url('nfse_nacional/package_start'), ['class' => 'nfse-package-start']); ?>
+        <?php if ($canSend): ?>
+        <h5 class="no-mtop">Enviar à contabilidade — <?php echo $e($monthLabel($month)); ?></h5>
+        <?php if ($recipients): ?>
+        <?php echo form_open(admin_url('nfse_nacional/package_email'), ['class' => 'nfse-package-email', 'aria-label' => 'Enviar pacote mensal à contabilidade', 'data-confirm' => $confirmation]); ?>
             <?php $hiddenPackageFields(); ?>
-            <button class="btn btn-primary" type="submit">Preparar / retomar pacote</button>
-            <button class="btn btn-default" type="submit" name="new_package" value="1">Preparar novo pacote</button>
+            <fieldset><legend class="h5">Selecione os destinatários</legend><div class="row">
+                <?php foreach ($recipients as $recipientIndex => $recipient): ?>
+                <div class="col-sm-6"><div class="checkbox checkbox-primary">
+                    <input type="checkbox" name="recipient_ids[]" id="package-recipient-<?php echo (int) $recipientIndex; ?>" value="<?php echo $e($recipient['id']); ?>">
+                    <label for="package-recipient-<?php echo (int) $recipientIndex; ?>"><?php echo $e($recipient['name']); ?><br><span class="text-muted small"><?php echo $e($recipient['email']); ?></span></label>
+                </div></div>
+                <?php endforeach; ?>
+            </div></fieldset>
+            <p class="help-block small">Usa as notas já armazenadas no CRM. A preparação e o envio são automáticos; pacotes grandes são divididos em e-mails numerados.</p>
+            <button class="btn btn-primary" type="submit"><i class="fa fa-envelope" aria-hidden="true"></i> Enviar pacote</button>
         <?php echo form_close(); ?>
-        <p class="mtop15" data-package-progress role="status" aria-live="polite">Pronto para preparar.</p>
-        <p class="text-warning" data-package-error hidden></p>
-        <div data-package-parts class="mtop10"></div>
-        <p class="help-block small">A preparação pode ser retomada nesta tela durante sete dias; as notas originais permanecem no acervo. Os envios já aceitos não são repetidos. O limite final de recebimento também depende do servidor de e-mail.</p>
-        <?php if ($canSend && $recipients): ?>
-        <?php echo form_open(admin_url('nfse_nacional/package_send'), ['class' => 'nfse-package-send']); ?>
-        <fieldset><legend class="h5">Enviar as partes à contabilidade</legend>
-            <?php foreach ($recipients as $recipientIndex => $recipient): ?>
-            <div class="checkbox checkbox-primary"><input type="checkbox" name="recipient_ids[]" id="package-recipient-<?php echo (int) $recipientIndex; ?>" value="<?php echo $e($recipient['id']); ?>"><label for="package-recipient-<?php echo (int) $recipientIndex; ?>"><?php echo $e($recipient['name'] . ' — ' . $recipient['email']); ?></label></div>
-            <?php endforeach; ?>
-        </fieldset><button class="btn btn-default" type="submit" disabled>Enviar partes</button>
-        <?php echo form_close(); ?>
+        <?php else: ?><p class="text-muted">Cadastre os destinatários nas configurações da NFS-e para habilitar o envio.</p><?php endif; ?>
         <?php endif; ?>
+        <p class="mtop15 no-mbot" data-package-progress role="status" aria-live="polite"></p>
+        <p class="text-warning mtop10" data-package-error hidden></p>
+        <details class="mtop15"<?php echo !$canSend ? ' open' : ''; ?>><summary>Arquivos para download</summary>
+            <p class="help-block small mtop10">Prepare somente para baixar. Para enviar por e-mail, basta usar Enviar pacote acima.</p>
+            <?php echo form_open(admin_url('nfse_nacional/package_start'), ['class' => 'nfse-package-start']); ?>
+                <?php $hiddenPackageFields(); ?>
+                <button class="btn btn-default" type="submit">Preparar pacote</button>
+                <button class="btn btn-default" type="submit" name="new_package" value="1">Refazer pacote</button>
+            <?php echo form_close(); ?>
+            <div data-package-parts class="mtop10"></div>
+        </details>
     </div></div>
     <?php endif; ?>
 

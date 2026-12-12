@@ -35,6 +35,9 @@ final class PackageQueue
                 byte_size INT NOT NULL, document_count INT NOT NULL, file_name VARCHAR(191) NOT NULL,
                 status VARCHAR(16) NOT NULL DEFAULT 'ready', delivery_id BIGINT NULL,
                 PRIMARY KEY(id), UNIQUE KEY part_identity(job_id,part_number)",
+            'package_renders' => "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, job_id CHAR(32) NOT NULL, item_id BIGINT UNSIGNED NOT NULL,
+                chunk_number INT NOT NULL, payload_enc MEDIUMTEXT NOT NULL,
+                PRIMARY KEY(id), UNIQUE KEY render_identity(job_id,item_id,chunk_number)",
             'package_chunks' => "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, job_id CHAR(32) NOT NULL, part_number INT NOT NULL,
                 chunk_number INT NOT NULL, payload_enc MEDIUMTEXT NOT NULL,
                 PRIMARY KEY(id), UNIQUE KEY chunk_identity(job_id,part_number,chunk_number)"
@@ -52,11 +55,12 @@ final class PackageQueue
         }
         return $this->model->lock('package-start:' . $issuer . ':' . $this->staff(), function () use ($filters, $issuer, $encoded, $delegation, $fresh) {
             // A lost POST response resumes the same preparation instead of starting it again.
-            $prior = $this->rows($this->owned()->where('filters_json', $encoded)->where('delegation_hash', $delegation)->where_in('status', ['national', 'local', 'building', 'ready', 'sending', 'sent'])
+            $prior = $this->rows($this->owned()->where('filters_json', $encoded)->where('delegation_hash', $delegation)->where_in('status', ['national', 'local', 'building', 'ready', 'sending', 'sent', 'blocked'])
                 ->where('expires_at >', gmdate('Y-m-d H:i:s'))->order_by('created_at', 'desc')->limit(1)->get($this->table('jobs')));
-            if ($prior && !$fresh) { return $this->progress($prior[0]['id']); }
+            if ($prior && !$fresh && in_array($prior[0]['status'], ['national', 'local', 'building', 'sending', 'blocked'], true)) { return $this->progress($prior[0]['id']); }
             $nationalCeiling = $this->repository->packageCeiling($filters['environment']);
             $rows = $this->rows($this->model->db->select('id')->where('environment', $filters['environment'])->order_by('id', 'desc')->limit(1)->get($this->model->table('documents')));
+            if ($prior && !$fresh && (int) $prior[0]['national_ceiling'] === $nationalCeiling && (int) $prior[0]['local_ceiling'] === (int) ($rows[0]['id'] ?? 0)) { return $this->progress($prior[0]['id']); }
             $now = gmdate('Y-m-d H:i:s'); $id = bin2hex(random_bytes(16));
             $row = ['id' => $id, 'scope' => $this->scope, 'issuer_tax_id' => $issuer, 'staff_id' => $this->staff(), 'filters_json' => $encoded,
                 'delegation_hash' => $delegation, 'status' => 'national', 'national_ceiling' => $nationalCeiling, 'local_ceiling' => (int) ($rows[0]['id'] ?? 0),
@@ -70,9 +74,11 @@ final class PackageQueue
     {
         $job = $this->job($id);
         $parts = $this->rows($this->model->db->select('part_number,byte_size,document_count,status,delivery_id')->where('job_id', $id)->order_by('part_number', 'asc')->get($this->table('parts')));
-        return ['id' => $id, 'status' => $job['status'], 'filters' => json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR),
+        $rendered = $this->model->db->where('job_id', $id)->where('chunk_number', 1)->count_all_results($this->table('renders'));
+        if ($rendered === false) { throw new \RuntimeException('Não foi possível consultar os arquivos preparados.'); }
+        return ['id' => $id, 'status' => $job['status'], 'rendered' => (int) $rendered, 'filters' => json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR),
             'documents' => (int) $job['document_count'], 'prepared' => (int) $job['prepared_count'], 'sent' => (int) $job['sent_count'],
-            'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts];
+            'email_requested' => !empty($job['recipients_enc']), 'error' => $job['error_message'], 'expires_at' => $job['expires_at'], 'parts' => $parts];
     }
     public function recent(array $filters): array
     {
@@ -82,7 +88,18 @@ final class PackageQueue
             return json_decode($row['filters_json'], true) === $filters ? ['id' => $row['id'], 'status' => $row['status']] : null;
         }, $rows)));
     }
-    /** At most ten seconds of collection, or one bounded ZIP/SMTP operation per request. */
+    /** One user action authorizes preparation and delivery; no API/ADN call is involved. */
+    public function enqueueSend(array $filters, array $recipientIds): array
+    {
+        $this->assertSend(); $recipients = $this->delivery->recipients($recipientIds); Mailer::assertReady();
+        $progress = $this->start($filters); $job = $this->job($progress['id']);
+        // A new recipient selection is a new explicit delivery, never a mutation of an old one.
+        if (!empty($job['recipients_enc']) && $this->decode($job['recipients_enc']) !== $recipients) {
+            $progress = $this->start($filters, true);
+        }
+        return $this->send($progress['id'], $recipientIds);
+    }
+    /** Short local collection/rendering slices, or one bounded ZIP/SMTP operation. */
     public function process(string $id): array
     {
         $this->job($id);
@@ -102,7 +119,10 @@ final class PackageQueue
                     elseif ($job['status'] === 'building') { $this->buildPart($job); break; }
                     elseif ($job['status'] === 'sending') { $this->sendPart($job); break; }
                     else { break; }
-                } while (microtime(true) - $started < 10);
+                } while (microtime(true) - $started < 3);
+                if ($job['status'] === 'ready' && !empty($job['recipients_enc']) && (int) $job['document_count'] > 0) {
+                    $this->assertSend(); $this->write($job, ['status' => 'sending']);
+                }
             } catch (\Throwable $error) {
                 // The transaction is rolled back before this update. Ready parts remain downloadable.
                 $this->write($job, ['error_message' => $error->getMessage(), 'status' => $job['status'] === 'sending' ? 'blocked' : 'failed']);
@@ -116,11 +136,11 @@ final class PackageQueue
         $this->assertSend();
         return $this->model->lock('package:' . $id, function () use ($id, $recipientIds) {
             $job = $this->job($id);
-            if (!in_array($job['status'], ['ready', 'sending', 'sent'], true) || (int) $job['document_count'] < 1) { throw new \RuntimeException('Conclua a preparação do pacote antes de enviar.'); }
+            if (!in_array($job['status'], ['national', 'local', 'building', 'ready', 'sending', 'sent'], true)) { throw new \RuntimeException('Este pacote está interrompido. Confira o diagnóstico antes de enviar.'); }
             $recipients = $this->delivery->recipients($recipientIds); Mailer::assertReady();
             if ($job['recipients_enc']) {
                 if ($this->decode($job['recipients_enc']) !== $recipients) { throw new \RuntimeException('Este envio já possui destinatários definidos.'); }
-            } else { $this->write($job, ['recipients_enc' => $this->encode($recipients), 'status' => 'sending']); }
+            } else { $this->write($job, ['recipients_enc' => $this->encode($recipients), 'status' => $job['status'] === 'ready' && (int) $job['document_count'] > 0 ? 'sending' : $job['status']]); }
             return $this->progress($id);
         });
     }
@@ -148,13 +168,19 @@ final class PackageQueue
             if (empty($actor[0]['admin'])) {
                 $grants = $this->rows($this->model->db->where('staff_id', (int) $job['staff_id'])->where('feature', 'nfse_nacional')->get(db_prefix() . 'staffpermissions'));
                 $required = ['view', 'report_package'];
-                if ($job['status'] === 'sending') { $required[] = 'accounting_send'; }
+                if (!empty($job['recipients_enc'])) { $required[] = 'accounting_send'; }
                 if (array_diff($required, array_column($grants, 'capability'))) { continue; }
             }
             $context = ['kind' => 'monthly_accounting', 'scope' => $this->scope, 'staff_id' => (int) $job['staff_id'], 'invoice_id' => 0, 'client_id' => 0,
                 'company_id' => (defined('PME_CONTEXT_READY') && PME_CONTEXT_READY === true) ? (string) $GLOBALS['pme_context']->companyId : 'standalone',
                 'organization_id' => (defined('PME_CONTEXT_READY') && PME_CONTEXT_READY === true) ? (string) ($GLOBALS['pme_context']->organizationId ?? '') : ''];
-            AutomationContext::run($context, fn() => $this->process($job['id']));
+            AutomationContext::run($context, function () use ($job): void {
+                $started = microtime(true);
+                for ($pass = 0; $pass < 6; ++$pass) {
+                    $progress = $this->process($job['id']);
+                    if (!in_array($progress['status'], ['national', 'local', 'building', 'sending'], true) || microtime(true) - $started >= 15) { break; }
+                }
+            });
         }
         // Remove only expired temporary preparations. Fiscal archives and mail history are untouched.
         $expired = $this->rows($this->model->db->where('scope', $this->scope)->where('issuer_tax_id', $issuer)
@@ -162,7 +188,7 @@ final class PackageQueue
         foreach ($expired as $job) {
             $this->model->lock('package:' . $job['id'], function () use ($job) {
                 $this->transaction(function () use ($job) {
-                    foreach (['items', 'parts', 'chunks'] as $suffix) { $this->must($this->model->db->where('job_id', $job['id'])->delete($this->table($suffix))); }
+                    foreach (['items', 'parts', 'chunks', 'renders'] as $suffix) { $this->must($this->model->db->where('job_id', $job['id'])->delete($this->table($suffix))); }
                     $this->must($this->model->db->where('id', $job['id'])->where('scope', $this->scope)->where('issuer_tax_id', $job['issuer_tax_id'])->delete($this->table('jobs')));
                 }, $job);
             });
@@ -219,25 +245,44 @@ final class PackageQueue
     private function buildPart(array &$job): void
     {
         $filters = json_decode($job['filters_json'], true, 16, JSON_THROW_ON_ERROR);
-        $limit = $filters['format'] === 'xml' ? 1000 : 50;
-        $rows = $this->rows($this->model->db->where('job_id', $job['id'])->where('part_number', 0)->order_by('key_hash', 'asc')->limit($limit)->get($this->table('items')));
-        if (!$rows) { $this->write($job, ['status' => 'ready']); return; }
-        $documents = []; $chosen = []; $bytes = 0;
+        $rows = $this->pendingRows($job['id']);
+        $documents = []; $chosen = []; $bytes = 0; $renderStarted = microtime(true); $rendered = 0;
         foreach ($rows as $row) {
             $doc = $this->decode($row['payload_enc']);
-            if ($documents && $bytes + $doc['xml_bytes'] + $doc['event_bytes'] > 16777216) { break; }
-            $documents[] = $doc; $chosen[] = (int) $row['id']; $bytes += $doc['xml_bytes'] + $doc['event_bytes'];
+            if ($documents && $bytes + $doc['xml_bytes'] + $doc['event_bytes'] + ($doc['pdf_bytes'] ?? 0) > 16777216) { break; }
+            if ($filters['format'] !== 'xml' && empty($doc['pdf_hash'])) {
+                // Never render dozens of PDFs in a single web request, nor re-render
+                // them each time a part must be reduced to fit its compressed limit.
+                if ($rendered >= 20 || ($rendered > 0 && microtime(true) - $renderStarted >= 3)) { return; }
+                $pdf = $this->package->renderSnapshotPdf($doc);
+                if (strlen($pdf) > 5242880) { throw new \RuntimeException('Um DANFSe ultrapassa 5 MB. Selecione somente XML ou baixe essa nota individualmente.'); }
+                $doc['pdf_hash'] = hash('sha256', $pdf); $doc['pdf_bytes'] = strlen($pdf); $doc['pdf_item_id'] = (int) $row['id'];
+                $this->transaction(function () use (&$job, $row, $doc, $pdf) {
+                    $this->must($this->model->db->where('job_id', $job['id'])->where('item_id', (int) $row['id'])->delete($this->table('renders')));
+                    for ($offset = 0, $chunk = 1; $offset < strlen($pdf); $offset += 524288, ++$chunk) {
+                        $this->must($this->model->db->insert($this->table('renders'), ['job_id' => $job['id'], 'item_id' => (int) $row['id'], 'chunk_number' => $chunk,
+                            'payload_enc' => $this->model->crypto()->encrypt(substr($pdf, $offset, 524288))]));
+                    }
+                    $this->must($this->model->db->where('id', $row['id'])->where('job_id', $job['id'])->update($this->table('items'), ['payload_enc' => $this->encode($doc)]));
+                    $this->write($job, []);
+                }, $job);
+                unset($pdf); ++$rendered;
+            }
+            $docBytes = $doc['xml_bytes'] + $doc['event_bytes'] + ($doc['pdf_bytes'] ?? 0);
+            if ($documents && $bytes + $docBytes > 16777216) { break; }
+            $documents[] = $doc; $chosen[] = (int) $row['id']; $bytes += $docBytes;
         }
-        // Reduce a part before persistence. No oversized SMTP request is attempted.
+        if (!$documents) { $this->write($job, ['status' => 'ready']); return; }
+        // Reduce a part by actual bytes, never by an arbitrary document count.
         while (true) {
-            try { $package = $this->package->buildSnapshot($filters, $documents); }
+            try { $package = $this->package->buildSnapshot($filters, $documents, fn($doc) => $this->renderPayload($job['id'], $doc)); }
             catch (\RuntimeException $error) {
                 if (!str_contains($error->getMessage(), '100 MB') || count($documents) === 1) { throw $error; }
                 $package = null;
             }
             if ($package && strlen($package['bytes']) <= 5242880) { break; }
             if (count($documents) <= 1) { throw new \RuntimeException('Uma nota isolada ultrapassa 5 MB compactados. Prepare somente XML ou baixe o documento individualmente. Nenhuma nota foi descartada.'); }
-            $size = max(1, intdiv(count($documents), 2)); $documents = array_slice($documents, 0, $size); $chosen = array_slice($chosen, 0, $size);
+            $size = $package ? max(1, min(count($documents) - 1, (int) floor(count($documents) * 5242880 / strlen($package['bytes']) * 0.95))) : max(1, intdiv(count($documents), 2)); $documents = array_slice($documents, 0, $size); $chosen = array_slice($chosen, 0, $size);
         }
         $number = (int) $job['part_count'] + 1;
         $this->transaction(function () use (&$job, $number, $package, $chosen) {
@@ -255,6 +300,32 @@ final class PackageQueue
             $this->write($job, ['part_count' => $number, 'prepared_count' => $prepared, 'status' => $prepared === (int) $job['document_count'] ? 'ready' : 'building']);
         }, $job);
     }
+    /** Query pages bound database memory; they do not impose a per-ZIP count limit. */
+    private function pendingRows(string $id): \Generator
+    {
+        $after = '';
+        do {
+            $query = $this->model->db->where('job_id', $id)->where('part_number', 0);
+            if ($after !== '') { $query->where('key_hash >', $after); }
+            $rows = $this->rows($query->order_by('key_hash', 'asc')->limit(100)->get($this->table('items')));
+            foreach ($rows as $row) { $after = $row['key_hash']; yield $row; }
+        } while (count($rows) === 100);
+    }
+
+    private function renderPayload(string $id, array $doc): string
+    {
+        $rows = $this->rows($this->model->db->where('job_id', $id)->where('item_id', $doc['pdf_item_id'])
+            ->order_by('chunk_number', 'asc')->limit(11)->get($this->table('renders')));
+        $bytes = ''; $expected = 1;
+        foreach ($rows as $row) {
+            if ((int) $row['chunk_number'] !== $expected++ || $expected > 11) { throw new \RuntimeException('O DANFSe temporário está incompleto.'); }
+            $bytes .= $this->model->crypto()->decrypt($row['payload_enc']);
+            if (strlen($bytes) > 5242880) { throw new \RuntimeException('Tamanho do DANFSe temporário inválido.'); }
+        }
+        if (strlen($bytes) !== $doc['pdf_bytes'] || !hash_equals($doc['pdf_hash'], hash('sha256', $bytes))) { throw new \RuntimeException('A integridade do DANFSe temporário não foi confirmada.'); }
+        return $bytes;
+    }
+
     private function sendPart(array &$job): void
     {
         $this->assertSend(); $recipients = $this->decode($job['recipients_enc']); $ids = array_column($recipients, 'id');

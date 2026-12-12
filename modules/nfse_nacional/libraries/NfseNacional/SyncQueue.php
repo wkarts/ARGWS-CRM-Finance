@@ -182,7 +182,7 @@ final class SyncQueue
                         } catch (\Throwable $error) {
                             $failures = (int) $run['failures'] + 1;
                             $message = $error instanceof ApiException
-                                ? 'Falha na consulta ADN (HTTP ' . $error->httpStatus() . '). Consulte os logs. Cursor e arquivos preservados.'
+                                ? ($error->httpStatus() === 200 ? 'O ADN respondeu, mas a conferência do lote foi interrompida. ' . $error->getMessage() . ' Cursor e arquivos preservados.' : 'Falha na consulta ADN (HTTP ' . $error->httpStatus() . '). Consulte os logs. Cursor e arquivos preservados.')
                                 : ($error instanceof SyncFailure ? $error->getMessage() : 'A sincronização não foi concluída. Verifique o certificado disponível e os logs. O cursor confirmado foi preservado.');
                             $this->write($run, ['status' => $failures < 5 ? 'waiting' : 'failed', 'failures' => $failures,
                                 'next_run_at' => gmdate('Y-m-d H:i:s', time() + min(3600, 60 * (2 ** min($failures, 6)))), 'last_error' => $message]);

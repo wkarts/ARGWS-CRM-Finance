@@ -1,0 +1,83 @@
+<?php
+declare(strict_types=1);
+
+// Run only against a disposable local MariaDB, using the existing four-mode fixture.
+require __DIR__ . '/../modules/nfse_nacional/tests/database_matrix_test.php';
+define('APP_MODULES_PATH', dirname(__DIR__) . '/modules/');
+require __DIR__ . '/../application/libraries/App_module_migration.php';
+$ci = &get_instance();
+$ci->load = new class { public function dbforge() {} };
+$ci->lang = new class {
+    public function load($name) {}
+    public function line($name) { return $name; }
+};
+$ci->app_modules = new class {
+    public function get($name) { return ['headers' => ['version' => NFSE_NACIONAL_VERSION]]; }
+};
+$modules = $prefix . 'modules';
+$renders = ($prefix . 'nfse_nacional_package_renders');
+$db->pdo->exec("CREATE TABLE `$modules` (module_name VARCHAR(100) PRIMARY KEY, installed_version VARCHAR(10) NOT NULL)");
+verify($db->insert($modules, ['module_name' => 'nfse_nacional', 'installed_version' => '1.4.1']), 'seed installed version');
+$db->pdo->exec("DROP TABLE `$renders`");
+$now = gmdate('Y-m-d H:i:s');
+$xml = '<original>synthetic fiscal archive preserved byte for byte</original>';
+verify($db->insert(($prefix . 'nfse_nacional_national_documents'), [
+    'issuer_tax_id' => '11222333000181', 'environment' => '2', 'direction' => 'issued',
+    'access_key' => str_repeat('1', 50), 'nfse_number' => '142', 'dps_id' => 'fixture',
+    'provider_name' => 'Fixture', 'provider_tax_id' => '11222333000181',
+    'recipient_name' => 'Fixture recipient', 'recipient_tax_id' => '52998224725',
+    'service_amount' => '100.00', 'issued_at' => $now, 'competence' => '2026-11-10',
+    'status' => 'authorized', 'nsu' => '24400', 'xml_enc' => $model->crypto()->encrypt($xml),
+    'xml_hash' => hash('sha256', $xml), 'fiscal_meta_json' => '{}',
+    'synced_at' => $now, 'created_at' => $now, 'updated_at' => $now,
+]), 'seed existing encrypted fiscal archive');
+verify($db->insert(($prefix . 'nfse_nacional_national_sync'), [
+    'issuer_tax_id' => '11222333000181', 'environment' => '2', 'last_nsu' => '24400', 'updated_at' => $now,
+]), 'seed confirmed NSU');
+$jobId = str_repeat('a', 32);
+verify($db->insert(($prefix . 'nfse_nacional_package_jobs'), [
+    'id' => $jobId, 'scope' => nfse_nacional_scope(), 'issuer_tax_id' => '11222333000181', 'staff_id' => 7,
+    'filters_json' => '{}', 'status' => 'building', 'national_ceiling' => 1, 'local_ceiling' => 0,
+    'document_count' => 1, 'created_at' => $now, 'updated_at' => $now, 'expires_at' => $now,
+]), 'seed unfinished preparation from 1.4.1');
+$snapshot = static function () use ($db, $modules): array {
+    $rows = [];
+    foreach ($db->query('SHOW TABLES')->result_array() as $table) {
+        $table = array_values($table)[0];
+        if ($table === $modules || str_ends_with($table, 'package_renders')) { continue; }
+        $rows[$table] = $db->query("SELECT * FROM `$table`")->result_array();
+    }
+    return $rows;
+};
+$original = $snapshot();
+$marker = static fn() => $db->where('module_name', 'nfse_nacional')->get($modules)->row_array()['installed_version'];
+$runner = new App_module_migration('nfse_nacional');
+$db->failOn = 'CREATE TABLE IF NOT EXISTS `' . $renders . '`';
+$failed = false;
+try { $runner->to_latest(); } catch (RuntimeException $error) { $failed = true; }
+verify($failed && !$db->table_exists($renders) && $marker() === '1.4.1', 'failed DDL keeps old installed marker');
+verify($snapshot() === $original, 'failed migration preserves archive, settings, credentials, NSU and queued work');
+verify((string) $runner->to_latest() === '142' && $marker() === '1.4.2', 'real native runner persists successful upgrade');
+verify($db->table_exists($renders) && $snapshot() === $original, 'upgrade only adds the temporary renders table');
+verify($runner->to_latest() === true, 'already-current native runner is a no-op');
+
+$pdf = '%PDF-1.4 synthetic encrypted chunk';
+$chunk = ['job_id' => $jobId, 'item_id' => 1, 'chunk_number' => 1, 'payload_enc' => $model->crypto()->encrypt($pdf)];
+verify($db->insert($renders, $chunk), 'render chunk is persisted in real SQL');
+verify(!$db->insert($renders, $chunk), 'SQL uniqueness rejects duplicate render chunks');
+verify($model->crypto()->decrypt($db->get($renders)->row_array()['payload_enc']) === $pdf, 'render is readable with unchanged company encryption');
+(new Migration_Version_142())->up();
+verify($db->count_all_results($renders) === 1 && $snapshot() === $original, 'migration replay preserves render and existing data');
+require __DIR__ . '/../modules/nfse_nacional/install.php';
+verify($db->count_all_results($renders) === 1 && $snapshot() === $original, 'reactivation preserves temporary work and fiscal archive');
+
+// The legacy runner does not propagate failed marker writes. Verify the stored
+// marker independently, then retry safely without claiming the first run succeeded.
+verify($db->where('module_name', 'nfse_nacional')->update($modules, ['installed_version' => '1.4.1']), 'reset only disposable migration marker');
+$db->failOn = 'UPDATE `' . $modules . '`';
+$runner->to_latest();
+verify($marker() === '1.4.1', 'failed tracking is detectable in persisted marker despite runner return');
+$runner->to_latest();
+verify($marker() === '1.4.2' && $db->count_all_results($renders) === 1 && $snapshot() === $original, 'retry after marker failure is idempotent and preserves data');
+verify(!$other->table_exists($renders), 'migration never changes another company database');
+echo "OK: $case — upgrade 141→142, DDL failure, tracking failure/retry, replay, encryption, uniqueness and preservation verified in real MariaDB.\n";

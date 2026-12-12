@@ -244,7 +244,7 @@
             var response = await fetch(endpoint, {method: 'POST', body: data, credentials: 'same-origin', redirect: 'error', cache: 'no-store', headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, signal: controller.signal});
             var payload;
             try { payload = await response.json(); }
-            catch (_) { throw new Error(response.status === 403 ? 'A sessão ou o token de segurança expirou. Reabra a página e tente novamente.' : 'O servidor não retornou uma resposta válida. Reabra o documento e consulte sua situação.'); }
+            catch (_) { var invalid = new Error(response.status === 403 ? 'A sessão ou o token de segurança expirou. Reabra a página e tente novamente.' : 'O servidor não retornou uma resposta válida. Consulte o progresso salvo antes de repetir a operação.'); invalid.httpStatus = response.status; throw invalid; }
             updateCsrf(payload.csrf);
             applyDocument(payload.data, node);
             if (!response.ok || !payload.ok) {
@@ -1941,12 +1941,16 @@
         // Competence rates are rendered and paginated on the server, without DataTables defaults or AJAX.
         document.querySelectorAll('[data-nfse-package]').forEach(function (panel) {
             if (initializedPackagePanels.has(panel)) { return; } initializedPackagePanels.add(panel);
-            var jobId = panel.dataset.jobId || '', running = false, timer = null;
-            var startForm = panel.querySelector('.nfse-package-start'), sendForm = panel.querySelector('.nfse-package-send');
-            var labels = {national: 'Conferindo ambiente nacional', local: 'Conferindo notas do CRM', building: 'Gerando arquivos', ready: 'Arquivos prontos', sending: 'Enviando partes', sent: 'Partes aceitas pelo servidor de e-mail', failed: 'Preparação interrompida', blocked: 'Envio interrompido'};
+            var jobId = panel.dataset.jobId || '', running = false, timer = null, failures = 0, recover = false, authorizing = false;
+            var startForm = panel.querySelector('.nfse-package-start'), emailForm = panel.querySelector('.nfse-package-email');
+            var labels = {national: 'Conferindo notas já baixadas no CRM', local: 'Conferindo notas emitidas no CRM', building: 'Preparando XMLs, DANFSe e relatório', ready: 'Arquivos prontos', sending: 'Enviando pacote', sent: 'Envio aceito pelo servidor de e-mail', failed: 'Preparação interrompida', blocked: 'Envio interrompido'};
             function show(job) {
                 jobId = job.id; panel.dataset.jobId = jobId;
-                panel.querySelector('[data-package-progress]').textContent = (labels[job.status] || job.status) + ' · ' + job.documents + ' notas conferidas · ' + job.prepared + ' preparadas · ' + job.sent + '/' + job.parts.length + ' partes enviadas';
+                var text = (labels[job.status] || job.status) + ' · ' + job.documents + ' notas';
+                if (job.status === 'building') { text += (job.filters && job.filters.format !== 'xml' ? ' · ' + Number(job.rendered || 0) + ' DANFSe prontos' : '') + ' · ' + job.prepared + ' empacotadas'; }
+                if (job.status === 'sending' || job.status === 'sent') { text += ' · ' + job.sent + '/' + job.parts.length + ' e-mails aceitos'; }
+                if (job.status === 'ready' && job.documents === 0) { text = 'Nenhuma nota local encontrada para esta seleção. Nenhum e-mail enviado.'; }
+                panel.querySelector('[data-package-progress]').textContent = text;
                 var error = panel.querySelector('[data-package-error]'); error.textContent = job.error || ''; error.hidden = !job.error;
                 var list = panel.querySelector('[data-package-parts]'); list.textContent = '';
                 if (['ready', 'sending', 'sent', 'blocked'].indexOf(job.status) !== -1) {
@@ -1955,43 +1959,67 @@
                         var link = document.createElement('a'), url = safeUrl(panel.dataset.downloadUrl);
                         if (!url) { return; }
                         link.href = url + '?job_id=' + encodeURIComponent(jobId) + '&part=' + Number(part.part_number);
-                        link.className = 'btn btn-default btn-sm'; link.textContent = 'Baixar parte ' + Number(part.part_number) + '/' + job.parts.length;
+                        link.className = 'btn btn-default btn-sm'; link.textContent = job.parts.length === 1 ? 'Baixar pacote' : 'Baixar parte ' + Number(part.part_number) + '/' + job.parts.length;
                         link.setAttribute('download', ''); line.appendChild(link);
                         var detail = document.createElement('span'); detail.className = 'text-muted small';
                         detail.textContent = '  ' + Number(part.document_count) + ' notas · ' + (Number(part.byte_size) / 1048576).toFixed(2) + ' MB' + (part.status === 'sent' ? ' · E-mail aceito' : '');
                         line.appendChild(detail); list.appendChild(line);
                     });
                 }
-                if (sendForm) { sendForm.querySelector('button[type="submit"]').disabled = job.status !== 'ready' || job.documents < 1; }
-                return ['national', 'local', 'building', 'sending'].indexOf(job.status) !== -1;
+                var active = ['national', 'local', 'building', 'sending'].indexOf(job.status) !== -1;
+                if (emailForm) { emailForm.querySelector('button[type="submit"]').disabled = active && job.email_requested; }
+                return active;
+            }
+            async function readProgress() {
+                var endpoint = safeUrl(panel.dataset.progressUrl);
+                if (!endpoint) { throw new Error('Endereço de consulta do pacote inválido.'); }
+                var response = await fetch(endpoint + '?job_id=' + encodeURIComponent(jobId), {method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: {'Accept': 'application/json'}});
+                var payload = await response.json(); updateCsrf(payload.csrf);
+                if (!response.ok || !payload.ok) { var error = new Error(payload.message || 'Não foi possível consultar o pacote.'); error.httpStatus = response.status; throw error; }
+                return payload.data;
             }
             async function process() {
                 if (!jobId || running || !panel.isConnected) { return; }
                 running = true; window.clearTimeout(timer);
                 try {
+                    // After a lost response, read durable progress and refresh CSRF before
+                    // continuing. Never repeat an unconfirmed SMTP operation blindly.
+                    if (recover) { var current = await readProgress(); recover = false; if (!show(current)) { failures = 0; return; } }
                     var body = new FormData(); body.set('job_id', jobId);
-                    var result = await request(panel, panel.dataset.processUrl, body);
+                    var result = await request(panel, panel.dataset.processUrl, body); failures = 0;
                     if (show(result.data)) { timer = window.setTimeout(process, 300); }
                 } catch (error) {
-                    displayFailure(panel, error, false);
-                    panel.querySelector('[data-package-progress]').textContent = 'A conexão foi interrompida. Use Preparar / retomar pacote para continuar a partir da etapa salva.';
+                    recover = true; ++failures;
+                    if (failures <= 3 && (!error.httpStatus || error.httpStatus >= 500 || error.httpStatus === 200 || error.httpStatus === 409)) {
+                        panel.querySelector('[data-package-progress]').textContent = 'Consultando o progresso salvo para continuar automaticamente…';
+                        timer = window.setTimeout(process, failures * 1500);
+                    } else {
+                        displayFailure(panel, error, false);
+                        panel.querySelector('[data-package-progress]').textContent = 'Processamento salvo. Reabra esta seleção para acompanhar a continuidade. Os e-mails já aceitos não são repetidos.';
+                    }
                 } finally { running = false; }
             }
             startForm.addEventListener('submit', async function (event) {
-                event.preventDefault(); if (running) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
-                try { var startBody = new FormData(startForm); if (event.submitter && event.submitter.name === 'new_package') { startBody.set('new_package', '1'); } var result = await request(startForm, startForm.action, startBody); if (show(result.data)) { timer = window.setTimeout(process, 300); } }
+                event.preventDefault(); if (running || authorizing) { return; } running = true; busy(startForm, true); window.clearTimeout(timer);
+                try { var body = new FormData(startForm); if (event.submitter && event.submitter.name === 'new_package') { body.set('new_package', '1'); } var result = await request(startForm, startForm.action, body); failures = 0; recover = false; if (show(result.data)) { timer = window.setTimeout(process, 300); } }
                 catch (error) { displayFailure(startForm, error, false); }
                 finally { running = false; busy(startForm, false); }
             });
-            if (sendForm) { sendForm.addEventListener('submit', async function (event) {
-                event.preventDefault(); if (running || !jobId) { return; }
-                if (!await confirmInModule(sendForm, 'Enviar todas as partes deste pacote aos destinatários selecionados? Cada parte será enviada em um e-mail separado.')) { return; }
-                if (running) { return; } running = true; busy(sendForm, true); window.clearTimeout(timer);
-                try { var body = new FormData(sendForm); body.set('job_id', jobId); var result = await request(sendForm, sendForm.action, body); if (show(result.data)) { timer = window.setTimeout(process, 300); } }
-                catch (error) { displayFailure(sendForm, error, false); }
-                finally { running = false; busy(sendForm, false); sendForm.querySelector('button[type="submit"]').disabled = true; }
+            if (emailForm) { emailForm.addEventListener('submit', async function (event) {
+                event.preventDefault(); if (running || authorizing) { return; }
+                var body = new FormData(emailForm);
+                if (!body.getAll('recipient_ids[]').length) { notify(emailForm, 'warning', 'Selecione pelo menos um destinatário.'); return; }
+                authorizing = true;
+                var accepted = await confirmInModule(emailForm, emailForm.dataset.confirm);
+                authorizing = false; if (!accepted || running) { return; }
+                running = true; busy(emailForm, true); window.clearTimeout(timer); var result = null;
+                try {
+                    result = await request(emailForm, emailForm.action, body); failures = 0; recover = false;
+                    if (show(result.data)) { timer = window.setTimeout(process, 300); }
+                } catch (error) { displayFailure(emailForm, error, false); }
+                finally { running = false; busy(emailForm, false); if (result) { show(result.data); } }
             }); }
-            if (jobId) { timer = window.setTimeout(process, 300); }
+            if (jobId) { recover = true; timer = window.setTimeout(process, 300); }
         });
         document.querySelectorAll('[data-nfse-sync-progress]').forEach(function (panel) {
             var syncForm = panel.closest('.panel-body').querySelector('[data-nfse-form="national-sync"]');

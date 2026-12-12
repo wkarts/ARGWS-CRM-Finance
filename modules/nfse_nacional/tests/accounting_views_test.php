@@ -55,7 +55,7 @@ try {
     accountingViewCheck($xp->query('//nav[@aria-label="Documentos da NFS-e"]//a[@aria-current="page" and contains(@href,"/accounting")]')->length === 1, 'guia Pacote mensal selecionada');
     accountingViewCheck($xp->query('//form[@method="get"]')->length === 1 && $xp->query('//input[@type="month" and @required]')->length === 1, 'conferência usa GET e competência obrigatória');
     accountingViewCheck($xp->query('//form[@method="post"]')->length === 0, 'sem conferência não oferece download ou envio');
-    accountingViewCheck(str_contains($html, 'não bloqueia lançamentos') && str_contains($html, 'Rascunhos não entram') && str_contains($html, 'Sincronize as notas nacionais'), 'instruções delimitam competência, rascunhos e histórico disponível');
+    accountingViewCheck(str_contains($html, 'não bloqueia lançamentos') && str_contains($html, 'Rascunhos não entram') && str_contains($html, 'Não consulta o ADN nem inicia sincronização'), 'instruções delimitam competência, rascunhos e histórico disponível');
     accountingViewCheck(str_contains($html, 'Nenhum envio registrado para esta consulta'), 'histórico inicial vazio informado');
 
     $base['report'] = ['issued' => 4, 'received' => 3, 'total' => 7, 'cancelled' => 1, 'local' => 2, 'national' => 5, 'missing_competence' => 2, 'fingerprint' => str_repeat('a', 64)];
