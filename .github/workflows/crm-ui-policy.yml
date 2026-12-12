@@ -93,6 +93,7 @@ jobs:
           php modules/nfse_nacional/tests/migration_sequence_test.php
           php modules/nfse_nacional/tests/closing_grouping_test.php
           php modules/nfse_nacional/tests/package_queue_test.php
+          php modules/nfse_nacional/tests/package_download_stream_test.php
           php modules/nfse_nacional/tests/monthly_automation_test.php
           php modules/nfse_nacional/tests/accounting_views_test.php
           php modules/nfse_nacional/tests/package_request_guard_test.php

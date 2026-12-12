@@ -54,14 +54,14 @@ final class MonthlyPackage
     }
 
     /** Bounded, server-owned snapshot used by the resumable package queue. */
-    public function buildSnapshot(array $filters, array $documents, ?callable $cachedPdf = null): array
+    public function buildSnapshot(array $filters, array $documents, ?callable $cachedPdf = null, bool $fileDownload = false): array
     {
         Permissions::assertReport('accounting');
         $filters = self::filters($filters);
         if ($filters['report_type'] === '') { $filters['report_type'] = ClosingReportGroups::type($this->model->settings()['closing_report'] ?? 'synthetic'); }
         $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
         if ($report['total'] === 0) { throw new \RuntimeException('Não há notas autorizadas ou canceladas para o período selecionado.'); }
-        $zip = new ZipBuilder();
+        $zip = new ZipBuilder($fileDownload ? 2147483648 : 104857600);
         $manifest = [['Origem', 'Papel', 'Situação', 'Número NFS-e', 'Chave de acesso', 'Competência', 'Emissão', 'Valor dos serviços',
             'Prestador', 'CPF/CNPJ prestador', 'Tomador', 'CPF/CNPJ tomador', 'XML', 'DANFSe', 'Evento de cancelamento', 'SHA-256 XML original', 'SHA-256 DANFSe', 'SHA-256 evento']];
         foreach ($documents as &$document) {
@@ -96,13 +96,26 @@ final class MonthlyPackage
             . "Se o envio tiver várias partes, confira todos os e-mails numerados para reunir a seleção completa.\r\n");
         $report['scope_label'] = 'Documentos deste ZIP';
         $zip->add('Fechamento_NFSe_' . $filters['month'] . '.pdf', ClosingReport::render($report, $documents, $this->model->settings()));
-        $bytes = $zip->finish();
         $name = 'NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
             . '_' . ['issued' => 'Emitidas', 'received' => 'Recebidas', 'both' => 'Emitidas_Recebidas'][$filters['direction']]
             . '_' . ['xml' => 'XML', 'pdf' => 'PDF', 'both' => 'XML_PDF'][$filters['format']]
             . '_' . ($filters['report_type']==='analytical'?'Analitico':'Sintetico') . '.zip';
-        return ['bytes' => $bytes, 'filename' => $name, 'count' => $report['total'], 'sha256' => hash('sha256', $bytes),
+        $payload = $fileDownload ? ['path' => $zip->finishFile()] : ['bytes' => $zip->finish()];
+        return $payload + ['filename' => $name, 'count' => $report['total'],
+            'sha256' => $fileDownload ? hash_file('sha256', $payload['path']) : hash('sha256', $payload['bytes']),
             'report' => $report, 'uncompressed_bytes' => $zip->uncompressedSize()];
+    }
+
+    /** Complete closing for an already collected selection, independent of e-mail parts. */
+    public function closingSnapshot(array $filters, array $documents): array
+    {
+        $filters = self::filters($filters);
+        $this->verifySnapshot($documents);
+        $report = $this->summarize($filters, $documents, $this->repository->contextTaxId());
+        $report['scope_label'] = 'Todos os documentos da seleção';
+        return ['bytes' => ClosingReport::render($report, $documents, $this->model->settings()),
+            'filename' => 'Fechamento_NFSe_' . $filters['month'] . '_' . ($filters['environment'] === '1' ? 'Producao' : 'Homologacao')
+                . '_' . ($filters['report_type'] === 'analytical' ? 'Analitico' : 'Sintetico') . '.pdf'];
     }
 
     /** One local original at a time, reused by bounded preparation requests. */
